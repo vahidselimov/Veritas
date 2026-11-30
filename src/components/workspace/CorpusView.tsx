@@ -380,6 +380,28 @@ export const CorpusView: React.FC<CorpusViewProps> = ({ onInspectInWorkspace }) 
                     <span className="px-1.5 py-0.5 border border-panelBorder bg-panel text-[10px]">
                       CHARS: 0..{inspectedCache.totalCharacters}
                     </span>
+                    <span
+                      className={`px-1.5 py-0.5 border bg-panel text-[10px] ${
+                        inspectedCache.boundsVerified !== false
+                          ? 'border-status-pass/60 text-status-pass'
+                          : 'border-amber-500 text-amber-400'
+                      }`}
+                    >
+                      {inspectedCache.boundsVerified !== false
+                        ? 'BOUNDS: 0..1 VERIFIED'
+                        : 'BOUNDS: CLAMP WARNING'}
+                    </span>
+                    {inspectedCache.blockTypeCounts &&
+                      Object.entries(inspectedCache.blockTypeCounts)
+                        .slice(0, 4)
+                        .map(([bType, cnt]) => (
+                          <span
+                            key={bType}
+                            className="px-1.5 py-0.5 border border-panelBorder bg-panel text-[10px] text-zinc-400"
+                          >
+                            {bType.toUpperCase()}: {cnt}
+                          </span>
+                        ))}
                   </>
                 )}
               </div>

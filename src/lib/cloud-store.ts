@@ -202,6 +202,38 @@ export function saveCloudUploadedFile(docId: string, fileName: string, buffer: B
   }
 }
 
+function computeCacheDiagnostics(subset: DocumentChunkDto[]): {
+  boundsVerified: boolean;
+  blockTypeCounts: Record<string, number>;
+} {
+  const blockTypeCounts: Record<string, number> = {};
+  let boundsVerified = true;
+
+  const isValidBox = (b?: { x: number; y: number; w: number; h: number }) =>
+    Boolean(
+      b &&
+        b.x >= 0 &&
+        b.y >= 0 &&
+        b.w > 0 &&
+        b.h > 0 &&
+        b.x + b.w <= 1.0005 &&
+        b.y + b.h <= 1.0005
+    );
+
+  for (const c of subset) {
+    const k = (c.blockType || 'paragraph').toLowerCase();
+    blockTypeCounts[k] = (blockTypeCounts[k] || 0) + 1;
+    if (!isValidBox(c.bbox)) boundsVerified = false;
+    if (c.lineBboxes) {
+      for (const lb of c.lineBboxes) {
+        if (!isValidBox(lb)) boundsVerified = false;
+      }
+    }
+  }
+
+  return { boundsVerified, blockTypeCounts };
+}
+
 export function upsertCloudDocument(doc: StoredCloudDocument, chunks: DocumentChunkDto[]) {
   const state = getStore();
   state.documents = [doc, ...state.documents.filter((d) => d.id !== doc.id)];
@@ -222,15 +254,20 @@ export function upsertCloudDocument(doc: StoredCloudDocument, chunks: DocumentCh
   const buildPayload = (
     subset: DocumentChunkDto[],
     pageNumber: number | null
-  ): CoordinateCacheDto => ({
-    documentId: doc.id,
-    pageNumber,
-    cacheHit: false,
-    lookupMs: 0.12,
-    columnCount: subset.length > 0 ? Math.max(...subset.map((c) => c.columnIndex)) + 1 : 1,
-    totalCharacters: subset.length > 0 ? Math.max(...subset.map((c) => c.charEndIndex)) : 0,
-    chunks: subset,
-  });
+  ): CoordinateCacheDto => {
+    const diag = computeCacheDiagnostics(subset);
+    return {
+      documentId: doc.id,
+      pageNumber,
+      cacheHit: false,
+      lookupMs: 0.12,
+      columnCount: subset.length > 0 ? Math.max(...subset.map((c) => c.columnIndex)) + 1 : 1,
+      totalCharacters: subset.length > 0 ? Math.max(...subset.map((c) => c.charEndIndex)) : 0,
+      boundsVerified: diag.boundsVerified,
+      blockTypeCounts: diag.blockTypeCounts,
+      chunks: subset,
+    };
+  };
 
   state.coordCache[`${doc.id}:all`] = {
     data: buildPayload(chunks, null),
@@ -331,6 +368,7 @@ export function getCloudCoordinates(
   const filtered =
     pageNumber !== null ? allChunks.filter((c) => c.pageNumber === pageNumber) : allChunks;
 
+  const diag = computeCacheDiagnostics(filtered);
   const result: CoordinateCacheDto = {
     documentId: id,
     pageNumber,
@@ -338,6 +376,8 @@ export function getCloudCoordinates(
     lookupMs: 0.35,
     columnCount: filtered.length > 0 ? Math.max(...filtered.map((c) => c.columnIndex)) + 1 : 1,
     totalCharacters: filtered.length > 0 ? Math.max(...filtered.map((c) => c.charEndIndex)) : 0,
+    boundsVerified: diag.boundsVerified,
+    blockTypeCounts: diag.blockTypeCounts,
     chunks: filtered,
   };
 

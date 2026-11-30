@@ -12,6 +12,7 @@ interface TextRunBox {
 }
 
 interface VisualLine {
+  pageNumber: number;
   columnIndex: number;
   text: string;
   wordCount: number;
@@ -20,6 +21,18 @@ interface VisualLine {
   bottom: number;
   top: number;
   medianHeight: number;
+  internalColumnGapCount: number;
+  blockType: string;
+  isMarginArtifact: boolean;
+  startsListItem: boolean;
+}
+
+interface PageLayoutFrame {
+  pageNumber: number;
+  displayWidth: number;
+  displayHeight: number;
+  medianHeight: number;
+  orderedLines: VisualLine[];
 }
 
 interface LayoutSegment {
@@ -27,15 +40,33 @@ interface LayoutSegment {
   columnIndex: number;
 }
 
+const PAGINATION_REGEX =
+  /^(?:page\s+\d+(?:\s*(?:of|\/)\s*\d+)?|\d+\s*\/\s*\d+|[-\u2013\u2014]\s*\d+\s*[-\u2013\u2014]|\d{1,4})$/i;
+const CAPTION_REGEX = /^(?:figure|fig\.?|table|listing|algorithm|chart)\s+\d+(?:[:.\-\s]|$)/i;
+const EQUATION_NUM_REGEX = /(?:^equation\s+\d+|\(\d+(?:\.\d+)?\)$)/i;
+const ORDERED_LIST_REGEX = /^(?:\d+[.)]\s+|\([a-z0-9]+\)\s+|[a-z]\)\s+)/i;
+const CODE_PREFIX_REGEX =
+  /^(?:public|private|protected|async|const|let|var|function|class|interface|export|import|SELECT|CREATE\s+TABLE|return)\b/;
+
 const clamp = (val: number, min: number, max: number) => Math.max(min, Math.min(max, val));
+
+function sanitizeText(raw: string): string {
+  if (!raw) return '';
+  let out = '';
+  for (let i = 0; i < raw.length; i++) {
+    const code = raw.charCodeAt(i);
+    if (code === 0) continue;
+    if (code < 32 && code !== 9 && code !== 10 && code !== 13) continue;
+    out += raw[i];
+  }
+  return out;
+}
 
 function computeMedian(values: number[]): number {
   if (values.length === 0) return 11.0;
   const sorted = [...values].sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 === 0
-    ? (sorted[mid - 1] + sorted[mid]) / 2
-    : sorted[mid];
+  return sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
 }
 
 function findWidestYCut(boxes: TextRunBox[]): { found: boolean; cutY: number; gap: number } {
@@ -172,6 +203,7 @@ function partitionWithXyCut(
 
 function groupIntoLines(
   boxes: TextRunBox[],
+  pageNumber: number,
   columnIndex: number,
   medianHeight: number
 ): VisualLine[] {
@@ -198,8 +230,18 @@ function groupIntoLines(
 
   return groups.map((group) => {
     const ordered = [...group].sort((a, b) => a.left - b.left);
-    const text = ordered.map((x) => x.text).join(' ').replace(/\s+/g, ' ').trim();
+    const rawRuns = ordered.map((x) => x.text);
+    const lineMedH = computeMedian(ordered.map((x) => x.height));
+    const gapCutoff = Math.max(16.0, lineMedH * 1.9);
+    let gapCount = 0;
+    for (let idx = 1; idx < ordered.length; idx++) {
+      if (ordered[idx].left - ordered[idx - 1].right > gapCutoff) {
+        gapCount++;
+      }
+    }
+    const text = sanitizeText(rawRuns.join(' ').replace(/\s+/g, ' ').trim());
     return {
+      pageNumber,
       columnIndex,
       text,
       wordCount: text.split(/\s+/).filter(Boolean).length,
@@ -207,7 +249,11 @@ function groupIntoLines(
       right: Math.max(...ordered.map((x) => x.right)),
       bottom: Math.min(...ordered.map((x) => x.bottom)),
       top: Math.max(...ordered.map((x) => x.top)),
-      medianHeight: computeMedian(ordered.map((x) => x.height)),
+      medianHeight: lineMedH,
+      internalColumnGapCount: gapCount,
+      blockType: 'paragraph',
+      isMarginArtifact: false,
+      startsListItem: false,
     };
   });
 }
@@ -219,12 +265,166 @@ function endsWithSentencePunctuation(text: string): boolean {
   return last === '.' || last === '!' || last === '?' || last === ':';
 }
 
-function isLikelyHeading(line: VisualLine, medianHeight: number): boolean {
-  return (
-    line.wordCount <= 12 &&
-    !endsWithSentencePunctuation(line.text) &&
-    line.medianHeight >= medianHeight * 1.15
+function isAllCapsHeading(text: string, wordCount: number): boolean {
+  if (wordCount > 8 || text.length < 4 || text.length > 68) return false;
+  let letters = 0;
+  let upper = 0;
+  for (const c of text) {
+    if (!/[a-zA-Z]/.test(c)) continue;
+    letters++;
+    if (c === c.toUpperCase() && c !== c.toLowerCase()) upper++;
+  }
+  return letters >= 4 && upper === letters;
+}
+
+function isLikelyHeading(line: VisualLine, pageMedianHeight: number): boolean {
+  const trimmed = line.text.trim();
+  if (line.wordCount === 0 || line.wordCount > 14 || endsWithSentencePunctuation(trimmed)) {
+    return false;
+  }
+  if (line.medianHeight >= pageMedianHeight * 1.15) return true;
+  return isAllCapsHeading(trimmed, line.wordCount);
+}
+
+function isLikelyEquation(text: string, wordCount: number): boolean {
+  if (EQUATION_NUM_REGEX.test(text)) return true;
+  const hasMathSymbols = /[∑∫≈≤≥≠≡∂∇∞ΓΣΔλθη]/.test(text);
+  if (hasMathSymbols && (text.includes('=') || text.includes('→') || wordCount <= 18)) {
+    return true;
+  }
+  return text.includes('=') && wordCount <= 12 && !text.endsWith('.');
+}
+
+function looksLikeTabularRow(text: string): boolean {
+  const tokens = text.split(/\s+/).filter(Boolean);
+  const hasTelemetry = tokens.some(
+    (tok) => /\d/.test(tok) || tok === 'PASS' || tok === 'FAIL' || tok === 'HIT' || tok === 'MISS'
   );
+  return hasTelemetry && text.length <= 110;
+}
+
+function isLikelyCode(text: string): boolean {
+  return (
+    CODE_PREFIX_REGEX.test(text) ||
+    text.includes('=>') ||
+    text.includes('();') ||
+    (text.includes('{') && text.includes('}')) ||
+    text.includes('cudaHost')
+  );
+}
+
+function isListItemStart(text: string): boolean {
+  if (!text) return false;
+  const first = text[0];
+  if (first === '•' || first === '▪' || first === '▫' || first === '◦' || first === '‣') {
+    return true;
+  }
+  if ((text.startsWith('- ') || text.startsWith('* ')) && text.length > 3) {
+    return true;
+  }
+  return ORDERED_LIST_REGEX.test(text);
+}
+
+function markMarginArtifacts(frames: PageLayoutFrame[]): void {
+  const marginSignatures = new Map<string, Set<number>>();
+  const candidates: Array<{ line: VisualLine; key: string }> = [];
+
+  for (const frame of frames) {
+    for (const line of frame.orderedLines) {
+      const normTop = (frame.displayHeight - line.top) / frame.displayHeight;
+      const normBottom = (frame.displayHeight - line.bottom) / frame.displayHeight;
+      const inTopMargin = normTop < 0.068;
+      const inBottomMargin = normBottom > 0.932;
+
+      if (!inTopMargin && !inBottomMargin) continue;
+
+      const trimmed = line.text.trim();
+      if (PAGINATION_REGEX.test(trimmed)) {
+        line.isMarginArtifact = true;
+        continue;
+      }
+
+      const band = inTopMargin ? 'TOP' : 'BOT';
+      const sig = `${band}:${trimmed.toLowerCase().replace(/\d+/g, '#')}`;
+      const set = marginSignatures.get(sig) ?? new Set<number>();
+      set.add(frame.pageNumber);
+      marginSignatures.set(sig, set);
+      candidates.push({ line, key: sig });
+    }
+  }
+
+  for (const { line, key } of candidates) {
+    const pages = marginSignatures.get(key);
+    if (pages && pages.size >= 2) {
+      line.isMarginArtifact = true;
+    }
+  }
+}
+
+function classifyVisualLine(line: VisualLine, pageMedianHeight: number): void {
+  const trimmed = line.text.trim();
+  if (line.isMarginArtifact) {
+    line.blockType = 'header_footer';
+    return;
+  }
+  if (CAPTION_REGEX.test(trimmed)) {
+    line.blockType = 'caption';
+    return;
+  }
+  if (isLikelyEquation(trimmed, line.wordCount)) {
+    line.blockType = 'equation';
+    return;
+  }
+  if (isLikelyHeading(line, pageMedianHeight)) {
+    line.blockType = 'heading';
+    return;
+  }
+  if (
+    line.internalColumnGapCount >= 2 ||
+    (line.internalColumnGapCount >= 1 && line.wordCount >= 2 && looksLikeTabularRow(trimmed))
+  ) {
+    line.blockType = 'table';
+    return;
+  }
+  if (isLikelyCode(trimmed)) {
+    line.blockType = 'code';
+    return;
+  }
+  if (isListItemStart(trimmed)) {
+    line.blockType = 'list_item';
+    line.startsListItem = true;
+    return;
+  }
+  line.blockType = 'paragraph';
+}
+
+function normalizeRect(
+  left: number,
+  right: number,
+  bottom: number,
+  top: number,
+  pageW: number,
+  pageH: number,
+  minSize: number
+): { x: number; y: number; w: number; h: number } {
+  const x = Number(clamp(left / pageW, 0, 1 - minSize).toFixed(4));
+  const y = Number(clamp((pageH - top) / pageH, 0, 1 - minSize).toFixed(4));
+
+  const rawW = Number(clamp((right - left) / pageW, minSize, 1).toFixed(4));
+  const rawH = Number(clamp((top - bottom) / pageH, minSize, 1).toFixed(4));
+
+  let w = Number(Math.min(rawW, Math.max(0, 1 - x)).toFixed(4));
+  let h = Number(Math.min(rawH, Math.max(0, 1 - y)).toFixed(4));
+
+  if (x + w > 1) w = Math.floor((1 - x) * 10000) / 10000;
+  if (y + h > 1) h = Math.floor((1 - y) * 10000) / 10000;
+
+  return {
+    x,
+    y,
+    w: Math.max(0.001, w),
+    h: Math.max(0.001, h),
+  };
 }
 
 export async function extractPdfWithNodeParser(
@@ -243,8 +443,119 @@ export async function extractPdfWithNodeParser(
 
   const pdf = await loadingTask.promise;
   const totalPages = Math.max(1, pdf.numPages || 1);
-  const chunks: DocumentChunkDto[] = [];
+  const pageFrames: PageLayoutFrame[] = [];
 
+  for (let pageNum = 1; pageNum <= totalPages; pageNum++) {
+    const page = await pdf.getPage(pageNum);
+    const viewport = page.getViewport({ scale: 1.0 });
+    const displayW = viewport.width > 0 ? viewport.width : 595.28;
+    const displayH = viewport.height > 0 ? viewport.height : 841.89;
+
+    const textContent = await page.getTextContent();
+    const runBoxes: TextRunBox[] = [];
+
+    for (const rawItem of textContent.items as Array<Record<string, unknown>>) {
+      const rawStr = typeof rawItem.str === 'string' ? rawItem.str.trim() : '';
+      const str = sanitizeText(rawStr);
+      if (!str) continue;
+
+      const transform = Array.isArray(rawItem.transform)
+        ? (rawItem.transform as number[])
+        : [12, 0, 0, 12, 0, 0];
+
+      const a = transform[0] ?? 12;
+      const b = transform[1] ?? 0;
+      const tx = transform[4] ?? 0;
+      const ty = transform[5] ?? 0;
+
+      const rawH =
+        typeof rawItem.height === 'number' && rawItem.height > 0
+          ? rawItem.height
+          : Math.max(1.0, Math.hypot(transform[2] ?? 0, transform[3] ?? 11));
+      const rawW =
+        typeof rawItem.width === 'number' && rawItem.width > 0
+          ? rawItem.width
+          : str.length * rawH * 0.5;
+
+      const baselineLen = Math.hypot(a, b);
+      const ux = baselineLen > 1e-6 ? a / baselineLen : 1;
+      const uy = baselineLen > 1e-6 ? b / baselineLen : 0;
+
+      // Corners of the glyph run in raw PDF user-space before CropBox & page rotation
+      const xs = [
+        tx,
+        tx + rawW * ux,
+        tx - rawH * uy,
+        tx + rawW * ux - rawH * uy,
+      ];
+      const ys = [
+        ty,
+        ty + rawW * uy,
+        ty + rawH * ux,
+        ty + rawW * uy + rawH * ux,
+      ];
+
+      const rect = viewport.convertToViewportRectangle([
+        Math.min(...xs),
+        Math.min(...ys),
+        Math.max(...xs),
+        Math.max(...ys),
+      ]);
+
+      const domLeft = Math.min(rect[0], rect[2]);
+      const domRight = Math.max(rect[0], rect[2]);
+      const domTop = Math.min(rect[1], rect[3]);
+      const domBottom = Math.max(rect[1], rect[3]);
+
+      // Discard text boxes outside the CropBox display viewport
+      if (domRight <= 0 || domLeft >= displayW || domBottom <= 0 || domTop >= displayH) {
+        continue;
+      }
+
+      const left = clamp(domLeft, 0, displayW);
+      const right = clamp(domRight, left, displayW);
+      const bottom = clamp(displayH - domBottom, 0, displayH);
+      const top = clamp(displayH - domTop, bottom, displayH);
+      const height = Math.max(1.0, top - bottom);
+
+      runBoxes.push({
+        text: str,
+        left,
+        right,
+        bottom,
+        top,
+        midY: (bottom + top) / 2,
+        height,
+      });
+    }
+
+    if (runBoxes.length === 0) continue;
+
+    const medianHeight = computeMedian(runBoxes.map((box) => box.height));
+    const orderedSegments = partitionWithXyCut(runBoxes, medianHeight, 0);
+
+    const orderedLines: VisualLine[] = [];
+    for (const seg of orderedSegments) {
+      orderedLines.push(...groupIntoLines(seg.boxes, pageNum, seg.columnIndex, medianHeight));
+    }
+
+    pageFrames.push({
+      pageNumber: pageNum,
+      displayWidth: displayW,
+      displayHeight: displayH,
+      medianHeight,
+      orderedLines,
+    });
+  }
+
+  markMarginArtifacts(pageFrames);
+  for (const frame of pageFrames) {
+    for (const line of frame.orderedLines) {
+      classifyVisualLine(line, frame.medianHeight);
+    }
+  }
+
+  const chunks: DocumentChunkDto[] = [];
   let globalChunkIndex = 0;
   let globalCharCursor = 0;
 
@@ -252,8 +563,7 @@ export async function extractPdfWithNodeParser(
     lines: VisualLine[],
     pageNumber: number,
     pageW: number,
-    pageH: number,
-    medianHeight: number
+    pageH: number
   ): DocumentChunkDto => {
     const chunkCharStart = globalCharCursor;
     const lineBboxes: LineBoundingBox[] = [];
@@ -267,11 +577,9 @@ export async function extractPdfWithNodeParser(
       const lineEnd = lineStart + line.text.length;
       globalCharCursor = lineEnd;
 
+      const normLine = normalizeRect(line.left, line.right, line.bottom, line.top, pageW, pageH, 0.004);
       lineBboxes.push({
-        x: Number(clamp(line.left / pageW, 0, 1).toFixed(4)),
-        y: Number(clamp((pageH - line.top) / pageH, 0, 1).toFixed(4)),
-        w: Number(clamp((line.right - line.left) / pageW, 0.005, 1).toFixed(4)),
-        h: Number(clamp((line.top - line.bottom) / pageH, 0.005, 1).toFixed(4)),
+        ...normLine,
         charStart: lineStart,
         charEnd: lineEnd,
       });
@@ -282,16 +590,13 @@ export async function extractPdfWithNodeParser(
     const chunkCharEnd = globalCharCursor;
     globalCharCursor += 1;
 
-    const content = textParts.join(' ');
+    const content = sanitizeText(textParts.join(' '));
     const minPdfX = Math.min(...lines.map((l) => l.left));
     const maxPdfX = Math.max(...lines.map((l) => l.right));
     const minPdfY = Math.min(...lines.map((l) => l.bottom));
     const maxPdfY = Math.max(...lines.map((l) => l.top));
 
     const order = globalChunkIndex++;
-    const blockType =
-      lines.length === 1 && isLikelyHeading(lines[0], medianHeight) ? 'heading' : 'paragraph';
-
     return {
       id: crypto.randomUUID(),
       documentId,
@@ -300,92 +605,54 @@ export async function extractPdfWithNodeParser(
       columnIndex: lines[0].columnIndex,
       charStartIndex: chunkCharStart,
       charEndIndex: chunkCharEnd,
-      blockType,
+      blockType: lines[0].blockType,
       pageNumber,
       content,
-      bbox: {
-        x: Number(clamp(minPdfX / pageW, 0, 1).toFixed(4)),
-        y: Number(clamp((pageH - maxPdfY) / pageH, 0, 1).toFixed(4)),
-        w: Number(clamp((maxPdfX - minPdfX) / pageW, 0.01, 1).toFixed(4)),
-        h: Number(clamp((maxPdfY - minPdfY) / pageH, 0.01, 1).toFixed(4)),
-      },
+      bbox: normalizeRect(minPdfX, maxPdfX, minPdfY, maxPdfY, pageW, pageH, 0.008),
       lineBboxes,
       tokenCount: Math.ceil(content.length / 4),
     };
   };
 
-  for (let pageNum = 1; pageNum <= totalPages; pageNum++) {
-    const page = await pdf.getPage(pageNum);
-    const viewport = page.getViewport({ scale: 1.0 });
-    const pageW = viewport.width > 0 ? viewport.width : 595.28;
-    const pageH = viewport.height > 0 ? viewport.height : 841.89;
-
-    const textContent = await page.getTextContent();
-    const runBoxes: TextRunBox[] = [];
-
-    for (const rawItem of textContent.items as Array<Record<string, unknown>>) {
-      const str = typeof rawItem.str === 'string' ? rawItem.str.trim() : '';
-      if (!str) continue;
-
-      const transform = Array.isArray(rawItem.transform)
-        ? (rawItem.transform as number[])
-        : [1, 0, 0, 11, 0, 0];
-      const rawH =
-        typeof rawItem.height === 'number' && rawItem.height > 0
-          ? rawItem.height
-          : Math.max(1.0, Math.abs(transform[3] || 11));
-      const rawW =
-        typeof rawItem.width === 'number' && rawItem.width > 0
-          ? rawItem.width
-          : str.length * rawH * 0.5;
-
-      const left = clamp(transform[4] ?? 0, 0, pageW);
-      const right = clamp(left + rawW, left + 1, pageW);
-      const bottom = clamp(transform[5] ?? 0, 0, pageH);
-      const top = clamp(bottom + rawH, bottom + 1, pageH);
-
-      runBoxes.push({
-        text: str,
-        left,
-        right,
-        bottom,
-        top,
-        midY: (bottom + top) / 2,
-        height: rawH,
-      });
-    }
-
-    if (runBoxes.length === 0) continue;
-
-    const medianHeight = computeMedian(runBoxes.map((b) => b.height));
-    const orderedSegments = partitionWithXyCut(runBoxes, medianHeight, 0);
-
-    const orderedLines: VisualLine[] = [];
-    for (const seg of orderedSegments) {
-      orderedLines.push(...groupIntoLines(seg.boxes, seg.columnIndex, medianHeight));
-    }
-
+  for (const frame of pageFrames) {
     const targetMinWords = 45;
     const targetMaxWords = 130;
     let bucket: VisualLine[] = [];
     let bucketWords = 0;
 
-    for (const line of orderedLines) {
+    for (const line of frame.orderedLines) {
       if (bucket.length > 0) {
         const prevLine = bucket[bucket.length - 1];
+        const leadType = bucket[0].blockType;
         const columnChanged = line.columnIndex !== prevLine.columnIndex;
         const verticalGap = prevLine.bottom - line.top;
-        const paragraphBreak = verticalGap > medianHeight * 0.75;
+        const paragraphBreak = verticalGap > frame.medianHeight * 0.75;
         const prevEndedSentence = endsWithSentencePunctuation(prevLine.text);
+
+        const typeBoundary =
+          line.blockType !== leadType &&
+          !(leadType === 'list_item' && line.blockType === 'paragraph' && !paragraphBreak);
+
+        const isolateSingleType =
+          leadType === 'header_footer' ||
+          leadType === 'equation' ||
+          leadType === 'caption' ||
+          (leadType === 'heading' && (paragraphBreak || bucket.length >= 2));
+
+        const newListStarts = leadType === 'list_item' && line.startsListItem;
 
         const shouldFlush =
           columnChanged ||
+          typeBoundary ||
+          isolateSingleType ||
+          newListStarts ||
           bucketWords >= targetMaxWords ||
-          (bucketWords >= targetMinWords && (paragraphBreak || prevEndedSentence)) ||
-          (bucket.length === 1 && isLikelyHeading(prevLine, medianHeight));
+          (bucketWords >= targetMinWords && (paragraphBreak || prevEndedSentence));
 
         if (shouldFlush) {
-          chunks.push(finalizeChunk(bucket, pageNum, pageW, pageH, medianHeight));
+          chunks.push(
+            finalizeChunk(bucket, frame.pageNumber, frame.displayWidth, frame.displayHeight)
+          );
           bucket = [];
           bucketWords = 0;
         }
@@ -396,7 +663,9 @@ export async function extractPdfWithNodeParser(
     }
 
     if (bucket.length > 0) {
-      chunks.push(finalizeChunk(bucket, pageNum, pageW, pageH, medianHeight));
+      chunks.push(
+        finalizeChunk(bucket, frame.pageNumber, frame.displayWidth, frame.displayHeight)
+      );
     }
   }
 
@@ -407,7 +676,7 @@ export function extractPlainTextChunks(
   textContent: string,
   documentId: string
 ): DocumentChunkDto[] {
-  const normalized = textContent.replace(/\r\n/g, '\n').trim();
+  const normalized = sanitizeText(textContent).replace(/\r\n/g, '\n').trim();
   if (!normalized) return [];
 
   const paragraphs = normalized.split(/\n{2,}/).filter((p) => p.trim().length > 0);
@@ -416,7 +685,8 @@ export function extractPlainTextChunks(
   let yCursor = 0.06;
 
   paragraphs.forEach((para, idx) => {
-    const clean = para.replace(/\s+/g, ' ').trim().slice(0, 1200);
+    const rawTrimmed = para.trim();
+    const clean = rawTrimmed.replace(/^#+\s*/, '').replace(/\s+/g, ' ').trim().slice(0, 1200);
     const start = charCursor;
     const end = start + clean.length;
     charCursor = end + 1;
@@ -426,6 +696,19 @@ export function extractPlainTextChunks(
     yCursor = y + h + 0.025 > 0.92 ? 0.06 : y + h + 0.025;
     const pageNumber = Math.floor(idx / 6) + 1;
 
+    let blockType = 'paragraph';
+    if (rawTrimmed.startsWith('#') || (clean.length < 70 && !endsWithSentencePunctuation(clean))) {
+      blockType = 'heading';
+    } else if (rawTrimmed.startsWith('```') || isLikelyCode(clean)) {
+      blockType = 'code';
+    } else if (isListItemStart(clean)) {
+      blockType = 'list_item';
+    } else if (isLikelyEquation(clean, clean.split(/\s+/).length)) {
+      blockType = 'equation';
+    } else if (CAPTION_REGEX.test(clean)) {
+      blockType = 'caption';
+    }
+
     chunks.push({
       id: crypto.randomUUID(),
       documentId,
@@ -434,7 +717,7 @@ export function extractPlainTextChunks(
       columnIndex: 0,
       charStartIndex: start,
       charEndIndex: end,
-      blockType: clean.length < 70 && !endsWithSentencePunctuation(clean) ? 'heading' : 'paragraph',
+      blockType,
       pageNumber,
       content: clean,
       bbox: {
@@ -443,7 +726,16 @@ export function extractPlainTextChunks(
         w: 0.86,
         h: Number(h.toFixed(4)),
       },
-      lineBboxes: [{ x: 0.07, y: Number(y.toFixed(4)), w: 0.86, h: Number(h.toFixed(4)), charStart: start, charEnd: end }],
+      lineBboxes: [
+        {
+          x: 0.07,
+          y: Number(y.toFixed(4)),
+          w: 0.86,
+          h: Number(h.toFixed(4)),
+          charStart: start,
+          charEnd: end,
+        },
+      ],
       tokenCount: Math.ceil(clean.length / 4),
     });
   });

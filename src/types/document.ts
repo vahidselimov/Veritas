@@ -33,6 +33,8 @@ export interface CoordinateCacheDto {
   lookupMs: number;
   columnCount: number;
   totalCharacters: number;
+  boundsVerified?: boolean;
+  blockTypeCounts?: Record<string, number>;
   chunks: DocumentChunkDto[];
 }
 

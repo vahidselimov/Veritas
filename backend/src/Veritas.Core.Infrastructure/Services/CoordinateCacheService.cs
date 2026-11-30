@@ -132,6 +132,31 @@ namespace Veritas.Core.Infrastructure.Services
                 ? chunks.Max(c => c.CharEndIndex)
                 : 0;
 
+            var blockCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            bool boundsVerified = true;
+
+            foreach (var chunk in chunks)
+            {
+                string key = string.IsNullOrWhiteSpace(chunk.BlockType) ? "paragraph" : chunk.BlockType.ToLowerInvariant();
+                blockCounts[key] = blockCounts.GetValueOrDefault(key, 0) + 1;
+
+                if (!IsBoxInNormalizedBounds(chunk.Bbox))
+                {
+                    boundsVerified = false;
+                }
+
+                if (chunk.LineBboxes != null)
+                {
+                    foreach (var line in chunk.LineBboxes)
+                    {
+                        if (!IsBoxInNormalizedBounds(line))
+                        {
+                            boundsVerified = false;
+                        }
+                    }
+                }
+            }
+
             return new CoordinateCacheResult
             {
                 DocumentId = documentId,
@@ -140,8 +165,21 @@ namespace Veritas.Core.Infrastructure.Services
                 LookupMs = Math.Round(elapsedMs, 3),
                 ColumnCount = columnCount,
                 TotalCharacters = totalChars,
+                BoundsVerified = boundsVerified,
+                BlockTypeCounts = blockCounts,
                 Chunks = chunks
             };
+        }
+
+        private static bool IsBoxInNormalizedBounds(BoundingBox? box)
+        {
+            if (box == null) return false;
+            return box.X >= 0.0 &&
+                   box.Y >= 0.0 &&
+                   box.W > 0.0 &&
+                   box.H > 0.0 &&
+                   box.X + box.W <= 1.0005 &&
+                   box.Y + box.H <= 1.0005;
         }
     }
 }

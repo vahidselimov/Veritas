@@ -414,7 +414,7 @@ namespace Veritas.Core.Api.Controllers
                 {
                     originalFileName = safeName,
                     uploadedAt = DateTime.UtcNow.ToString("O"),
-                    parser = validation.Extension == ".pdf" ? "PdfPig-XYCut-v1" : "TextStream",
+                    parser = validation.Extension == ".pdf" ? "PdfPig-XYCut-v2-Norm" : "TextStream-v2",
                     hasOpenAction = validation.HasOpenAction,
                     chunkCount = extractedChunks.Count,
                     totalCharacters = extractedChunks.Count > 0 ? extractedChunks.Max(c => c.CharEndIndex) : 0
@@ -461,7 +461,8 @@ namespace Veritas.Core.Api.Controllers
 
             for (int i = 0; i < paragraphs.Length; i++)
             {
-                var clean = string.Join(" ", paragraphs[i].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+                var rawPara = paragraphs[i].Trim();
+                var clean = string.Join(" ", rawPara.TrimStart('#').Trim().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
                 if (clean.Length > 1200) clean = clean[..1200];
                 if (clean.Length == 0) continue;
 
@@ -474,6 +475,16 @@ namespace Veritas.Core.Api.Controllers
                 yCursor = y + h + 0.025 > 0.92 ? 0.06 : y + h + 0.025;
                 int pageNumber = (chunks.Count / 6) + 1;
 
+                string blockType = "paragraph";
+                if (rawPara.StartsWith('#') || (clean.Length < 70 && !clean.EndsWith('.')))
+                    blockType = "heading";
+                else if (rawPara.StartsWith("```", StringComparison.Ordinal) || clean.Contains("=>") || clean.Contains("();"))
+                    blockType = "code";
+                else if (clean.StartsWith("- ") || clean.StartsWith("* ") || clean.StartsWith("•"))
+                    blockType = "list_item";
+                else if (clean.Contains('=') && clean.Length < 110 && !clean.EndsWith('.'))
+                    blockType = "equation";
+
                 var bbox = new BoundingBox(0.07, Math.Round(y, 4), 0.86, Math.Round(h, 4));
                 chunks.Add(new DocumentChunk
                 {
@@ -484,7 +495,7 @@ namespace Veritas.Core.Api.Controllers
                     ColumnIndex = 0,
                     CharStartIndex = start,
                     CharEndIndex = end,
-                    BlockType = clean.Length < 70 && !clean.EndsWith('.') ? "heading" : "paragraph",
+                    BlockType = blockType,
                     PageNumber = pageNumber,
                     Content = clean,
                     TokenCount = (int)Math.Ceiling(clean.Length / 4.0),

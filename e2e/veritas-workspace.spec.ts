@@ -214,4 +214,109 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
     expect(drawerBox?.width ?? 0).toBeLessThanOrEqual(300);
     await page.getByRole('button', { name: 'Close sources drawer' }).click();
   });
+
+  test('should normalize rotated CropBox PDFs, isolate headers/footers, and classify structural blocks', async ({ page }) => {
+    const token = `spatial-${Date.now()}`;
+    const p1Stream = [
+      'BT',
+      `/F1 1 Tf 0 18 -18 0 125 140 Tm (2. Hardware DMA Architecture ${token}) Tj`,
+      '0 11 -11 0 210 140 Tm (Gamma(t) = sum(Bk) (4.2)) Tj',
+      '0 11 -11 0 270 140 Tm (- Zero copy host ring pool) Tj',
+      '0 10 -10 0 582 140 Tm (Page 1 of 2) Tj',
+      'ET',
+    ].join('\n');
+
+    const p2Stream = [
+      'BT',
+      '/F1 11 Tf 60 680 Td (Node-01) Tj',
+      '1 0 0 1 200 680 Tm (62.8) Tj',
+      '1 0 0 1 340 680 Tm (PASS) Tj',
+      '1 0 0 1 60 620 Tm (Deterministic sub-pixel bounding boxes map rotated coordinates onto unit square.) Tj',
+      '/F1 10 Tf 1 0 0 1 60 22 Tm (Page 2 of 2) Tj',
+      'ET',
+    ].join('\n');
+
+    const buildPdf = (): Buffer => {
+      const objects = [
+        '1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj',
+        '2 0 obj << /Type /Pages /Kids [3 0 R 6 0 R] /Count 2 >> endobj',
+        '3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /CropBox [50 60 600 800] /Rotate 90 /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >> endobj',
+        '4 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj',
+        `5 0 obj << /Length ${Buffer.byteLength(p1Stream, 'utf8')} >> stream\n${p1Stream}\nendstream endobj`,
+        '6 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Resources << /Font << /F1 4 0 R >> >> /Contents 7 0 R >> endobj',
+        `7 0 obj << /Length ${Buffer.byteLength(p2Stream, 'utf8')} >> stream\n${p2Stream}\nendstream endobj`,
+      ];
+
+      let out = '%PDF-1.4\n';
+      const offsets: number[] = [0];
+      for (const obj of objects) {
+        offsets.push(Buffer.byteLength(out, 'utf8'));
+        out += obj + '\n';
+      }
+      const xrefOffset = Buffer.byteLength(out, 'utf8');
+      out += `xref\n0 ${objects.length + 1}\n`;
+      out += '0000000000 65535 f \n';
+      for (let i = 1; i < offsets.length; i++) {
+        out += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+      }
+      out += `trailer << /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
+      return Buffer.from(out, 'utf8');
+    };
+
+    await page.goto('/');
+
+    const uploadResPromise = page.waitForResponse(
+      (res) => res.url().includes('/api/v1/documents/upload-batch') && res.request().method() === 'POST'
+    );
+
+    const fileName = `${token}-rotated.pdf`;
+    await page.getByRole('complementary').locator('input[type="file"]').setInputFiles({
+      name: fileName,
+      mimeType: 'application/pdf',
+      buffer: buildPdf(),
+    });
+
+    const uploadRes = await uploadResPromise;
+    expect(uploadRes.status()).toBe(200);
+    const batchBody = await uploadRes.json();
+    expect(batchBody.indexedCount).toBe(1);
+    const docId: string = batchBody.results?.[0]?.document?.id;
+    expect(docId).toBeTruthy();
+
+    // Assert coordinate normalization & structural classification directly via API contract
+    const coordRes = await page.request.get(`/api/v1/documents/${docId}/coordinates`);
+    expect(coordRes.ok()).toBe(true);
+    const coordData = await coordRes.json();
+    expect(coordData.boundsVerified).toBe(true);
+    expect(coordData.chunks.length).toBeGreaterThanOrEqual(4);
+
+    for (const chunk of coordData.chunks) {
+      expect(chunk.bbox.x).toBeGreaterThanOrEqual(0);
+      expect(chunk.bbox.y).toBeGreaterThanOrEqual(0);
+      expect(chunk.bbox.x + chunk.bbox.w).toBeLessThanOrEqual(1.0005);
+      expect(chunk.bbox.y + chunk.bbox.h).toBeLessThanOrEqual(1.0005);
+    }
+
+    const blockTypes = new Set<string>(coordData.chunks.map((c: { blockType: string }) => c.blockType));
+    expect(blockTypes.has('heading')).toBe(true);
+    expect(blockTypes.has('equation')).toBe(true);
+    expect(blockTypes.has('table')).toBe(true);
+    expect(blockTypes.has('header_footer')).toBe(true);
+
+    // Rotated CropBox heading should project into the top band of Page 1 (y < 0.28)
+    const headingChunk = coordData.chunks.find((c: { blockType: string }) => c.blockType === 'heading');
+    expect(headingChunk?.bbox.y).toBeLessThan(0.28);
+
+    // Verify Corpus Inspector shows BOUNDS: 0..1 VERIFIED badge and structural chips
+    await page.getByRole('button', { name: 'Corpus' }).click();
+    const targetRow = page.locator('tr', { hasText: fileName });
+    await expect(targetRow).toBeVisible();
+    await targetRow.getByRole('button', { name: 'INSPECT BBOX' }).click();
+
+    await expect(page.getByText('BOUNDS: 0..1 VERIFIED')).toBeVisible();
+
+    if (docId) {
+      await page.request.delete(`/api/v1/documents/${docId}`);
+    }
+  });
 });

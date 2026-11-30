@@ -614,7 +614,7 @@ export const EvidenceCanvas: React.FC<EvidenceCanvasProps> = ({
                         >
                           <ReticleCorners active={isSelected} inset />
                           <span className="inline-block bg-zinc-900 text-white font-mono text-[8px] px-1 leading-tight mr-1">
-                            #{chunk.readingOrder + 1} C{chunk.columnIndex + 1}
+                            #{chunk.readingOrder + 1} C{chunk.columnIndex + 1} • {chunk.blockType.toUpperCase()}
                           </span>
                           <span className="text-[8px] leading-tight text-zinc-800 font-serif line-clamp-3">
                             {chunk.content}
@@ -635,6 +635,7 @@ export const EvidenceCanvas: React.FC<EvidenceCanvasProps> = ({
                 >
                   {sortedChunks.map((chunk) => {
                     const isSelected = selectedChunkId === chunk.id;
+                    const normalizedType = chunk.blockType.toLowerCase();
                     return (
                       <div
                         key={chunk.id}
@@ -643,6 +644,8 @@ export const EvidenceCanvas: React.FC<EvidenceCanvasProps> = ({
                         className={`relative p-3.5 rounded-[1px] cursor-pointer transition-all duration-150 ${
                           isSelected
                             ? 'bg-accent/20 border-[1.5px] border-accent outline outline-1 outline-accent/50 animate-reticle-lock'
+                            : normalizedType === 'header_footer'
+                            ? 'border border-dashed border-zinc-300 bg-zinc-100/50 opacity-75'
                             : showAllBboxes
                             ? 'border border-zinc-400 bg-zinc-100/70'
                             : 'border border-zinc-200 hover:border-zinc-400 bg-white/60'
@@ -659,15 +662,35 @@ export const EvidenceCanvas: React.FC<EvidenceCanvasProps> = ({
                           </span>
                         </div>
 
-                        <p
-                          className={`text-zinc-900 leading-relaxed ${
-                            chunk.blockType === 'heading'
-                              ? 'font-sans font-semibold text-sm text-zinc-950'
-                              : 'font-serif text-[13px]'
-                          }`}
-                        >
-                          {chunk.content}
-                        </p>
+                        {normalizedType === 'equation' ? (
+                          <div className="p-2.5 bg-zinc-100 border border-zinc-300 font-mono text-xs text-zinc-950 text-center rounded-[1px]">
+                            {chunk.content}
+                          </div>
+                        ) : normalizedType === 'code' ? (
+                          <pre className="p-2.5 bg-zinc-900 text-zinc-100 font-mono text-[11px] overflow-x-auto rounded-[1px] whitespace-pre-wrap">
+                            {chunk.content}
+                          </pre>
+                        ) : normalizedType === 'table' ? (
+                          <div className="p-2.5 bg-zinc-50 border border-zinc-300 font-mono text-[11px] text-zinc-900 leading-relaxed rounded-[1px]">
+                            {chunk.content}
+                          </div>
+                        ) : (
+                          <p
+                            className={`text-zinc-900 leading-relaxed ${
+                              normalizedType === 'heading'
+                                ? 'font-sans font-semibold text-sm text-zinc-950'
+                                : normalizedType === 'caption'
+                                ? 'font-sans text-[11px] text-zinc-600 italic'
+                                : normalizedType === 'header_footer'
+                                ? 'font-mono text-[10px] text-zinc-500'
+                                : normalizedType === 'list_item'
+                                ? 'font-serif text-[13px] pl-3 border-l-2 border-zinc-400'
+                                : 'font-serif text-[13px]'
+                            }`}
+                          >
+                            {chunk.content}
+                          </p>
+                        )}
 
                         {(showAllBboxes || isSelected) && (
                           <div className="mt-2 pt-1.5 border-t border-zinc-300/80 font-mono text-[9px] text-zinc-600 flex justify-between">

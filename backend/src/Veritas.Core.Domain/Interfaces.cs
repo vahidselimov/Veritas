@@ -23,6 +23,8 @@ namespace Veritas.Core.Domain.Interfaces
         public double LookupMs { get; set; }
         public int ColumnCount { get; set; }
         public int TotalCharacters { get; set; }
+        public bool BoundsVerified { get; set; } = true;
+        public Dictionary<string, int> BlockTypeCounts { get; set; } = new();
         public List<DocumentChunk> Chunks { get; set; } = new();
     }
 

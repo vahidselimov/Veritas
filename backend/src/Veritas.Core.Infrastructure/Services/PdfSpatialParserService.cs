@@ -2,21 +2,45 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using UglyToad.PdfPig;
-using UglyToad.PdfPig.Content;
+using UglyToad.PdfPig.Core;
 using Veritas.Core.Domain.Entities;
 using Veritas.Core.Domain.Interfaces;
 
 namespace Veritas.Core.Infrastructure.Services
 {
     /// <summary>
-    /// Deterministic PDF spatial parser implementing Recursive XY-Cut column ordering,
-    /// character offset mapping, and sub-pixel normalized bounding box extraction.
+    /// Deterministic PDF spatial parser implementing CropBox/rotation geometry normalization,
+    /// Recursive XY-Cut column ordering, header/footer isolation, structural block classification,
+    /// character offset mapping, and bounded [0..1] sub-pixel bounding box extraction.
     /// </summary>
     public class PdfSpatialParserService : IPdfCoordinateExtractor
     {
+        private static readonly Regex PaginationRegex = new(
+            @"^(?:page\s+\d+(?:\s*(?:of|/)\s*\d+)?|\d+\s*/\s*\d+|[-\u2013\u2014]\s*\d+\s*[-\u2013\u2014]|\d{1,4})$",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        private static readonly Regex CaptionRegex = new(
+            @"^(?:figure|fig\.?|table|listing|algorithm|chart)\s+\d+(?:[:.\-\s]|$)",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        private static readonly Regex EquationNumberRegex = new(
+            @"(?:^equation\s+\d+|\(\d+(?:\.\d+)?\)$)",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        private static readonly Regex OrderedListRegex = new(
+            @"^(?:\d+[.)]\s+|\([a-z0-9]+\)\s+|[a-z]\)\s+)",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        private static readonly Regex CodePrefixRegex = new(
+            @"^(?:public|private|protected|async|const|let|var|function|class|interface|export|import|SELECT|CREATE\s+TABLE|return)\b",
+            RegexOptions.Compiled);
+
+        private static readonly Regex DigitsRegex = new(@"\d+", RegexOptions.Compiled);
+
         private sealed record WordBox(
             string Text,
             double Left,
@@ -33,6 +57,7 @@ namespace Veritas.Core.Infrastructure.Services
 
         private sealed class VisualLine
         {
+            public int PageNumber { get; init; }
             public int ColumnIndex { get; init; }
             public List<WordBox> Words { get; init; } = new();
             public string Text { get; init; } = string.Empty;
@@ -41,6 +66,19 @@ namespace Veritas.Core.Infrastructure.Services
             public double Bottom { get; init; }
             public double Top { get; init; }
             public double MedianHeight { get; init; }
+            public int InternalColumnGapCount { get; init; }
+            public string BlockType { get; set; } = "paragraph";
+            public bool IsMarginArtifact { get; set; }
+            public bool StartsListItem { get; set; }
+        }
+
+        private sealed class PageLayoutFrame
+        {
+            public int PageNumber { get; init; }
+            public double DisplayWidth { get; init; }
+            public double DisplayHeight { get; init; }
+            public double MedianHeight { get; init; }
+            public List<VisualLine> OrderedLines { get; init; } = new();
         }
 
         public Task<List<DocumentChunk>> ExtractChunksWithBBoxAsync(
@@ -53,65 +91,218 @@ namespace Veritas.Core.Infrastructure.Services
                 throw new FileNotFoundException($"PDF file not found at: {filePath}");
             }
 
+            var pageFrames = new List<PageLayoutFrame>();
+
+            using (var document = PdfDocument.Open(filePath))
+            {
+                foreach (var page in document.GetPages())
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+
+                    double displayW = page.Width > 0 ? page.Width : 595.28;
+                    double displayH = page.Height > 0 ? page.Height : 841.89;
+
+                    var wordBoxes = page.GetWords()
+                        .Where(w => !string.IsNullOrWhiteSpace(w.Text))
+                        .Select(w => NormalizeWordToDisplaySpace(
+                            SanitizeText(w.Text.Trim()),
+                            w.BoundingBox,
+                            displayW,
+                            displayH))
+                        .Where(w => w != null && !string.IsNullOrEmpty(w.Text))
+                        .Cast<WordBox>()
+                        .ToList();
+
+                    if (wordBoxes.Count == 0)
+                    {
+                        continue;
+                    }
+
+                    double medianHeight = ComputeMedian(wordBoxes.Select(w => w.Height));
+
+                    // 1. Recursive XY-Cut partitions multi-column pages without interleaving columns
+                    var orderedSegments = PartitionWithXyCut(wordBoxes, medianHeight, columnStart: 0);
+
+                    // 2. Group ordered words inside each column segment into visual text lines
+                    var orderedLines = new List<VisualLine>();
+                    foreach (var segment in orderedSegments)
+                    {
+                        orderedLines.AddRange(
+                            GroupWordsIntoLines(segment.Words, page.Number, segment.ColumnIndex, medianHeight));
+                    }
+
+                    pageFrames.Add(new PageLayoutFrame
+                    {
+                        PageNumber = page.Number,
+                        DisplayWidth = displayW,
+                        DisplayHeight = displayH,
+                        MedianHeight = medianHeight,
+                        OrderedLines = orderedLines,
+                    });
+                }
+            }
+
+            // 3. Cross-page running header/footer detection & structural block classification
+            MarkMarginArtifacts(pageFrames);
+            foreach (var frame in pageFrames)
+            {
+                foreach (var line in frame.OrderedLines)
+                {
+                    ClassifyVisualLine(line, frame.MedianHeight);
+                }
+            }
+
+            // 4. Semantic + structural chunking with monotonic character offsets and bounded [0..1] BBoxes
             var chunks = new List<DocumentChunk>();
             int globalChunkIndex = 0;
             int globalCharCursor = 0;
 
-            using var document = PdfDocument.Open(filePath);
-
-            foreach (var page in document.GetPages())
+            foreach (var frame in pageFrames)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-
-                var pageW = page.Width > 0 ? page.Width : 595.28; // A4 fallback in points
-                var pageH = page.Height > 0 ? page.Height : 841.89;
-
-                var wordBoxes = page.GetWords()
-                    .Where(w => !string.IsNullOrWhiteSpace(w.Text))
-                    .Select(w => new WordBox(
-                        w.Text.Trim(),
-                        Clamp(w.BoundingBox.Left, 0, pageW),
-                        Clamp(w.BoundingBox.Right, 0, pageW),
-                        Clamp(w.BoundingBox.Bottom, 0, pageH),
-                        Clamp(w.BoundingBox.Top, 0, pageH),
-                        Math.Max(1.0, w.BoundingBox.Height)
-                    ))
-                    .Where(w => w.Right >= w.Left && w.Top >= w.Bottom)
-                    .ToList();
-
-                if (wordBoxes.Count == 0)
-                {
-                    continue;
-                }
-
-                double medianHeight = ComputeMedian(wordBoxes.Select(w => w.Height));
-
-                // 1. Recursive XY-Cut partitions multi-column pages without interleaving columns
-                var orderedSegments = PartitionWithXyCut(wordBoxes, medianHeight, columnStart: 0);
-
-                // 2. Group ordered words inside each column segment into visual text lines
-                var orderedLines = new List<VisualLine>();
-                foreach (var segment in orderedSegments)
-                {
-                    orderedLines.AddRange(GroupWordsIntoLines(segment.Words, segment.ColumnIndex, medianHeight));
-                }
-
-                // 3. Semantic chunking honoring column boundaries, vertical gaps, and sentence ends
                 var pageChunks = BuildSemanticChunks(
-                    orderedLines,
+                    frame.OrderedLines,
                     documentId,
-                    page.Number,
-                    pageW,
-                    pageH,
-                    medianHeight,
+                    frame.PageNumber,
+                    frame.DisplayWidth,
+                    frame.DisplayHeight,
+                    frame.MedianHeight,
                     ref globalChunkIndex,
-                    ref globalCharCursor
-                );
-
+                    ref globalCharCursor);
                 chunks.AddRange(pageChunks);
             }
 
             return Task.FromResult(chunks);
+        }
+
+        private static WordBox? NormalizeWordToDisplaySpace(
+            string text,
+            PdfRectangle bbox,
+            double displayW,
+            double displayH)
+        {
+            if (string.IsNullOrEmpty(text))
+            {
+                return null;
+            }
+
+            // UglyToad.PdfPig already projects page.Width, page.Height, and Word.BoundingBox
+            // into rotated CropBox display coordinates, though inverted glyph matrices on some
+            // rotated PDFs can invert Left/Right or Bottom/Top.
+            double rawLeft = Math.Min(bbox.Left, bbox.Right);
+            double rawRight = Math.Max(bbox.Left, bbox.Right);
+            double rawBottom = Math.Min(bbox.Bottom, bbox.Top);
+            double rawTop = Math.Max(bbox.Bottom, bbox.Top);
+
+            if (rawRight <= 0 || rawLeft >= displayW || rawTop <= 0 || rawBottom >= displayH)
+            {
+                return null;
+            }
+
+            double uLeft = Clamp(rawLeft, 0, displayW);
+            double uRight = Clamp(rawRight, uLeft, displayW);
+            double uBottom = Clamp(rawBottom, 0, displayH);
+            double uTop = Clamp(rawTop, uBottom, displayH);
+
+            double h = Math.Max(1.0, uTop - uBottom);
+            return new WordBox(text, uLeft, uRight, uBottom, uTop, h);
+        }
+
+        private static void MarkMarginArtifacts(List<PageLayoutFrame> frames)
+        {
+            var marginSignatures = new Dictionary<string, HashSet<int>>(StringComparer.Ordinal);
+            var candidateLines = new List<(VisualLine Line, int Page, string Key)>();
+
+            foreach (var frame in frames)
+            {
+                foreach (var line in frame.OrderedLines)
+                {
+                    double normTop = (frame.DisplayHeight - line.Top) / frame.DisplayHeight;
+                    double normBottom = (frame.DisplayHeight - line.Bottom) / frame.DisplayHeight;
+                    bool inTopMargin = normTop < 0.068;
+                    bool inBottomMargin = normBottom > 0.932;
+
+                    if (!inTopMargin && !inBottomMargin)
+                    {
+                        continue;
+                    }
+
+                    string trimmed = line.Text.Trim();
+                    if (PaginationRegex.IsMatch(trimmed))
+                    {
+                        line.IsMarginArtifact = true;
+                        continue;
+                    }
+
+                    string band = inTopMargin ? "TOP" : "BOT";
+                    string normalizedSig = $"{band}:{DigitsRegex.Replace(trimmed.ToLowerInvariant(), "#")}";
+                    if (!marginSignatures.TryGetValue(normalizedSig, out var pages))
+                    {
+                        pages = new HashSet<int>();
+                        marginSignatures[normalizedSig] = pages;
+                    }
+                    pages.Add(frame.PageNumber);
+                    candidateLines.Add((line, frame.PageNumber, normalizedSig));
+                }
+            }
+
+            foreach (var (line, _, key) in candidateLines)
+            {
+                if (marginSignatures.TryGetValue(key, out var pages) && pages.Count >= 2)
+                {
+                    line.IsMarginArtifact = true;
+                }
+            }
+        }
+
+        private static void ClassifyVisualLine(VisualLine line, double pageMedianHeight)
+        {
+            string trimmed = line.Text.Trim();
+            if (line.IsMarginArtifact)
+            {
+                line.BlockType = "header_footer";
+                return;
+            }
+
+            if (CaptionRegex.IsMatch(trimmed))
+            {
+                line.BlockType = "caption";
+                return;
+            }
+
+            if (IsLikelyEquation(trimmed, line.Words.Count))
+            {
+                line.BlockType = "equation";
+                return;
+            }
+
+            if (IsLikelyHeading(line, pageMedianHeight))
+            {
+                line.BlockType = "heading";
+                return;
+            }
+
+            if (line.InternalColumnGapCount >= 2 ||
+                (line.InternalColumnGapCount >= 1 && line.Words.Count >= 2 && LooksLikeTabularRow(trimmed)))
+            {
+                line.BlockType = "table";
+                return;
+            }
+
+            if (IsLikelyCode(trimmed))
+            {
+                line.BlockType = "code";
+                return;
+            }
+
+            if (IsListItemStart(trimmed))
+            {
+                line.BlockType = "list_item";
+                line.StartsListItem = true;
+                return;
+            }
+
+            line.BlockType = "paragraph";
         }
 
         private static List<LayoutSegment> PartitionWithXyCut(
@@ -137,15 +328,12 @@ namespace Veritas.Core.Infrastructure.Services
             double maxY = words.Max(w => w.Top);
             double regionHeight = maxY - minY;
 
-            // Find strongest vertical column gutter (X-projection, left-to-right)
-            // Guard: only treat an X-gap as a column gutter if region spans > ~2.1 lines
+            // Priority 1: Multi-column vertical gutter split (when region spans > ~2.1 lines)
             double gutterThreshold = Math.Max(14.0, medianHeight * 1.35);
             var (hasXCut, xCutPos, _) = regionHeight > medianHeight * 2.1 && words.Count >= 4
                 ? FindWidestColumnGutter(words, gutterThreshold, medianHeight)
                 : (false, 0.0, 0.0);
 
-            // Priority 1: Multi-column vertical gutter split (when no element crosses the gutter,
-            // finish entire left column top-to-bottom before entering right column)
             if (hasXCut)
             {
                 var leftWords = words.Where(w => (w.Left + w.Right) / 2.0 <= xCutPos).ToList();
@@ -163,10 +351,8 @@ namespace Veritas.Core.Infrastructure.Services
                 }
             }
 
-            // Find strongest horizontal whitespace cut (Y-projection, top-to-bottom)
+            // Priority 2: Horizontal whitespace cut (peels off full-width headers/titles first)
             var (hasYCut, yCutPos, yGap) = FindWidestYCut(words);
-
-            // Priority 2: Horizontal section/paragraph/line cut (peels off full-width headers/titles first)
             if (hasYCut && yGap >= Math.Max(1.0, medianHeight * 0.12))
             {
                 var topWords = words.Where(w => w.MidY >= yCutPos).ToList();
@@ -180,7 +366,6 @@ namespace Veritas.Core.Infrastructure.Services
                 }
             }
 
-            // Leaf region: single line or tight cluster — order left-to-right
             var leafWords = words
                 .OrderByDescending(w => Math.Round(w.MidY / Math.Max(2.0, medianHeight * 0.5)))
                 .ThenBy(w => w.Left)
@@ -271,7 +456,6 @@ namespace Veritas.Core.Infrastructure.Services
             double leftSpanX = left.Max(w => w.Right) - left.Min(w => w.Left);
             double rightSpanX = right.Max(w => w.Right) - right.Min(w => w.Left);
 
-            // Prevent hanging page numbers, short indents, or narrow table cells from splitting as prose columns
             return leftSpanY > medianHeight * 1.4 &&
                    rightSpanY > medianHeight * 1.4 &&
                    leftSpanX >= 105.0 &&
@@ -280,6 +464,7 @@ namespace Veritas.Core.Infrastructure.Services
 
         private static List<VisualLine> GroupWordsIntoLines(
             List<WordBox> words,
+            int pageNumber,
             int columnIndex,
             double medianHeight)
         {
@@ -316,8 +501,20 @@ namespace Veritas.Core.Infrastructure.Services
                 .Select(group =>
                 {
                     var ordered = group.OrderBy(w => w.Left).ToList();
+                    double lineMedH = ComputeMedian(ordered.Select(w => w.Height));
+                    double gapCutoff = Math.Max(16.0, lineMedH * 1.9);
+                    int gapCount = 0;
+                    for (int idx = 1; idx < ordered.Count; idx++)
+                    {
+                        if (ordered[idx].Left - ordered[idx - 1].Right > gapCutoff)
+                        {
+                            gapCount++;
+                        }
+                    }
+
                     return new VisualLine
                     {
+                        PageNumber = pageNumber,
                         ColumnIndex = columnIndex,
                         Words = ordered,
                         Text = string.Join(" ", ordered.Select(w => w.Text)),
@@ -325,7 +522,8 @@ namespace Veritas.Core.Infrastructure.Services
                         Right = ordered.Max(w => w.Right),
                         Bottom = ordered.Min(w => w.Bottom),
                         Top = ordered.Max(w => w.Top),
-                        MedianHeight = ComputeMedian(ordered.Select(w => w.Height))
+                        MedianHeight = lineMedH,
+                        InternalColumnGapCount = gapCount
                     };
                 })
                 .ToList();
@@ -360,16 +558,31 @@ namespace Veritas.Core.Infrastructure.Services
                 if (bucket.Count > 0)
                 {
                     var prevLine = bucket[^1];
+                    string leadType = bucket[0].BlockType;
                     bool columnChanged = line.ColumnIndex != prevLine.ColumnIndex;
                     double verticalGap = prevLine.Bottom - line.Top;
                     bool paragraphBreak = verticalGap > medianHeight * 0.75;
                     bool prevEndedSentence = EndsWithSentencePunctuation(prevLine.Text);
 
+                    bool typeBoundary =
+                        line.BlockType != leadType &&
+                        !(leadType == "list_item" && line.BlockType == "paragraph" && !paragraphBreak);
+
+                    bool isolateSingleType =
+                        leadType == "header_footer" ||
+                        leadType == "equation" ||
+                        leadType == "caption" ||
+                        (leadType == "heading" && (paragraphBreak || bucket.Count >= 2));
+
+                    bool newListStarts = leadType == "list_item" && line.StartsListItem;
+
                     bool shouldFlush =
                         columnChanged ||
+                        typeBoundary ||
+                        isolateSingleType ||
+                        newListStarts ||
                         bucketWords >= targetMaxWords ||
-                        (bucketWords >= targetMinWords && (paragraphBreak || prevEndedSentence)) ||
-                        (bucket.Count == 1 && IsLikelyHeading(prevLine, verticalGap, medianHeight));
+                        (bucketWords >= targetMinWords && (paragraphBreak || prevEndedSentence));
 
                     if (shouldFlush)
                     {
@@ -379,10 +592,8 @@ namespace Veritas.Core.Infrastructure.Services
                             pageNumber,
                             pageW,
                             pageH,
-                            medianHeight,
                             ref globalChunkIndex,
-                            ref globalCharCursor
-                        ));
+                            ref globalCharCursor));
                         bucket.Clear();
                         bucketWords = 0;
                     }
@@ -400,10 +611,8 @@ namespace Veritas.Core.Infrastructure.Services
                     pageNumber,
                     pageW,
                     pageH,
-                    medianHeight,
                     ref globalChunkIndex,
-                    ref globalCharCursor
-                ));
+                    ref globalCharCursor));
             }
 
             return chunks;
@@ -415,7 +624,6 @@ namespace Veritas.Core.Infrastructure.Services
             int pageNumber,
             double pageW,
             double pageH,
-            double medianHeight,
             ref int globalChunkIndex,
             ref int globalCharCursor)
         {
@@ -428,27 +636,22 @@ namespace Veritas.Core.Infrastructure.Services
                 var line = lines[i];
                 if (i > 0)
                 {
-                    globalCharCursor += 1; // space separator
+                    globalCharCursor += 1;
                 }
 
                 int lineStart = globalCharCursor;
                 int lineEnd = lineStart + line.Text.Length;
                 globalCharCursor = lineEnd;
 
-                lineBboxes.Add(new LineBoundingBox(
-                    Math.Round(Clamp(line.Left / pageW, 0.0, 1.0), 4),
-                    Math.Round(Clamp((pageH - line.Top) / pageH, 0.0, 1.0), 4),
-                    Math.Round(Clamp((line.Right - line.Left) / pageW, 0.005, 1.0), 4),
-                    Math.Round(Clamp((line.Top - line.Bottom) / pageH, 0.005, 1.0), 4),
-                    lineStart,
-                    lineEnd
-                ));
+                var (lx, ly, lw, lh) = NormalizeRect(
+                    line.Left, line.Right, line.Bottom, line.Top, pageW, pageH, 0.004);
 
+                lineBboxes.Add(new LineBoundingBox(lx, ly, lw, lh, lineStart, lineEnd));
                 textParts.Add(line.Text);
             }
 
             int chunkCharEnd = globalCharCursor;
-            globalCharCursor += 1; // inter-chunk space separator
+            globalCharCursor += 1;
 
             string content = SanitizeText(string.Join(" ", textParts));
             double minPdfX = lines.Min(l => l.Left);
@@ -456,17 +659,10 @@ namespace Veritas.Core.Infrastructure.Services
             double minPdfY = lines.Min(l => l.Bottom);
             double maxPdfY = lines.Max(l => l.Top);
 
-            var chunkBbox = new BoundingBox(
-                Math.Round(Clamp(minPdfX / pageW, 0.0, 1.0), 4),
-                Math.Round(Clamp((pageH - maxPdfY) / pageH, 0.0, 1.0), 4),
-                Math.Round(Clamp((maxPdfX - minPdfX) / pageW, 0.01, 1.0), 4),
-                Math.Round(Clamp((maxPdfY - minPdfY) / pageH, 0.01, 1.0), 4)
-            );
+            var (cx, cy, cw, ch) = NormalizeRect(
+                minPdfX, maxPdfX, minPdfY, maxPdfY, pageW, pageH, 0.008);
 
-            string blockType = lines.Count == 1 && IsLikelyHeading(lines[0], medianHeight, medianHeight)
-                ? "heading"
-                : "paragraph";
-
+            string blockType = lines[0].BlockType;
             int order = globalChunkIndex++;
 
             return new DocumentChunk
@@ -482,10 +678,34 @@ namespace Veritas.Core.Infrastructure.Services
                 PageNumber = pageNumber,
                 Content = content,
                 TokenCount = (int)Math.Ceiling(content.Length / 4.0),
-                Bbox = chunkBbox,
+                Bbox = new BoundingBox(cx, cy, cw, ch),
                 LineBboxes = lineBboxes,
                 CreatedAt = DateTime.UtcNow
             };
+        }
+
+        private static (double X, double Y, double W, double H) NormalizeRect(
+            double left,
+            double right,
+            double bottom,
+            double top,
+            double pageW,
+            double pageH,
+            double minSize)
+        {
+            double x = Math.Round(Clamp(left / pageW, 0.0, 1.0 - minSize), 4);
+            double y = Math.Round(Clamp((pageH - top) / pageH, 0.0, 1.0 - minSize), 4);
+
+            double rawW = Math.Round(Clamp((right - left) / pageW, minSize, 1.0), 4);
+            double rawH = Math.Round(Clamp((top - bottom) / pageH, minSize, 1.0), 4);
+
+            double w = Math.Round(Math.Min(rawW, Math.Max(0.0, 1.0 - x)), 4);
+            double h = Math.Round(Math.Min(rawH, Math.Max(0.0, 1.0 - y)), 4);
+
+            if (x + w > 1.0) w = Math.Floor((1.0 - x) * 10000.0) / 10000.0;
+            if (y + h > 1.0) h = Math.Floor((1.0 - y) * 10000.0) / 10000.0;
+
+            return (x, y, Math.Max(0.001, w), Math.Max(0.001, h));
         }
 
         private static bool EndsWithSentencePunctuation(string text)
@@ -495,11 +715,87 @@ namespace Veritas.Core.Infrastructure.Services
             return last == '.' || last == '!' || last == '?' || last == ':';
         }
 
-        private static bool IsLikelyHeading(VisualLine line, double verticalGap, double medianHeight)
+        private static bool IsLikelyHeading(VisualLine line, double pageMedianHeight)
         {
-            return line.Words.Count <= 12 &&
-                   !EndsWithSentencePunctuation(line.Text) &&
-                   line.MedianHeight >= medianHeight * 1.15;
+            string trimmed = line.Text.Trim();
+            if (line.Words.Count == 0 || line.Words.Count > 14 || EndsWithSentencePunctuation(trimmed))
+            {
+                return false;
+            }
+
+            if (line.MedianHeight >= pageMedianHeight * 1.15)
+            {
+                return true;
+            }
+
+            return IsAllCapsHeading(trimmed, line.Words.Count);
+        }
+
+        private static bool IsAllCapsHeading(string text, int wordCount)
+        {
+            if (wordCount > 8 || text.Length < 4 || text.Length > 68) return false;
+            int letters = 0, upper = 0;
+            foreach (char c in text)
+            {
+                if (!char.IsLetter(c)) continue;
+                letters++;
+                if (char.IsUpper(c)) upper++;
+            }
+            return letters >= 4 && upper == letters;
+        }
+
+        private static bool IsLikelyEquation(string text, int wordCount)
+        {
+            if (EquationNumberRegex.IsMatch(text)) return true;
+
+            bool hasSpecialMath = text.IndexOfAny(new[]
+            {
+                '∑', '∫', '≈', '≤', '≥', '≠', '≡', '∂', '∇', '∞', 'Γ', 'Σ', 'Δ', 'λ', 'θ', 'η'
+            }) >= 0;
+
+            if (hasSpecialMath && (text.Contains('=') || text.Contains('→') || wordCount <= 18))
+            {
+                return true;
+            }
+
+            return text.Contains('=') && wordCount <= 12 && !text.EndsWith('.');
+        }
+
+        private static bool LooksLikeTabularRow(string text)
+        {
+            int digitTokens = 0;
+            foreach (var tok in text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (tok.Any(char.IsDigit) || tok == "PASS" || tok == "FAIL" || tok == "HIT" || tok == "MISS")
+                {
+                    digitTokens++;
+                }
+            }
+            return digitTokens >= 1 && text.Length <= 110;
+        }
+
+        private static bool IsLikelyCode(string text)
+        {
+            return CodePrefixRegex.IsMatch(text) ||
+                   text.Contains("=>") ||
+                   text.Contains("();") ||
+                   (text.Contains('{') && text.Contains('}')) ||
+                   text.Contains("cudaHost");
+        }
+
+        private static bool IsListItemStart(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return false;
+            char first = text[0];
+            if (first == '•' || first == '▪' || first == '▫' || first == '◦' || first == '‣')
+            {
+                return true;
+            }
+            if ((text.StartsWith("- ") || text.StartsWith("* ")) && text.Length > 3)
+            {
+                return true;
+            }
+            return OrderedListRegex.IsMatch(text);
         }
 
         private static double ComputeMedian(IEnumerable<double> values)
