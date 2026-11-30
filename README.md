@@ -7,7 +7,7 @@
 [![Framework](https://img.shields.io/badge/.NET-9.0%20(C%23%2013)-blue?style=flat-square)](https://dotnet.microsoft.com)
 [![Frontend](https://img.shields.io/badge/Next.js-14.2%20App%20Router-black?style=flat-square)](https://nextjs.org)
 [![Database](https://img.shields.io/badge/PostgreSQL-16%20%2B%20pgvector-blueviolet?style=flat-square)](https://github.com/pgvector/pgvector)
-[![E2E Tests](https://img.shields.io/badge/Playwright-9%2F9%20Passing-success?style=flat-square)](https://playwright.dev)
+[![E2E Tests](https://img.shields.io/badge/Playwright-10%2F10%20Passing-success?style=flat-square)](https://playwright.dev)
 [![Architecture](https://img.shields.io/badge/UI%20Design-Swiss%20Grid%20Obsidian-orange?style=flat-square)]()
 [![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
 
@@ -241,6 +241,7 @@ veritas/
   - [x] Day 4: Multi-document ingestion batching & validation (`POST /api/v1/documents/upload-batch`, SHA-256 deduplication, `%PDF-` magic-byte & active-script blocking, OCR density detection, `DELETE` endpoint, and multi-file Batch UI).
   - [x] Day 5: Optical reticle zoom mechanics (`60%–200%`, clickable `100%` reset, `Ctrl+Scroll` / `Ctrl/Meta +/-/0`, 4-corner `#F59E0B` reticle lock), responsive Mobile (`Sources | Chat | Paper`) & Tablet (280px slide-over drawer) workspace, & Week 1 milestone freeze (`9/9` Playwright E2E passing).
 - [ ] **Week 2: Spatial Parsing & Bounding Box Normalization Engine**
+  - [x] Day 1: Dual-Engine `CropBox` & rotation (`/Rotate 0/90/180/270`) coordinate normalization (`PdfPig` + `pdfjs-dist` `convertToViewportRectangle`), strict `[0..1]` bounded BBox validation (`boundsVerified`), cross-page running header/footer isolation (`header_footer`), 8-type structural block classification (`heading`, `equation`, `table`, `code`, `list_item`, `caption`, `header_footer`, `paragraph`), & `10/10` Playwright E2E + live `ocaq.dev` verification.
 - [ ] **Week 3: Hybrid Retrieval & Reciprocal Rank Fusion (RRF)**
 - [ ] **Week 4: Grounded Synthesis & Interactive Streaming**
 - [ ] **Week 5: Corpus Management & Visual Coordinate Inspector**
