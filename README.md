@@ -7,7 +7,7 @@
 [![Framework](https://img.shields.io/badge/.NET-9.0%20(C%23%2013)-blue?style=flat-square)](https://dotnet.microsoft.com)
 [![Frontend](https://img.shields.io/badge/Next.js-14.2%20App%20Router-black?style=flat-square)](https://nextjs.org)
 [![Database](https://img.shields.io/badge/PostgreSQL-16%20%2B%20pgvector-blueviolet?style=flat-square)](https://github.com/pgvector/pgvector)
-[![E2E Tests](https://img.shields.io/badge/Playwright-10%2F10%20Passing-success?style=flat-square)](https://playwright.dev)
+[![E2E Tests](https://img.shields.io/badge/Playwright-11%2F11%20Passing-success?style=flat-square)](https://playwright.dev)
 [![Architecture](https://img.shields.io/badge/UI%20Design-Swiss%20Grid%20Obsidian-orange?style=flat-square)]()
 [![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
 
@@ -109,8 +109,8 @@ flowchart LR
 ### 5. Deterministic Sub-Pixel Coordinate Engine (PdfPig + XY-Cut)
 - Real-time single & multi-document batch ingestion (`POST /api/v1/documents/upload` & `/upload-batch` up to 25 files / 120MB per file) with indexed **SHA-256 deduplication** (`idx_documents_checksum`).
 - **Binary & Security Validation (`IngestionValidationService`):** Verifies `%PDF-` magic-byte headers (`INVALID_PDF_HEADER`), blocks active PDF script triggers (`/JavaScript`, `/JS`, `/Launch`, `/SubmitForm`, `/ImportData` -> `SECURITY_ACTIVE_CONTENT_BLOCKED`), detects scanned/low-text PDFs (`< 50` chars -> `ocr_required`), and sanitizes control characters.
-- **Multi-Column XY-Cut Reading Order:** Recursively separates full-width headers from multi-column prose gutters without interleaving columns or shattering narrow table rows.
-- **Character Offset Mapping & Line BBoxes:** Computes exact monotonic `charStartIndex..charEndIndex` spans, sentence-boundary chunks, and line-level normalized `LineBoundingBox` arrays.
+- **Multi-Column XY-Cut Reading Order:** Recursively peels spanning full-width headings/captions from multi-column prose gutters without interleaving columns or slicing multi-column benchmark tables vertically.
+- **Character Offset Mapping, Line BBoxes & Word Spans:** Computes exact monotonic `charStartIndex..charEndIndex` spans, sentence-boundary chunks, line-level `LineBoundingBox` arrays, and word-level sub-line `SpanBoundingBox` (`spans`) coordinates with interactive `#F59E0B` canvas highlighting.
 - Converts 72 DPI bottom-left origin PDF coordinates into normalized DOM viewport coordinates $[0.0 .. 1.0]$:
   $$normX = \frac{x_{pdf}}{W}, \quad normY = \frac{H - y_{top}}{H}, \quad normW = \frac{w}{W}, \quad normH = \frac{h}{H}$$
 - **Normalized Coordinate Caching:** .NET 9 `IMemoryCache` version-token cache (`CoordinateCacheService`) serving pre-normalized page coordinates with `X-Coordinate-Cache: HIT|MISS` headers in `< 1ms`.
@@ -242,6 +242,7 @@ veritas/
   - [x] Day 5: Optical reticle zoom mechanics (`60%–200%`, clickable `100%` reset, `Ctrl+Scroll` / `Ctrl/Meta +/-/0`, 4-corner `#F59E0B` reticle lock), responsive Mobile (`Sources | Chat | Paper`) & Tablet (280px slide-over drawer) workspace, & Week 1 milestone freeze (`9/9` Playwright E2E passing).
 - [ ] **Week 2: Spatial Parsing & Bounding Box Normalization Engine**
   - [x] Day 1: Dual-Engine `CropBox` & rotation (`/Rotate 0/90/180/270`) coordinate normalization (`PdfPig` + `pdfjs-dist` `convertToViewportRectangle`), strict `[0..1]` bounded BBox validation (`boundsVerified`), cross-page running header/footer isolation (`header_footer`), 8-type structural block classification (`heading`, `equation`, `table`, `code`, `list_item`, `caption`, `header_footer`, `paragraph`), & `10/10` Playwright E2E + live `ocaq.dev` verification.
+  - [x] Day 2: Improved XY-Cut full-width band peeling & multi-column table protection, word-level sub-line `SpanBoundingBox` (`lineBboxes[].spans`) across `.NET 9` (`PdfPig`) & `Node.js` (`pdfjs-dist`), multi-column `Flow` alignment & `SUB-LINE SPAN` `#F59E0B` canvas highlighting, & `11/11` Playwright E2E + live `ocaq.dev` verification.
 - [ ] **Week 3: Hybrid Retrieval & Reciprocal Rank Fusion (RRF)**
 - [ ] **Week 4: Grounded Synthesis & Interactive Streaming**
 - [ ] **Week 5: Corpus Management & Visual Coordinate Inspector**
