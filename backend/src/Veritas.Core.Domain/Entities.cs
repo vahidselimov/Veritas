@@ -30,6 +30,24 @@ namespace Veritas.Core.Domain.Entities
         }
     }
 
+    public class SpanBoundingBox : BoundingBox
+    {
+        [JsonPropertyName("charStart")]
+        public int CharStart { get; set; }
+
+        [JsonPropertyName("charEnd")]
+        public int CharEnd { get; set; }
+
+        public SpanBoundingBox() { }
+
+        public SpanBoundingBox(double x, double y, double w, double h, int charStart, int charEnd)
+            : base(x, y, w, h)
+        {
+            CharStart = charStart;
+            CharEnd = charEnd;
+        }
+    }
+
     public class LineBoundingBox : BoundingBox
     {
         [JsonPropertyName("charStart")]
@@ -38,13 +56,24 @@ namespace Veritas.Core.Domain.Entities
         [JsonPropertyName("charEnd")]
         public int CharEnd { get; set; }
 
+        [JsonPropertyName("spans")]
+        public List<SpanBoundingBox> Spans { get; set; } = new();
+
         public LineBoundingBox() { }
 
-        public LineBoundingBox(double x, double y, double w, double h, int charStart, int charEnd)
+        public LineBoundingBox(
+            double x,
+            double y,
+            double w,
+            double h,
+            int charStart,
+            int charEnd,
+            List<SpanBoundingBox>? spans = null)
             : base(x, y, w, h)
         {
             CharStart = charStart;
             CharEnd = charEnd;
+            Spans = spans ?? new List<SpanBoundingBox>();
         }
     }
 

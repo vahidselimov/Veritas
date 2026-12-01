@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useRef, useEffect, useState } from 'react';
-import { BoxSelect, Layers, AlignLeft } from 'lucide-react';
-import type { DocumentChunkDto } from '@/types/document';
+import React, { useRef, useEffect, useState, useMemo } from 'react';
+import { BoxSelect, Layers, AlignLeft, Crosshair, X } from 'lucide-react';
+import type { DocumentChunkDto, SpanBoundingBox } from '@/types/document';
 
 interface EvidenceCanvasProps {
   documentName: string;
@@ -58,6 +58,123 @@ const ReticleCorners: React.FC<{ active: boolean; inset?: boolean }> = ({
   );
 };
 
+function getChunkSpans(chunk: DocumentChunkDto): SpanBoundingBox[] {
+  if (!chunk.lineBboxes || chunk.lineBboxes.length === 0) return [];
+  const all: SpanBoundingBox[] = [];
+  for (const lb of chunk.lineBboxes) {
+    if (lb.spans && lb.spans.length > 0) {
+      for (const sp of lb.spans) {
+        all.push(sp);
+      }
+    }
+  }
+  return all;
+}
+
+function getMatchingSpans(
+  chunk: DocumentChunkDto,
+  normalizedQuery: string
+): SpanBoundingBox[] {
+  if (!normalizedQuery) return [];
+  const spans = getChunkSpans(chunk);
+  return spans.filter((sp) => {
+    const relStart = sp.charStart - chunk.charStartIndex;
+    const relEnd = sp.charEnd - chunk.charStartIndex;
+    if (relStart < 0 || relEnd > chunk.content.length || relEnd <= relStart) {
+      return false;
+    }
+    const token = chunk.content.slice(relStart, relEnd).toLowerCase();
+    return token.includes(normalizedQuery);
+  });
+}
+
+function isFullWidthSpanningChunk(chunk: DocumentChunkDto, detectedCols: number): boolean {
+  if (detectedCols <= 1) return true;
+  return chunk.bbox.x < 0.4 && chunk.bbox.x + chunk.bbox.w > 0.6;
+}
+
+type FlowSegment =
+  | { kind: 'spanning'; chunk: DocumentChunkDto }
+  | { kind: 'columns'; left: DocumentChunkDto[]; right: DocumentChunkDto[] };
+
+function partitionFlowSegments(
+  chunks: DocumentChunkDto[],
+  detectedCols: number
+): FlowSegment[] {
+  if (detectedCols <= 1) {
+    return chunks.map((chunk) => ({ kind: 'spanning', chunk }));
+  }
+
+  const segments: FlowSegment[] = [];
+  let pendingCols: DocumentChunkDto[] = [];
+
+  const flushCols = () => {
+    if (pendingCols.length === 0) return;
+    segments.push({
+      kind: 'columns',
+      left: pendingCols.filter((c) => c.columnIndex === 0),
+      right: pendingCols.filter((c) => c.columnIndex > 0),
+    });
+    pendingCols = [];
+  };
+
+  for (const chunk of chunks) {
+    if (isFullWidthSpanningChunk(chunk, detectedCols)) {
+      flushCols();
+      segments.push({ kind: 'spanning', chunk });
+    } else {
+      pendingCols.push(chunk);
+    }
+  }
+  flushCols();
+  return segments;
+}
+
+function renderTextWithHighlightedSpans(
+  text: string,
+  textGlobalStart: number,
+  matchedSpans: SpanBoundingBox[],
+  normalizedQuery: string
+): React.ReactNode {
+  if (!normalizedQuery) return text;
+
+  const ranges: Array<{ start: number; end: number }> = [];
+  for (const sp of matchedSpans) {
+    const relStart = sp.charStart - textGlobalStart;
+    const relEnd = sp.charEnd - textGlobalStart;
+    if (relStart >= 0 && relEnd <= text.length && relEnd > relStart) {
+      ranges.push({ start: relStart, end: relEnd });
+    }
+  }
+
+  if (ranges.length === 0) return text;
+  ranges.sort((a, b) => a.start - b.start);
+
+  const nodes: React.ReactNode[] = [];
+  let cursor = 0;
+  for (let i = 0; i < ranges.length; i++) {
+    const { start, end } = ranges[i];
+    if (start < cursor) continue;
+    if (start > cursor) {
+      nodes.push(text.slice(cursor, start));
+    }
+    nodes.push(
+      <mark
+        key={`hl-${start}-${end}-${i}`}
+        data-testid="flow-span-highlight"
+        className="bg-accent/35 text-zinc-950 border-b-[1.5px] border-accent px-0.5 rounded-[1px]"
+      >
+        {text.slice(start, end)}
+      </mark>
+    );
+    cursor = end;
+  }
+  if (cursor < text.length) {
+    nodes.push(text.slice(cursor));
+  }
+  return nodes;
+}
+
 export const EvidenceCanvas: React.FC<EvidenceCanvasProps> = ({
   documentName,
   currentPage,
@@ -83,6 +200,7 @@ export const EvidenceCanvas: React.FC<EvidenceCanvasProps> = ({
   const selectedChunkRef = useRef<HTMLDivElement | null>(null);
   const selectedSpatialRef = useRef<HTMLButtonElement | null>(null);
   const [canvasMode, setCanvasMode] = useState<'flow' | 'spatial'>('flow');
+  const [spanQuery, setSpanQuery] = useState<string>('');
   const [sheetDims, setSheetDims] = useState<{ baseWidth: number; height: number }>({
     baseWidth: 0,
     height: 0,
@@ -91,9 +209,35 @@ export const EvidenceCanvas: React.FC<EvidenceCanvasProps> = ({
   const isSeededCudaView =
     documentName === 'cuda_kernel.pdf' && currentPage === 4;
 
-  const sortedChunks = [...pageChunks].sort(
-    (a, b) => a.readingOrder - b.readingOrder || a.chunkIndex - b.chunkIndex
+  const sortedChunks = useMemo(
+    () =>
+      [...pageChunks].sort(
+        (a, b) => a.readingOrder - b.readingOrder || a.chunkIndex - b.chunkIndex
+      ),
+    [pageChunks]
   );
+
+  const normalizedSpanQuery = spanQuery.trim().toLowerCase();
+
+  const totalPageSpans = useMemo(
+    () => sortedChunks.reduce((sum, ch) => sum + getChunkSpans(ch).length, 0),
+    [sortedChunks]
+  );
+
+  const matchedPageSpans = useMemo(() => {
+    if (!normalizedSpanQuery) return [];
+    const hits: Array<{ chunkId: string; span: SpanBoundingBox }> = [];
+    for (const chunk of sortedChunks) {
+      for (const span of getMatchingSpans(chunk, normalizedSpanQuery)) {
+        hits.push({ chunkId: chunk.id, span });
+      }
+    }
+    return hits;
+  }, [sortedChunks, normalizedSpanQuery]);
+
+  useEffect(() => {
+    setSpanQuery('');
+  }, [documentName, currentPage]);
 
   // Vərəqin baza ölçülərini izlə ki, zoom zamanı üfüqi kəsilmə olmasın
   useEffect(() => {
@@ -193,6 +337,144 @@ export const EvidenceCanvas: React.FC<EvidenceCanvasProps> = ({
     (sortedChunks.length > 0
       ? Math.max(...sortedChunks.map((c) => c.columnIndex)) + 1
       : 1);
+
+  const flowSegments = useMemo(
+    () => partitionFlowSegments(sortedChunks, detectedCols),
+    [sortedChunks, detectedCols]
+  );
+
+  const renderFlowChunkCard = (chunk: DocumentChunkDto) => {
+    const isSelected = selectedChunkId === chunk.id;
+    const normalizedType = chunk.blockType.toLowerCase();
+    const matchedSpans = getMatchingSpans(chunk, normalizedSpanQuery);
+    const hasSpanHit = matchedSpans.length > 0;
+    const chunkSpanCount = getChunkSpans(chunk).length;
+
+    const renderBodyContent = () => {
+      if (
+        normalizedType === 'table' &&
+        chunk.lineBboxes &&
+        chunk.lineBboxes.length > 1
+      ) {
+        return (
+          <div className="p-2.5 bg-zinc-50 border border-zinc-300 font-mono text-[11px] text-zinc-900 leading-relaxed rounded-[1px] divide-y divide-zinc-200/80">
+            {chunk.lineBboxes.map((lb, rIdx) => {
+              const relStart = lb.charStart - chunk.charStartIndex;
+              const relEnd = lb.charEnd - chunk.charStartIndex;
+              const rowText =
+                relStart >= 0 && relEnd <= chunk.content.length && relEnd > relStart
+                  ? chunk.content.slice(relStart, relEnd)
+                  : '';
+              if (!rowText) return null;
+              return (
+                <div key={`${chunk.id}-row-${rIdx}`} className="py-0.5 whitespace-pre-wrap">
+                  {renderTextWithHighlightedSpans(
+                    rowText,
+                    lb.charStart,
+                    matchedSpans,
+                    normalizedSpanQuery
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        );
+      }
+
+      const inlineBody = renderTextWithHighlightedSpans(
+        chunk.content,
+        chunk.charStartIndex,
+        matchedSpans,
+        normalizedSpanQuery
+      );
+
+      if (normalizedType === 'equation') {
+        return (
+          <div className="p-2.5 bg-zinc-100 border border-zinc-300 font-mono text-xs text-zinc-950 text-center rounded-[1px]">
+            {inlineBody}
+          </div>
+        );
+      }
+
+      if (normalizedType === 'code') {
+        return (
+          <pre className="p-2.5 bg-zinc-900 text-zinc-100 font-mono text-[11px] overflow-x-auto rounded-[1px] whitespace-pre-wrap">
+            {inlineBody}
+          </pre>
+        );
+      }
+
+      if (normalizedType === 'table') {
+        return (
+          <div className="p-2.5 bg-zinc-50 border border-zinc-300 font-mono text-[11px] text-zinc-900 leading-relaxed rounded-[1px]">
+            {inlineBody}
+          </div>
+        );
+      }
+
+      return (
+        <p
+          className={`text-zinc-900 leading-relaxed ${
+            normalizedType === 'heading'
+              ? 'font-sans font-semibold text-sm text-zinc-950'
+              : normalizedType === 'caption'
+              ? 'font-sans text-[11px] text-zinc-600 italic'
+              : normalizedType === 'header_footer'
+              ? 'font-mono text-[10px] text-zinc-500'
+              : normalizedType === 'list_item'
+              ? 'font-serif text-[13px] pl-3 border-l-2 border-zinc-400'
+              : 'font-serif text-[13px]'
+          }`}
+        >
+          {inlineBody}
+        </p>
+      );
+    };
+
+    return (
+      <div
+        key={chunk.id}
+        ref={isSelected ? selectedChunkRef : undefined}
+        onClick={() => onSelectChunk?.(chunk.id)}
+        className={`relative p-3.5 rounded-[1px] cursor-pointer transition-all duration-150 ${
+          isSelected
+            ? 'bg-accent/20 border-[1.5px] border-accent outline outline-1 outline-accent/50 animate-reticle-lock'
+            : hasSpanHit
+            ? 'border-[1.5px] border-accent/80 bg-accent/10'
+            : normalizedType === 'header_footer'
+            ? 'border border-dashed border-zinc-300 bg-zinc-100/50 opacity-75'
+            : showAllBboxes
+            ? 'border border-zinc-400 bg-zinc-100/70'
+            : 'border border-zinc-200 hover:border-zinc-400 bg-white/60'
+        }`}
+      >
+        <ReticleCorners active={isSelected || hasSpanHit} />
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-2 font-mono text-[9px] text-zinc-600">
+          <span className="px-1.5 py-0.5 bg-zinc-900 text-zinc-100 rounded-[1px]">
+            #{chunk.readingOrder + 1} • COL {chunk.columnIndex + 1} •{' '}
+            {chunk.blockType.toUpperCase()}
+          </span>
+          <span className="px-1.5 py-0.5 bg-white border border-zinc-300 rounded-[1px]">
+            chars {chunk.charStartIndex}..{chunk.charEndIndex}
+          </span>
+        </div>
+
+        {renderBodyContent()}
+
+        {(showAllBboxes || isSelected || hasSpanHit) && (
+          <div className="mt-2 pt-1.5 border-t border-zinc-300/80 font-mono text-[9px] text-zinc-600 flex flex-wrap justify-between gap-2">
+            <span>
+              BBox: X:{chunk.bbox.x.toFixed(3)} Y:{chunk.bbox.y.toFixed(3)} W:
+              {chunk.bbox.w.toFixed(3)} H:{chunk.bbox.h.toFixed(3)}
+            </span>
+            <span>
+              {chunk.lineBboxes?.length ?? 0} lines • {chunkSpanCount} spans
+            </span>
+          </div>
+        )}
+      </div>
+    );
+  };
 
   const scale = zoomPercent / 100;
   const useScaledWrapper = zoomPercent !== 100 && sheetDims.baseWidth > 0;
@@ -551,7 +833,7 @@ export const EvidenceCanvas: React.FC<EvidenceCanvasProps> = ({
           ) : (
             <>
               {/* Live Uploaded / Real PDF Spatial Chunks View */}
-              <div className="border-b border-zinc-300 pb-3 mb-6 font-mono text-[10px] text-zinc-500 uppercase tracking-wider flex flex-wrap justify-between items-center gap-3">
+              <div className="border-b border-zinc-300 pb-3 mb-4 font-mono text-[10px] text-zinc-500 uppercase tracking-wider flex flex-wrap justify-between items-center gap-3">
                 <div className="flex items-center gap-2 min-w-0">
                   <span className="truncate max-w-[200px] sm:max-w-[260px]" title={documentName}>
                     {documentName}
@@ -563,6 +845,59 @@ export const EvidenceCanvas: React.FC<EvidenceCanvasProps> = ({
                   Page {currentPage} of {totalPages}
                 </div>
               </div>
+
+              {sortedChunks.length > 0 && (
+                <div className="mb-5 border border-zinc-300 bg-white/85 px-2.5 py-1.5 rounded-[1px] flex flex-wrap items-center justify-between gap-2 font-mono text-[10px]">
+                  <div className="flex items-center gap-2 flex-1 min-w-[200px]">
+                    <Crosshair className="w-3 h-3 text-zinc-600 shrink-0" />
+                    <span className="text-zinc-600 shrink-0">SUB-LINE SPAN:</span>
+                    <input
+                      type="text"
+                      data-testid="span-filter-input"
+                      value={spanQuery}
+                      onChange={(e) => setSpanQuery(e.target.value)}
+                      placeholder="Locate word or token span..."
+                      className="bg-transparent text-zinc-900 placeholder-zinc-400 outline-none flex-1 min-w-[120px] font-mono text-[11px]"
+                    />
+                    {spanQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setSpanQuery('')}
+                        aria-label="Clear span search"
+                        className="text-zinc-500 hover:text-zinc-900 p-0.5"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2 text-zinc-600 shrink-0">
+                    {normalizedSpanQuery ? (
+                      <>
+                        <span
+                          data-testid="span-match-count"
+                          className={`px-1.5 py-0.5 border rounded-[1px] ${
+                            matchedPageSpans.length > 0
+                              ? 'border-accent bg-accent/20 text-zinc-950 font-semibold'
+                              : 'border-zinc-300 bg-zinc-100 text-zinc-600'
+                          }`}
+                        >
+                          {matchedPageSpans.length} span{' '}
+                          {matchedPageSpans.length === 1 ? 'hit' : 'hits'}
+                        </span>
+                        {matchedPageSpans[0] && (
+                          <span className="hidden sm:inline text-[9px] text-zinc-700">
+                            X:{matchedPageSpans[0].span.x.toFixed(3)} Y:
+                            {matchedPageSpans[0].span.y.toFixed(3)} W:
+                            {matchedPageSpans[0].span.w.toFixed(3)}
+                          </span>
+                        )}
+                      </>
+                    ) : (
+                      <span>{totalPageSpans} word spans indexed</span>
+                    )}
+                  </div>
+                </div>
+              )}
 
               {sortedChunks.length === 0 ? (
                 <div className="py-16 text-center font-mono text-xs text-zinc-500 border border-dashed border-zinc-300 rounded-[2px]">
@@ -578,21 +913,49 @@ export const EvidenceCanvas: React.FC<EvidenceCanvasProps> = ({
                 <div className="relative w-full aspect-[595/842] border border-zinc-300 bg-white overflow-hidden">
                   {sortedChunks.map((chunk) => {
                     const isSelected = selectedChunkId === chunk.id;
+                    const matchedSpans = getMatchingSpans(chunk, normalizedSpanQuery);
+                    const matchedSet = new Set(matchedSpans);
+                    const hasSpanMatch = matchedSpans.length > 0;
                     return (
                       <React.Fragment key={chunk.id}>
-                        {/* Line-level fine BBoxes when selected or showAllBboxes */}
-                        {(isSelected || showAllBboxes) &&
+                        {/* Line-level fine BBoxes & sub-line word Spans */}
+                        {(isSelected || showAllBboxes || hasSpanMatch) &&
                           chunk.lineBboxes?.map((lb, lIdx) => (
-                            <div
-                              key={`${chunk.id}-line-${lIdx}`}
-                              style={{
-                                left: `${lb.x * 100}%`,
-                                top: `${lb.y * 100}%`,
-                                width: `${lb.w * 100}%`,
-                                height: `${lb.h * 100}%`,
-                              }}
-                              className="absolute border border-amber-500/40 bg-amber-400/10 pointer-events-none"
-                            />
+                            <React.Fragment key={`${chunk.id}-line-${lIdx}`}>
+                              <div
+                                style={{
+                                  left: `${lb.x * 100}%`,
+                                  top: `${lb.y * 100}%`,
+                                  width: `${lb.w * 100}%`,
+                                  height: `${lb.h * 100}%`,
+                                }}
+                                className="absolute border border-zinc-400/50 bg-zinc-300/15 pointer-events-none z-10"
+                              />
+                              {lb.spans?.map((sp, sIdx) => {
+                                const isSpanHit = matchedSet.has(sp);
+                                if (!isSpanHit && !isSelected) return null;
+                                return (
+                                  <div
+                                    key={`${chunk.id}-l${lIdx}-s${sIdx}`}
+                                    data-testid={
+                                      isSpanHit ? 'spatial-span-highlight' : 'spatial-span-box'
+                                    }
+                                    title={`Span chars ${sp.charStart}..${sp.charEnd} | X:${sp.x.toFixed(3)} Y:${sp.y.toFixed(3)}`}
+                                    style={{
+                                      left: `${sp.x * 100}%`,
+                                      top: `${sp.y * 100}%`,
+                                      width: `${sp.w * 100}%`,
+                                      height: `${sp.h * 100}%`,
+                                    }}
+                                    className={`absolute pointer-events-none ${
+                                      isSpanHit
+                                        ? 'border-[1.5px] border-accent bg-accent/40 z-30'
+                                        : 'border border-zinc-500/40 bg-zinc-400/15 z-20'
+                                    }`}
+                                  />
+                                );
+                              })}
+                            </React.Fragment>
                           ))}
                         {/* Enclosing Chunk BBox */}
                         <button
@@ -607,14 +970,17 @@ export const EvidenceCanvas: React.FC<EvidenceCanvasProps> = ({
                           }}
                           className={`absolute text-left p-1 overflow-hidden transition-all duration-150 ${
                             isSelected
-                              ? 'border-[1.5px] border-accent bg-accent/20 z-20 animate-reticle-lock'
+                              ? 'border-[1.5px] border-accent bg-accent/15 z-20 animate-reticle-lock'
+                              : hasSpanMatch
+                              ? 'border border-accent/75 bg-accent/5 z-10'
                               : 'border border-zinc-400/70 bg-zinc-200/35 hover:border-accent hover:bg-accent/15 z-10'
                           }`}
                           title={`#${chunk.readingOrder + 1} | Col ${chunk.columnIndex + 1} | Chars ${chunk.charStartIndex}..${chunk.charEndIndex}`}
                         >
-                          <ReticleCorners active={isSelected} inset />
+                          <ReticleCorners active={isSelected || hasSpanMatch} inset />
                           <span className="inline-block bg-zinc-900 text-white font-mono text-[8px] px-1 leading-tight mr-1">
-                            #{chunk.readingOrder + 1} C{chunk.columnIndex + 1} • {chunk.blockType.toUpperCase()}
+                            #{chunk.readingOrder + 1} C{chunk.columnIndex + 1} •{' '}
+                            {chunk.blockType.toUpperCase()}
                           </span>
                           <span className="text-[8px] leading-tight text-zinc-800 font-serif line-clamp-3">
                             {chunk.content}
@@ -625,85 +991,26 @@ export const EvidenceCanvas: React.FC<EvidenceCanvasProps> = ({
                   })}
                 </div>
               ) : (
-                /* Canonical Reading Flow View ordered by XY-Cut */
-                <div
-                  className={
-                    detectedCols > 1
-                      ? 'grid grid-cols-1 md:grid-cols-2 gap-4 items-start'
-                      : 'space-y-4'
-                  }
-                >
-                  {sortedChunks.map((chunk) => {
-                    const isSelected = selectedChunkId === chunk.id;
-                    const normalizedType = chunk.blockType.toLowerCase();
-                    return (
+                /* Canonical Reading Flow View (Spanning Bands + Multi-Column Groups) */
+                <div className="space-y-4">
+                  {flowSegments.map((seg, sIdx) =>
+                    seg.kind === 'spanning' ? (
+                      renderFlowChunkCard(seg.chunk)
+                    ) : (
                       <div
-                        key={chunk.id}
-                        ref={isSelected ? selectedChunkRef : undefined}
-                        onClick={() => onSelectChunk?.(chunk.id)}
-                        className={`relative p-3.5 rounded-[1px] cursor-pointer transition-all duration-150 ${
-                          isSelected
-                            ? 'bg-accent/20 border-[1.5px] border-accent outline outline-1 outline-accent/50 animate-reticle-lock'
-                            : normalizedType === 'header_footer'
-                            ? 'border border-dashed border-zinc-300 bg-zinc-100/50 opacity-75'
-                            : showAllBboxes
-                            ? 'border border-zinc-400 bg-zinc-100/70'
-                            : 'border border-zinc-200 hover:border-zinc-400 bg-white/60'
-                        }`}
+                        key={`col-band-${sIdx}`}
+                        data-testid="multi-column-flow-band"
+                        className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start"
                       >
-                        <ReticleCorners active={isSelected} />
-                        <div className="flex flex-wrap items-center justify-between gap-2 mb-2 font-mono text-[9px] text-zinc-600">
-                          <span className="px-1.5 py-0.5 bg-zinc-900 text-zinc-100 rounded-[1px]">
-                            #{chunk.readingOrder + 1} • COL {chunk.columnIndex + 1} •{' '}
-                            {chunk.blockType.toUpperCase()}
-                          </span>
-                          <span className="px-1.5 py-0.5 bg-white border border-zinc-300 rounded-[1px]">
-                            chars {chunk.charStartIndex}..{chunk.charEndIndex}
-                          </span>
+                        <div className="space-y-4 min-w-0">
+                          {seg.left.map((chunk) => renderFlowChunkCard(chunk))}
                         </div>
-
-                        {normalizedType === 'equation' ? (
-                          <div className="p-2.5 bg-zinc-100 border border-zinc-300 font-mono text-xs text-zinc-950 text-center rounded-[1px]">
-                            {chunk.content}
-                          </div>
-                        ) : normalizedType === 'code' ? (
-                          <pre className="p-2.5 bg-zinc-900 text-zinc-100 font-mono text-[11px] overflow-x-auto rounded-[1px] whitespace-pre-wrap">
-                            {chunk.content}
-                          </pre>
-                        ) : normalizedType === 'table' ? (
-                          <div className="p-2.5 bg-zinc-50 border border-zinc-300 font-mono text-[11px] text-zinc-900 leading-relaxed rounded-[1px]">
-                            {chunk.content}
-                          </div>
-                        ) : (
-                          <p
-                            className={`text-zinc-900 leading-relaxed ${
-                              normalizedType === 'heading'
-                                ? 'font-sans font-semibold text-sm text-zinc-950'
-                                : normalizedType === 'caption'
-                                ? 'font-sans text-[11px] text-zinc-600 italic'
-                                : normalizedType === 'header_footer'
-                                ? 'font-mono text-[10px] text-zinc-500'
-                                : normalizedType === 'list_item'
-                                ? 'font-serif text-[13px] pl-3 border-l-2 border-zinc-400'
-                                : 'font-serif text-[13px]'
-                            }`}
-                          >
-                            {chunk.content}
-                          </p>
-                        )}
-
-                        {(showAllBboxes || isSelected) && (
-                          <div className="mt-2 pt-1.5 border-t border-zinc-300/80 font-mono text-[9px] text-zinc-600 flex justify-between">
-                            <span>
-                              BBox: X:{chunk.bbox.x.toFixed(3)} Y:{chunk.bbox.y.toFixed(3)} W:
-                              {chunk.bbox.w.toFixed(3)} H:{chunk.bbox.h.toFixed(3)}
-                            </span>
-                            <span>{chunk.lineBboxes?.length ?? 0} lines</span>
-                          </div>
-                        )}
+                        <div className="space-y-4 min-w-0">
+                          {seg.right.map((chunk) => renderFlowChunkCard(chunk))}
+                        </div>
                       </div>
-                    );
-                  })}
+                    )
+                  )}
                 </div>
               )}
 

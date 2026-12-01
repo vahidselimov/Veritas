@@ -5,9 +5,15 @@ export interface BoundingBox {
   h: number;
 }
 
+export interface SpanBoundingBox extends BoundingBox {
+  charStart: number;
+  charEnd: number;
+}
+
 export interface LineBoundingBox extends BoundingBox {
   charStart: number;
   charEnd: number;
+  spans?: SpanBoundingBox[];
 }
 
 export interface DocumentChunkDto {
@@ -33,6 +39,7 @@ export interface CoordinateCacheDto {
   lookupMs: number;
   columnCount: number;
   totalCharacters: number;
+  totalSpans?: number;
   boundsVerified?: boolean;
   blockTypeCounts?: Record<string, number>;
   chunks: DocumentChunkDto[];

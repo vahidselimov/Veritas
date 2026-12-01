@@ -90,6 +90,33 @@ function createSeededDefaults(): CloudStoreState {
   const r2 =
     'A cache MUST consider a stored response fresh if it matches ETag or Cache-Control max-age directives. Coordinate cache lookups leverage immutable SHA-256 document checksums for sub-millisecond verification.';
 
+  const buildProportionalSpans = (
+    text: string,
+    baseStart: number,
+    bbox: { x: number; y: number; w: number; h: number }
+  ) => {
+    const len = Math.max(1, text.length);
+    const spans: Array<{ x: number; y: number; w: number; h: number; charStart: number; charEnd: number }> = [];
+    const tokenRegex = /\S+/g;
+    let match: RegExpExecArray | null;
+    while ((match = tokenRegex.exec(text)) !== null) {
+      const tokStart = match.index;
+      const tokEnd = tokStart + match[0].length;
+      const x = Number(Math.max(0, Math.min(0.999, bbox.x + (tokStart / len) * bbox.w)).toFixed(4));
+      const rawW = ((tokEnd - tokStart) / len) * bbox.w;
+      const w = Number(Math.max(0.001, Math.min(1 - x, rawW)).toFixed(4));
+      spans.push({
+        x,
+        y: bbox.y,
+        w,
+        h: bbox.h,
+        charStart: baseStart + tokStart,
+        charEnd: baseStart + tokEnd,
+      });
+    }
+    return spans;
+  };
+
   const makeChunk = (
     docId: string,
     idx: number,
@@ -113,7 +140,7 @@ function createSeededDefaults(): CloudStoreState {
       pageNumber: page,
       content,
       bbox,
-      lineBboxes: [{ ...bbox, charStart: start, charEnd: end }],
+      lineBboxes: [{ ...bbox, charStart: start, charEnd: end, spans: buildProportionalSpans(content, start, bbox) }],
       tokenCount: Math.ceil(content.length / 4),
     };
   };
@@ -204,10 +231,12 @@ export function saveCloudUploadedFile(docId: string, fileName: string, buffer: B
 
 function computeCacheDiagnostics(subset: DocumentChunkDto[]): {
   boundsVerified: boolean;
+  totalSpans: number;
   blockTypeCounts: Record<string, number>;
 } {
   const blockTypeCounts: Record<string, number> = {};
   let boundsVerified = true;
+  let totalSpans = 0;
 
   const isValidBox = (b?: { x: number; y: number; w: number; h: number }) =>
     Boolean(
@@ -227,11 +256,24 @@ function computeCacheDiagnostics(subset: DocumentChunkDto[]): {
     if (c.lineBboxes) {
       for (const lb of c.lineBboxes) {
         if (!isValidBox(lb)) boundsVerified = false;
+        if (lb.spans) {
+          totalSpans += lb.spans.length;
+          for (const sp of lb.spans) {
+            if (
+              !isValidBox(sp) ||
+              sp.charStart < lb.charStart ||
+              sp.charEnd > lb.charEnd ||
+              sp.charEnd <= sp.charStart
+            ) {
+              boundsVerified = false;
+            }
+          }
+        }
       }
     }
   }
 
-  return { boundsVerified, blockTypeCounts };
+  return { boundsVerified, totalSpans, blockTypeCounts };
 }
 
 export function upsertCloudDocument(doc: StoredCloudDocument, chunks: DocumentChunkDto[]) {
@@ -263,6 +305,7 @@ export function upsertCloudDocument(doc: StoredCloudDocument, chunks: DocumentCh
       lookupMs: 0.12,
       columnCount: subset.length > 0 ? Math.max(...subset.map((c) => c.columnIndex)) + 1 : 1,
       totalCharacters: subset.length > 0 ? Math.max(...subset.map((c) => c.charEndIndex)) : 0,
+      totalSpans: diag.totalSpans,
       boundsVerified: diag.boundsVerified,
       blockTypeCounts: diag.blockTypeCounts,
       chunks: subset,
@@ -376,6 +419,7 @@ export function getCloudCoordinates(
     lookupMs: 0.35,
     columnCount: filtered.length > 0 ? Math.max(...filtered.map((c) => c.columnIndex)) + 1 : 1,
     totalCharacters: filtered.length > 0 ? Math.max(...filtered.map((c) => c.charEndIndex)) : 0,
+    totalSpans: diag.totalSpans,
     boundsVerified: diag.boundsVerified,
     blockTypeCounts: diag.blockTypeCounts,
     chunks: filtered,

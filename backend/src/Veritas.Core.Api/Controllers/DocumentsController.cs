@@ -414,7 +414,7 @@ namespace Veritas.Core.Api.Controllers
                 {
                     originalFileName = safeName,
                     uploadedAt = DateTime.UtcNow.ToString("O"),
-                    parser = validation.Extension == ".pdf" ? "PdfPig-XYCut-v2-Norm" : "TextStream-v2",
+                    parser = validation.Extension == ".pdf" ? "PdfPig-XYCut-v2.1-Spans" : "TextStream-v2.1",
                     hasOpenAction = validation.HasOpenAction,
                     chunkCount = extractedChunks.Count,
                     totalCharacters = extractedChunks.Count > 0 ? extractedChunks.Max(c => c.CharEndIndex) : 0
@@ -486,6 +486,7 @@ namespace Veritas.Core.Api.Controllers
                     blockType = "equation";
 
                 var bbox = new BoundingBox(0.07, Math.Round(y, 4), 0.86, Math.Round(h, 4));
+                var spans = BuildProportionalSpans(clean, start, bbox);
                 chunks.Add(new DocumentChunk
                 {
                     Id = Guid.NewGuid(),
@@ -502,13 +503,42 @@ namespace Veritas.Core.Api.Controllers
                     Bbox = bbox,
                     LineBboxes = new List<LineBoundingBox>
                     {
-                        new LineBoundingBox(bbox.X, bbox.Y, bbox.W, bbox.H, start, end)
+                        new LineBoundingBox(bbox.X, bbox.Y, bbox.W, bbox.H, start, end, spans)
                     },
                     CreatedAt = DateTime.UtcNow
                 });
             }
 
             return chunks;
+        }
+
+        private static List<SpanBoundingBox> BuildProportionalSpans(string text, int baseStart, BoundingBox box)
+        {
+            var spans = new List<SpanBoundingBox>();
+            int len = Math.Max(1, text.Length);
+            int i = 0;
+            while (i < text.Length)
+            {
+                while (i < text.Length && char.IsWhiteSpace(text[i])) i++;
+                if (i >= text.Length) break;
+                int tokStart = i;
+                while (i < text.Length && !char.IsWhiteSpace(text[i])) i++;
+                int tokEnd = i;
+
+                double sx = Math.Round(Math.Clamp(box.X + (tokStart / (double)len) * box.W, 0.0, 0.999), 4);
+                double rawW = ((tokEnd - tokStart) / (double)len) * box.W;
+                double sw = Math.Round(Math.Clamp(rawW, 0.001, Math.Max(0.001, 1.0 - sx)), 4);
+                if (sx + sw > 1.0) sw = Math.Floor((1.0 - sx) * 10000.0) / 10000.0;
+
+                spans.Add(new SpanBoundingBox(
+                    sx,
+                    box.Y,
+                    Math.Max(0.001, sw),
+                    box.H,
+                    baseStart + tokStart,
+                    baseStart + tokEnd));
+            }
+            return spans;
         }
 
         private static BatchIngestionItemResult Rejected(string fileName, string code, string message) =>

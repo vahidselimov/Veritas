@@ -380,6 +380,19 @@ export const CorpusView: React.FC<CorpusViewProps> = ({ onInspectInWorkspace }) 
                     <span className="px-1.5 py-0.5 border border-panelBorder bg-panel text-[10px]">
                       CHARS: 0..{inspectedCache.totalCharacters}
                     </span>
+                    <span className="px-1.5 py-0.5 border border-panelBorder bg-panel text-[10px]">
+                      SPANS:{' '}
+                      {inspectedCache.totalSpans ??
+                        inspectedCache.chunks.reduce(
+                          (acc, ch) =>
+                            acc +
+                            (ch.lineBboxes?.reduce(
+                              (ls, lb) => ls + (lb.spans?.length ?? 0),
+                              0
+                            ) ?? 0),
+                          0
+                        )}
+                    </span>
                     <span
                       className={`px-1.5 py-0.5 border bg-panel text-[10px] ${
                         inspectedCache.boundsVerified !== false
@@ -456,7 +469,9 @@ export const CorpusView: React.FC<CorpusViewProps> = ({ onInspectInWorkspace }) 
                       <span>
                         BBox({c.bbox.x.toFixed(3)}, {c.bbox.y.toFixed(3)},{' '}
                         {c.bbox.w.toFixed(3)}, {c.bbox.h.toFixed(3)}) •{' '}
-                        {c.lineBboxes?.length ?? 0} lines
+                        {c.lineBboxes?.length ?? 0} lines •{' '}
+                        {c.lineBboxes?.reduce((ls, lb) => ls + (lb.spans?.length ?? 0), 0) ?? 0}{' '}
+                        spans
                       </span>
                     </div>
                     <p className="text-[11px] font-sans text-zinc-300 line-clamp-2">

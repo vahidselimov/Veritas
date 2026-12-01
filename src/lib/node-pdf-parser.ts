@@ -1,5 +1,9 @@
 import crypto from 'node:crypto';
-import type { DocumentChunkDto, LineBoundingBox } from '@/types/document';
+import type {
+  DocumentChunkDto,
+  LineBoundingBox,
+  SpanBoundingBox,
+} from '@/types/document';
 
 interface TextRunBox {
   text: string;
@@ -11,9 +15,22 @@ interface TextRunBox {
   height: number;
 }
 
+interface RawRow {
+  runs: TextRunBox[];
+  left: number;
+  right: number;
+  bottom: number;
+  top: number;
+  midY: number;
+  medianHeight: number;
+  internalGapCount: number;
+  text: string;
+}
+
 interface VisualLine {
   pageNumber: number;
   columnIndex: number;
+  runs: TextRunBox[];
   text: string;
   wordCount: number;
   left: number;
@@ -144,13 +161,266 @@ function findWidestColumnGutter(
   return { found: bestGap >= minGutterWidth, cutX: bestCutX, gap: bestGap };
 }
 
+function groupRawRows(boxes: TextRunBox[], medianHeight: number): RawRow[] {
+  if (boxes.length === 0) return [];
+  const lineTolerance = Math.max(2.5, medianHeight * 0.55);
+  const ySorted = [...boxes].sort((a, b) => b.midY - a.midY || a.left - b.left);
+
+  const groups: TextRunBox[][] = [];
+  let current: TextRunBox[] = [ySorted[0]];
+  let anchorMidY = ySorted[0].midY;
+
+  for (let i = 1; i < ySorted.length; i++) {
+    const b = ySorted[i];
+    if (Math.abs(b.midY - anchorMidY) <= lineTolerance) {
+      current.push(b);
+      anchorMidY = current.reduce((sum, x) => sum + x.midY, 0) / current.length;
+    } else {
+      groups.push(current);
+      current = [b];
+      anchorMidY = b.midY;
+    }
+  }
+  groups.push(current);
+
+  return groups.map((group) => {
+    const ordered = [...group].sort((a, b) => a.left - b.left);
+    const lineMedH = computeMedian(ordered.map((x) => x.height));
+    const gapCutoff = Math.max(16.0, lineMedH * 1.9);
+    let gapCount = 0;
+    for (let idx = 1; idx < ordered.length; idx++) {
+      if (ordered[idx].left - ordered[idx - 1].right > gapCutoff) {
+        gapCount++;
+      }
+    }
+    const text = ordered.map((x) => x.text).join(' ');
+    return {
+      runs: ordered,
+      left: Math.min(...ordered.map((x) => x.left)),
+      right: Math.max(...ordered.map((x) => x.right)),
+      bottom: Math.min(...ordered.map((x) => x.bottom)),
+      top: Math.max(...ordered.map((x) => x.top)),
+      midY: ordered.reduce((sum, x) => sum + x.midY, 0) / ordered.length,
+      medianHeight: lineMedH,
+      internalGapCount: gapCount,
+      text,
+    };
+  });
+}
+
+function rowBridgesX(row: RawRow, cutX: number, minGutterWidth: number): boolean {
+  let maxLeftRight = -Infinity;
+  let minRightLeft = Infinity;
+  let hasLeft = false;
+  let hasRight = false;
+
+  for (const b of row.runs) {
+    if (b.left <= cutX && b.right >= cutX) {
+      return true;
+    }
+    const mid = (b.left + b.right) / 2;
+    if (mid <= cutX) {
+      hasLeft = true;
+      if (b.right > maxLeftRight) maxLeftRight = b.right;
+    } else {
+      hasRight = true;
+      if (b.left < minRightLeft) minRightLeft = b.left;
+    }
+  }
+
+  if (!hasLeft || !hasRight) return false;
+  return minRightLeft - maxLeftRight < minGutterWidth;
+}
+
+function isLongProseBothSides(row: RawRow, cutX: number): boolean {
+  const leftWords = row.runs.filter((b) => (b.left + b.right) / 2 <= cutX).length;
+  const rightWords = row.runs.filter((b) => (b.left + b.right) / 2 > cutX).length;
+  return leftWords >= 4 && rightWords >= 4;
+}
+
+function measureSplitGapAtX(row: RawRow, cutX: number): number | null {
+  let maxLeftRight = -Infinity;
+  let minRightLeft = Infinity;
+  let hasLeft = false;
+  let hasRight = false;
+
+  for (const b of row.runs) {
+    const mid = (b.left + b.right) / 2;
+    if (mid <= cutX) {
+      hasLeft = true;
+      if (b.right > maxLeftRight) maxLeftRight = b.right;
+    } else {
+      hasRight = true;
+      if (b.left < minRightLeft) minRightLeft = b.left;
+    }
+  }
+
+  return hasLeft && hasRight ? minRightLeft - maxLeftRight : null;
+}
+
+function findBandCutSplittingSpanningContent(
+  rows: RawRow[],
+  medianHeight: number,
+  minGutterWidth: number
+): { found: boolean; cutY: number } {
+  if (rows.length < 3) return { found: false, cutY: 0 };
+
+  const candidateCuts: number[] = [];
+  for (const row of rows) {
+    if (row.internalGapCount >= 2) continue;
+    const rowMinGap = Math.max(minGutterWidth, row.medianHeight * 1.65);
+    for (let i = 1; i < row.runs.length; i++) {
+      const gap = row.runs[i].left - row.runs[i - 1].right;
+      if (gap >= rowMinGap) {
+        candidateCuts.push((row.runs[i - 1].right + row.runs[i].left) / 2);
+      }
+    }
+  }
+  if (candidateCuts.length === 0) return { found: false, cutY: 0 };
+
+  candidateCuts.sort((a, b) => a - b);
+  const dedupedCuts: number[] = [];
+  for (const cx of candidateCuts) {
+    if (dedupedCuts.length === 0 || cx - dedupedCuts[dedupedCuts.length - 1] > 12.0) {
+      dedupedCuts.push(cx);
+    }
+  }
+
+  let bestCutX = 0;
+  let bestAxisScore = 0;
+
+  for (const cutX of dedupedCuts) {
+    const nonBridgingBoxes: TextRunBox[] = [];
+    let splitRows = 0;
+    let minSplitGap = Infinity;
+
+    for (const row of rows) {
+      const rowIsTable =
+        row.internalGapCount >= 2 ||
+        (row.internalGapCount >= 1 && looksLikeTabularRow(row.text) && !isLongProseBothSides(row, cutX));
+
+      if (!rowBridgesX(row, cutX, minGutterWidth) && !rowIsTable) {
+        const gap = measureSplitGapAtX(row, cutX);
+        if (gap !== null) {
+          splitRows++;
+          if (gap < minSplitGap) minSplitGap = gap;
+        }
+        nonBridgingBoxes.push(...row.runs);
+      }
+    }
+
+    if (splitRows >= 2 && hasMultiLineContentOnBothSides(nonBridgingBoxes, cutX, medianHeight)) {
+      const clampedMinGap = !Number.isFinite(minSplitGap)
+        ? minGutterWidth
+        : Math.min(minSplitGap, 160.0);
+      const axisScore = splitRows * 20.0 + clampedMinGap;
+      if (axisScore > bestAxisScore) {
+        bestAxisScore = axisScore;
+        bestCutX = cutX;
+      }
+    }
+  }
+
+  if (bestAxisScore <= 0) return { found: false, cutY: 0 };
+
+  const isBandBarrier = rows.map((r) => rowBridgesX(r, bestCutX, minGutterWidth));
+  const looksTabular = rows.map(
+    (r) =>
+      r.internalGapCount >= 2 ||
+      (r.internalGapCount >= 1 && looksLikeTabularRow(r.text) && !isLongProseBothSides(r, bestCutX))
+  );
+
+  let idx = 0;
+  while (idx < rows.length) {
+    if (!looksTabular[idx]) {
+      idx++;
+      continue;
+    }
+    let end = idx;
+    while (end + 1 < rows.length && looksTabular[end + 1]) end++;
+    if (end - idx + 1 >= 2) {
+      for (let k = idx; k <= end; k++) isBandBarrier[k] = true;
+    }
+    idx = end + 1;
+  }
+
+  for (let i = rows.length - 2; i >= 0; i--) {
+    if (!isBandBarrier[i] && isBandBarrier[i + 1] && CAPTION_REGEX.test(rows[i].text.trim())) {
+      isBandBarrier[i] = true;
+    }
+  }
+
+  for (let i = 0; i < rows.length - 1; i++) {
+    if (isBandBarrier[i] !== isBandBarrier[i + 1]) {
+      const gap = rows[i].bottom - rows[i + 1].top;
+      if (gap >= -medianHeight * 0.25) {
+        return { found: true, cutY: (rows[i].bottom + rows[i + 1].top) / 2 };
+      }
+    }
+  }
+
+  return { found: false, cutY: 0 };
+}
+
+function isMultiColumnTableRegion(
+  rows: RawRow[],
+  cutX: number,
+  medianHeight: number
+): boolean {
+  if (rows.length < 2) return false;
+
+  let sharedBaselineRows = 0;
+  let threePlusColRows = 0;
+  let tabularTelemetryRows = 0;
+  const leftCounts: number[] = [];
+  const rightCounts: number[] = [];
+
+  for (const row of rows) {
+    const left = row.runs.filter((b) => (b.left + b.right) / 2 <= cutX);
+    const right = row.runs.filter((b) => (b.left + b.right) / 2 > cutX);
+    if (left.length > 0 && right.length > 0) {
+      const leftMidY = left.reduce((s, b) => s + b.midY, 0) / left.length;
+      const rightMidY = right.reduce((s, b) => s + b.midY, 0) / right.length;
+      if (Math.abs(leftMidY - rightMidY) <= Math.max(3.0, medianHeight * 0.4)) {
+        sharedBaselineRows++;
+        leftCounts.push(left.length);
+        rightCounts.push(right.length);
+        if (row.internalGapCount >= 2) threePlusColRows++;
+        if (looksLikeTabularRow(row.text)) tabularTelemetryRows++;
+      }
+    }
+  }
+
+  if (sharedBaselineRows < 2 || sharedBaselineRows < rows.length * 0.65) {
+    return false;
+  }
+
+  const medLeft = computeMedian(leftCounts);
+  const medRight = computeMedian(rightCounts);
+
+  if (
+    threePlusColRows >= Math.max(2, Math.ceil(sharedBaselineRows * 0.6)) &&
+    medLeft <= 4 &&
+    medRight <= 4
+  ) {
+    return true;
+  }
+
+  return (
+    medLeft <= 3 &&
+    medRight <= 3 &&
+    tabularTelemetryRows >= Math.ceil(sharedBaselineRows * 0.5)
+  );
+}
+
 function partitionWithXyCut(
   boxes: TextRunBox[],
   medianHeight: number,
   columnStart: number
 ): LayoutSegment[] {
   if (boxes.length === 0) return [];
-  if (boxes.length <= 2) {
+  const rawRows = groupRawRows(boxes, medianHeight);
+  if (boxes.length <= 2 || rawRows.length <= 1) {
     const sortedLeaf = [...boxes].sort((a, b) => {
       const band = Math.max(2.0, medianHeight * 0.5);
       const yDiff = Math.round(b.midY / band) - Math.round(a.midY / band);
@@ -162,14 +432,26 @@ function partitionWithXyCut(
   const minY = Math.min(...boxes.map((b) => b.bottom));
   const maxY = Math.max(...boxes.map((b) => b.top));
   const regionHeight = maxY - minY;
-
   const gutterThreshold = Math.max(14.0, medianHeight * 1.35);
+
+  const bandCut = findBandCutSplittingSpanningContent(rawRows, medianHeight, gutterThreshold);
+  if (bandCut.found) {
+    const topBoxes = boxes.filter((b) => b.midY >= bandCut.cutY);
+    const bottomBoxes = boxes.filter((b) => b.midY < bandCut.cutY);
+    if (topBoxes.length > 0 && bottomBoxes.length > 0) {
+      return [
+        ...partitionWithXyCut(topBoxes, medianHeight, columnStart),
+        ...partitionWithXyCut(bottomBoxes, medianHeight, columnStart),
+      ];
+    }
+  }
+
   const xCut =
     regionHeight > medianHeight * 2.1 && boxes.length >= 4
       ? findWidestColumnGutter(boxes, gutterThreshold, medianHeight)
       : { found: false, cutX: 0, gap: 0 };
 
-  if (xCut.found) {
+  if (xCut.found && !isMultiColumnTableRegion(rawRows, xCut.cutX, medianHeight)) {
     const leftBoxes = boxes.filter((b) => (b.left + b.right) / 2 <= xCut.cutX);
     const rightBoxes = boxes.filter((b) => (b.left + b.right) / 2 > xCut.cutX);
     if (leftBoxes.length > 0 && rightBoxes.length > 0) {
@@ -207,55 +489,22 @@ function groupIntoLines(
   columnIndex: number,
   medianHeight: number
 ): VisualLine[] {
-  if (boxes.length === 0) return [];
-  const lineTolerance = Math.max(2.5, medianHeight * 0.55);
-  const ySorted = [...boxes].sort((a, b) => b.midY - a.midY || a.left - b.left);
-
-  const groups: TextRunBox[][] = [];
-  let current: TextRunBox[] = [ySorted[0]];
-  let anchorMidY = ySorted[0].midY;
-
-  for (let i = 1; i < ySorted.length; i++) {
-    const b = ySorted[i];
-    if (Math.abs(b.midY - anchorMidY) <= lineTolerance) {
-      current.push(b);
-      anchorMidY = current.reduce((sum, x) => sum + x.midY, 0) / current.length;
-    } else {
-      groups.push(current);
-      current = [b];
-      anchorMidY = b.midY;
-    }
-  }
-  groups.push(current);
-
-  return groups.map((group) => {
-    const ordered = [...group].sort((a, b) => a.left - b.left);
-    const rawRuns = ordered.map((x) => x.text);
-    const lineMedH = computeMedian(ordered.map((x) => x.height));
-    const gapCutoff = Math.max(16.0, lineMedH * 1.9);
-    let gapCount = 0;
-    for (let idx = 1; idx < ordered.length; idx++) {
-      if (ordered[idx].left - ordered[idx - 1].right > gapCutoff) {
-        gapCount++;
-      }
-    }
-    const text = sanitizeText(rawRuns.join(' ').replace(/\s+/g, ' ').trim());
-    return {
-      pageNumber,
-      columnIndex,
-      text,
-      wordCount: text.split(/\s+/).filter(Boolean).length,
-      left: Math.min(...ordered.map((x) => x.left)),
-      right: Math.max(...ordered.map((x) => x.right)),
-      bottom: Math.min(...ordered.map((x) => x.bottom)),
-      top: Math.max(...ordered.map((x) => x.top)),
-      medianHeight: lineMedH,
-      internalColumnGapCount: gapCount,
-      blockType: 'paragraph',
-      isMarginArtifact: false,
-      startsListItem: false,
-    };
-  });
+  return groupRawRows(boxes, medianHeight).map((row) => ({
+    pageNumber,
+    columnIndex,
+    runs: row.runs,
+    text: row.text,
+    wordCount: row.runs.length,
+    left: row.left,
+    right: row.right,
+    bottom: row.bottom,
+    top: row.top,
+    medianHeight: row.medianHeight,
+    internalColumnGapCount: row.internalGapCount,
+    blockType: 'paragraph',
+    isMarginArtifact: false,
+    startsListItem: false,
+  }));
 }
 
 function endsWithSentencePunctuation(text: string): boolean {
@@ -286,10 +535,11 @@ function isLikelyHeading(line: VisualLine, pageMedianHeight: number): boolean {
   return isAllCapsHeading(trimmed, line.wordCount);
 }
 
+const SPECIAL_MATH_REGEX = /[∑∫≈≤≥≠≡∂∇∞ΓΣΔλθη]/;
+
 function isLikelyEquation(text: string, wordCount: number): boolean {
   if (EQUATION_NUM_REGEX.test(text)) return true;
-  const hasMathSymbols = /[∑∫≈≤≥≠≡∂∇∞ΓΣΔλθη]/.test(text);
-  if (hasMathSymbols && (text.includes('=') || text.includes('→') || wordCount <= 18)) {
+  if (SPECIAL_MATH_REGEX.test(text) && (text.includes('=') || text.includes('→') || wordCount <= 18)) {
     return true;
   }
   return text.includes('=') && wordCount <= 12 && !text.endsWith('.');
@@ -371,7 +621,10 @@ function classifyVisualLine(line: VisualLine, pageMedianHeight: number): void {
     line.blockType = 'caption';
     return;
   }
-  if (isLikelyEquation(trimmed, line.wordCount)) {
+  if (
+    EQUATION_NUM_REGEX.test(trimmed) ||
+    (SPECIAL_MATH_REGEX.test(trimmed) && (trimmed.includes('=') || trimmed.includes('→') || line.wordCount <= 18))
+  ) {
     line.blockType = 'equation';
     return;
   }
@@ -384,6 +637,10 @@ function classifyVisualLine(line: VisualLine, pageMedianHeight: number): void {
     (line.internalColumnGapCount >= 1 && line.wordCount >= 2 && looksLikeTabularRow(trimmed))
   ) {
     line.blockType = 'table';
+    return;
+  }
+  if (isLikelyEquation(trimmed, line.wordCount)) {
+    line.blockType = 'equation';
     return;
   }
   if (isLikelyCode(trimmed)) {
@@ -455,9 +712,9 @@ export async function extractPdfWithNodeParser(
     const runBoxes: TextRunBox[] = [];
 
     for (const rawItem of textContent.items as Array<Record<string, unknown>>) {
-      const rawStr = typeof rawItem.str === 'string' ? rawItem.str.trim() : '';
-      const str = sanitizeText(rawStr);
-      if (!str) continue;
+      const rawUntrimmed = typeof rawItem.str === 'string' ? rawItem.str : '';
+      const rawSanitized = sanitizeText(rawUntrimmed);
+      if (!rawSanitized.trim()) continue;
 
       const transform = Array.isArray(rawItem.transform)
         ? (rawItem.transform as number[])
@@ -475,7 +732,7 @@ export async function extractPdfWithNodeParser(
       const rawW =
         typeof rawItem.width === 'number' && rawItem.width > 0
           ? rawItem.width
-          : str.length * rawH * 0.5;
+          : rawSanitized.trim().length * rawH * 0.5;
 
       const baselineLen = Math.hypot(a, b);
       const ux = baselineLen > 1e-6 ? a / baselineLen : 1;
@@ -517,16 +774,50 @@ export async function extractPdfWithNodeParser(
       const bottom = clamp(displayH - domBottom, 0, displayH);
       const top = clamp(displayH - domTop, bottom, displayH);
       const height = Math.max(1.0, top - bottom);
+      const midY = (bottom + top) / 2;
 
-      runBoxes.push({
-        text: str,
-        left,
-        right,
-        bottom,
-        top,
-        midY: (bottom + top) / 2,
-        height,
-      });
+      const tokens: Array<{ text: string; start: number; end: number }> = [];
+      const tokenRegex = /\S+/g;
+      let match: RegExpExecArray | null;
+      while ((match = tokenRegex.exec(rawSanitized)) !== null) {
+        tokens.push({
+          text: match[0],
+          start: match.index,
+          end: match.index + match[0].length,
+        });
+      }
+
+      if (tokens.length === 1 && tokens[0].text.length === rawSanitized.length) {
+        runBoxes.push({
+          text: tokens[0].text,
+          left,
+          right,
+          bottom,
+          top,
+          midY,
+          height,
+        });
+      } else {
+        const totalLen = Math.max(1, rawSanitized.length);
+        const spanW = Math.max(1.0, right - left);
+        for (const tok of tokens) {
+          const tokLeft = clamp(left + (tok.start / totalLen) * spanW, 0, displayW);
+          const tokRight = clamp(
+            Math.max(tokLeft + 1.0, left + (tok.end / totalLen) * spanW),
+            tokLeft,
+            displayW
+          );
+          runBoxes.push({
+            text: tok.text,
+            left: tokLeft,
+            right: tokRight,
+            bottom,
+            top,
+            midY,
+            height,
+          });
+        }
+      }
     }
 
     if (runBoxes.length === 0) continue;
@@ -574,6 +865,22 @@ export async function extractPdfWithNodeParser(
       if (i > 0) globalCharCursor += 1;
 
       const lineStart = globalCharCursor;
+      let spanCursor = lineStart;
+      const spans: SpanBoundingBox[] = [];
+      for (let wIdx = 0; wIdx < line.runs.length; wIdx++) {
+        const run = line.runs[wIdx];
+        if (wIdx > 0) spanCursor += 1;
+        const spanStart = spanCursor;
+        const spanEnd = spanStart + run.text.length;
+        spanCursor = spanEnd;
+        const normSpan = normalizeRect(run.left, run.right, run.bottom, run.top, pageW, pageH, 0.002);
+        spans.push({
+          ...normSpan,
+          charStart: spanStart,
+          charEnd: spanEnd,
+        });
+      }
+
       const lineEnd = lineStart + line.text.length;
       globalCharCursor = lineEnd;
 
@@ -582,6 +889,7 @@ export async function extractPdfWithNodeParser(
         ...normLine,
         charStart: lineStart,
         charEnd: lineEnd,
+        spans,
       });
 
       textParts.push(line.text);
@@ -709,6 +1017,28 @@ export function extractPlainTextChunks(
       blockType = 'caption';
     }
 
+    const boxX = 0.07;
+    const boxY = Number(y.toFixed(4));
+    const boxW = 0.86;
+    const boxH = Number(h.toFixed(4));
+    const cleanLen = Math.max(1, clean.length);
+    const spans: SpanBoundingBox[] = [];
+    const spanRegex = /\S+/g;
+    let tokMatch: RegExpExecArray | null;
+    while ((tokMatch = spanRegex.exec(clean)) !== null) {
+      const sx = Number(clamp(boxX + (tokMatch.index / cleanLen) * boxW, 0, 0.999).toFixed(4));
+      const rawSw = (tokMatch[0].length / cleanLen) * boxW;
+      const sw = Number(Math.max(0.001, Math.min(1 - sx, rawSw)).toFixed(4));
+      spans.push({
+        x: sx,
+        y: boxY,
+        w: sw,
+        h: boxH,
+        charStart: start + tokMatch.index,
+        charEnd: start + tokMatch.index + tokMatch[0].length,
+      });
+    }
+
     chunks.push({
       id: crypto.randomUUID(),
       documentId,
@@ -721,19 +1051,20 @@ export function extractPlainTextChunks(
       pageNumber,
       content: clean,
       bbox: {
-        x: 0.07,
-        y: Number(y.toFixed(4)),
-        w: 0.86,
-        h: Number(h.toFixed(4)),
+        x: boxX,
+        y: boxY,
+        w: boxW,
+        h: boxH,
       },
       lineBboxes: [
         {
-          x: 0.07,
-          y: Number(y.toFixed(4)),
-          w: 0.86,
-          h: Number(h.toFixed(4)),
+          x: boxX,
+          y: boxY,
+          w: boxW,
+          h: boxH,
           charStart: start,
           charEnd: end,
+          spans,
         },
       ],
       tokenCount: Math.ceil(clean.length / 4),

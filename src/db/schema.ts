@@ -26,9 +26,15 @@ export interface BoundingBox {
   h: number; // 0.0 - 1.0 (relative height)
 }
 
+export interface SpanBoundingBox extends BoundingBox {
+  charStart: number;
+  charEnd: number;
+}
+
 export interface LineBoundingBox extends BoundingBox {
   charStart: number;
   charEnd: number;
+  spans?: SpanBoundingBox[];
 }
 
 // 1. Documents Table

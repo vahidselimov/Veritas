@@ -134,6 +134,7 @@ namespace Veritas.Core.Infrastructure.Services
 
             var blockCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             bool boundsVerified = true;
+            int totalSpans = 0;
 
             foreach (var chunk in chunks)
             {
@@ -153,6 +154,21 @@ namespace Veritas.Core.Infrastructure.Services
                         {
                             boundsVerified = false;
                         }
+
+                        if (line.Spans != null)
+                        {
+                            totalSpans += line.Spans.Count;
+                            foreach (var span in line.Spans)
+                            {
+                                if (!IsBoxInNormalizedBounds(span) ||
+                                    span.CharStart < line.CharStart ||
+                                    span.CharEnd > line.CharEnd ||
+                                    span.CharEnd <= span.CharStart)
+                                {
+                                    boundsVerified = false;
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -165,6 +181,7 @@ namespace Veritas.Core.Infrastructure.Services
                 LookupMs = Math.Round(elapsedMs, 3),
                 ColumnCount = columnCount,
                 TotalCharacters = totalChars,
+                TotalSpans = totalSpans,
                 BoundsVerified = boundsVerified,
                 BlockTypeCounts = blockCounts,
                 Chunks = chunks

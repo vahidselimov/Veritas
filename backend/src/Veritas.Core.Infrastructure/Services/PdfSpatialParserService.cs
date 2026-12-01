@@ -102,7 +102,7 @@ namespace Veritas.Core.Infrastructure.Services
                     double displayW = page.Width > 0 ? page.Width : 595.28;
                     double displayH = page.Height > 0 ? page.Height : 841.89;
 
-                    var wordBoxes = page.GetWords()
+                    var rawWordBoxes = page.GetWords()
                         .Where(w => !string.IsNullOrWhiteSpace(w.Text))
                         .Select(w => NormalizeWordToDisplaySpace(
                             SanitizeText(w.Text.Trim()),
@@ -111,6 +111,10 @@ namespace Veritas.Core.Infrastructure.Services
                             displayH))
                         .Where(w => w != null && !string.IsNullOrEmpty(w.Text))
                         .Cast<WordBox>()
+                        .ToList();
+
+                    var wordBoxes = rawWordBoxes
+                        .SelectMany(SplitWordBoxIfNeeded)
                         .ToList();
 
                     if (wordBoxes.Count == 0)
@@ -208,6 +212,45 @@ namespace Veritas.Core.Infrastructure.Services
             return new WordBox(text, uLeft, uRight, uBottom, uTop, h);
         }
 
+        private static IEnumerable<WordBox> SplitWordBoxIfNeeded(WordBox box)
+        {
+            string raw = box.Text;
+            bool hasSpace = false;
+            for (int i = 0; i < raw.Length; i++)
+            {
+                if (char.IsWhiteSpace(raw[i]))
+                {
+                    hasSpace = true;
+                    break;
+                }
+            }
+
+            if (!hasSpace)
+            {
+                yield return box;
+                yield break;
+            }
+
+            double width = Math.Max(1.0, box.Right - box.Left);
+            int totalLen = Math.Max(1, raw.Length);
+            int idx = 0;
+            while (idx < raw.Length)
+            {
+                while (idx < raw.Length && char.IsWhiteSpace(raw[idx])) idx++;
+                if (idx >= raw.Length) break;
+                int start = idx;
+                while (idx < raw.Length && !char.IsWhiteSpace(raw[idx])) idx++;
+                int end = idx;
+
+                string token = raw.Substring(start, end - start);
+                double tokLeft = box.Left + (start / (double)totalLen) * width;
+                double tokRight = box.Left + (end / (double)totalLen) * width;
+                if (tokRight <= tokLeft) tokRight = tokLeft + 1.0;
+
+                yield return new WordBox(token, tokLeft, tokRight, box.Bottom, box.Top, box.Height);
+            }
+        }
+
         private static void MarkMarginArtifacts(List<PageLayoutFrame> frames)
         {
             var marginSignatures = new Dictionary<string, HashSet<int>>(StringComparer.Ordinal);
@@ -270,7 +313,8 @@ namespace Veritas.Core.Infrastructure.Services
                 return;
             }
 
-            if (IsLikelyEquation(trimmed, line.Words.Count))
+            if (EquationNumberRegex.IsMatch(trimmed) ||
+                (HasSpecialMathSymbol(trimmed) && (trimmed.Contains('=') || trimmed.Contains('→') || line.Words.Count <= 18)))
             {
                 line.BlockType = "equation";
                 return;
@@ -286,6 +330,12 @@ namespace Veritas.Core.Infrastructure.Services
                 (line.InternalColumnGapCount >= 1 && line.Words.Count >= 2 && LooksLikeTabularRow(trimmed)))
             {
                 line.BlockType = "table";
+                return;
+            }
+
+            if (IsLikelyEquation(trimmed, line.Words.Count))
+            {
+                line.BlockType = "equation";
                 return;
             }
 
@@ -305,6 +355,77 @@ namespace Veritas.Core.Infrastructure.Services
             line.BlockType = "paragraph";
         }
 
+        private sealed record RawRow(
+            List<WordBox> Words,
+            double Left,
+            double Right,
+            double Bottom,
+            double Top,
+            double MidY,
+            double MedianHeight,
+            int InternalGapCount,
+            string Text);
+
+        private static List<RawRow> GroupRawRows(List<WordBox> words, double medianHeight)
+        {
+            if (words.Count == 0)
+            {
+                return new List<RawRow>();
+            }
+
+            double lineTolerance = Math.Max(2.5, medianHeight * 0.55);
+            var ySorted = words.OrderByDescending(w => w.MidY).ThenBy(w => w.Left).ToList();
+
+            var rawGroups = new List<List<WordBox>>();
+            var currentLine = new List<WordBox> { ySorted[0] };
+            double anchorMidY = ySorted[0].MidY;
+
+            for (int i = 1; i < ySorted.Count; i++)
+            {
+                var w = ySorted[i];
+                if (Math.Abs(w.MidY - anchorMidY) <= lineTolerance)
+                {
+                    currentLine.Add(w);
+                    anchorMidY = currentLine.Average(x => x.MidY);
+                }
+                else
+                {
+                    rawGroups.Add(currentLine);
+                    currentLine = new List<WordBox> { w };
+                    anchorMidY = w.MidY;
+                }
+            }
+            rawGroups.Add(currentLine);
+
+            return rawGroups
+                .Select(group =>
+                {
+                    var ordered = group.OrderBy(w => w.Left).ToList();
+                    double lineMedH = ComputeMedian(ordered.Select(w => w.Height));
+                    double gapCutoff = Math.Max(16.0, lineMedH * 1.9);
+                    int gapCount = 0;
+                    for (int idx = 1; idx < ordered.Count; idx++)
+                    {
+                        if (ordered[idx].Left - ordered[idx - 1].Right > gapCutoff)
+                        {
+                            gapCount++;
+                        }
+                    }
+
+                    return new RawRow(
+                        ordered,
+                        ordered.Min(w => w.Left),
+                        ordered.Max(w => w.Right),
+                        ordered.Min(w => w.Bottom),
+                        ordered.Max(w => w.Top),
+                        ordered.Average(w => w.MidY),
+                        lineMedH,
+                        gapCount,
+                        string.Join(" ", ordered.Select(w => w.Text)));
+                })
+                .ToList();
+        }
+
         private static List<LayoutSegment> PartitionWithXyCut(
             List<WordBox> words,
             double medianHeight,
@@ -315,7 +436,8 @@ namespace Veritas.Core.Infrastructure.Services
                 return new List<LayoutSegment>();
             }
 
-            if (words.Count <= 2)
+            var rawRows = GroupRawRows(words, medianHeight);
+            if (words.Count <= 2 || rawRows.Count <= 1)
             {
                 var sortedLeaf = words
                     .OrderByDescending(w => Math.Round(w.MidY / Math.Max(2.0, medianHeight * 0.5)))
@@ -327,14 +449,30 @@ namespace Veritas.Core.Infrastructure.Services
             double minY = words.Min(w => w.Bottom);
             double maxY = words.Max(w => w.Top);
             double regionHeight = maxY - minY;
-
-            // Priority 1: Multi-column vertical gutter split (when region spans > ~2.1 lines)
             double gutterThreshold = Math.Max(14.0, medianHeight * 1.35);
+
+            // Step 1: Peel spanning full-width bands (titles/abstracts/tables/captions) or table-to-prose
+            // transitions BEFORE locking into vertical multi-column cuts.
+            var (hasBandCut, bandCutY) = FindBandCutSplittingSpanningContent(rawRows, medianHeight, gutterThreshold);
+            if (hasBandCut)
+            {
+                var topWords = words.Where(w => w.MidY >= bandCutY).ToList();
+                var bottomWords = words.Where(w => w.MidY < bandCutY).ToList();
+                if (topWords.Count > 0 && bottomWords.Count > 0)
+                {
+                    var result = new List<LayoutSegment>();
+                    result.AddRange(PartitionWithXyCut(topWords, medianHeight, columnStart));
+                    result.AddRange(PartitionWithXyCut(bottomWords, medianHeight, columnStart));
+                    return result;
+                }
+            }
+
+            // Step 2: Vertical column gutter split (guarded against slicing aligned tables vertically)
             var (hasXCut, xCutPos, _) = regionHeight > medianHeight * 2.1 && words.Count >= 4
                 ? FindWidestColumnGutter(words, gutterThreshold, medianHeight)
                 : (false, 0.0, 0.0);
 
-            if (hasXCut)
+            if (hasXCut && !IsMultiColumnTableRegion(rawRows, xCutPos, medianHeight))
             {
                 var leftWords = words.Where(w => (w.Left + w.Right) / 2.0 <= xCutPos).ToList();
                 var rightWords = words.Where(w => (w.Left + w.Right) / 2.0 > xCutPos).ToList();
@@ -351,7 +489,7 @@ namespace Veritas.Core.Infrastructure.Services
                 }
             }
 
-            // Priority 2: Horizontal whitespace cut (peels off full-width headers/titles first)
+            // Step 3: Horizontal whitespace cut inside column/table band
             var (hasYCut, yCutPos, yGap) = FindWidestYCut(words);
             if (hasYCut && yGap >= Math.Max(1.0, medianHeight * 0.12))
             {
@@ -371,6 +509,282 @@ namespace Veritas.Core.Infrastructure.Services
                 .ThenBy(w => w.Left)
                 .ToList();
             return new List<LayoutSegment> { new(leafWords, columnStart) };
+        }
+
+        private static (bool Found, double CutY) FindBandCutSplittingSpanningContent(
+            List<RawRow> rows,
+            double medianHeight,
+            double minGutterWidth)
+        {
+            if (rows.Count < 3)
+            {
+                return (false, 0.0);
+            }
+
+            // Collect candidate interior column gutters from non-table rows with gaps scaled to row font size
+            var candidateCuts = new List<double>();
+            foreach (var row in rows)
+            {
+                if (row.InternalGapCount >= 2) continue;
+                double rowMinGap = Math.Max(minGutterWidth, row.MedianHeight * 1.65);
+                for (int i = 1; i < row.Words.Count; i++)
+                {
+                    double gap = row.Words[i].Left - row.Words[i - 1].Right;
+                    if (gap >= rowMinGap)
+                    {
+                        candidateCuts.Add((row.Words[i - 1].Right + row.Words[i].Left) / 2.0);
+                    }
+                }
+            }
+
+            if (candidateCuts.Count == 0)
+            {
+                return (false, 0.0);
+            }
+
+            // Cluster nearby cut positions within 12pt and evaluate strongest column axis
+            candidateCuts.Sort();
+            var dedupedCuts = new List<double>();
+            foreach (double cx in candidateCuts)
+            {
+                if (dedupedCuts.Count == 0 || cx - dedupedCuts[^1] > 12.0)
+                {
+                    dedupedCuts.Add(cx);
+                }
+            }
+
+            double bestCutX = 0.0;
+            double bestAxisScore = 0.0;
+
+            foreach (double cutX in dedupedCuts)
+            {
+                var nonBridgingWords = new List<WordBox>();
+                int splitRows = 0;
+                double minSplitGap = double.PositiveInfinity;
+
+                foreach (var row in rows)
+                {
+                    bool rowIsTable =
+                        row.InternalGapCount >= 2 ||
+                        (row.InternalGapCount >= 1 && LooksLikeTabularRow(row.Text) && !IsLongProseBothSides(row, cutX));
+
+                    if (!RowBridgesX(row, cutX, minGutterWidth))
+                    {
+                        if (!rowIsTable)
+                        {
+                            double? rowGap = MeasureSplitGapAtX(row, cutX);
+                            if (rowGap.HasValue)
+                            {
+                                splitRows++;
+                                if (rowGap.Value < minSplitGap) minSplitGap = rowGap.Value;
+                            }
+                            nonBridgingWords.AddRange(row.Words);
+                        }
+                    }
+                }
+
+                if (splitRows >= 2 && HasMultiLineContentOnBothSides(nonBridgingWords, cutX, medianHeight))
+                {
+                    double clampedMinGap = double.IsInfinity(minSplitGap) ? minGutterWidth : Math.Min(minSplitGap, 160.0);
+                    double axisScore = splitRows * 20.0 + clampedMinGap;
+                    if (axisScore > bestAxisScore)
+                    {
+                        bestAxisScore = axisScore;
+                        bestCutX = cutX;
+                    }
+                }
+            }
+
+            if (bestAxisScore <= 0.0)
+            {
+                return (false, 0.0);
+            }
+
+            // Classify rows by whether they bridge bestCutX or form a multi-cell table block
+            var isBandBarrier = new bool[rows.Count];
+            var looksTabular = new bool[rows.Count];
+            for (int i = 0; i < rows.Count; i++)
+            {
+                looksTabular[i] =
+                    rows[i].InternalGapCount >= 2 ||
+                    (rows[i].InternalGapCount >= 1 && LooksLikeTabularRow(rows[i].Text) && !IsLongProseBothSides(rows[i], bestCutX));
+                isBandBarrier[i] = RowBridgesX(rows[i], bestCutX, minGutterWidth);
+            }
+
+            // Also mark contiguous >=2 tabular runs as band barriers so aligned tables don't slice into columns
+            int rIdx = 0;
+            while (rIdx < rows.Count)
+            {
+                if (!looksTabular[rIdx])
+                {
+                    rIdx++;
+                    continue;
+                }
+                int end = rIdx;
+                while (end + 1 < rows.Count && looksTabular[end + 1]) end++;
+                if (end - rIdx + 1 >= 2)
+                {
+                    for (int k = rIdx; k <= end; k++) isBandBarrier[k] = true;
+                }
+                rIdx = end + 1;
+            }
+
+            // Attach captions directly above a barrier band (e.g. "Table 1: ..." above a table)
+            for (int i = rows.Count - 2; i >= 0; i--)
+            {
+                if (!isBandBarrier[i] && isBandBarrier[i + 1] && CaptionRegex.IsMatch(rows[i].Text.Trim()))
+                {
+                    isBandBarrier[i] = true;
+                }
+            }
+
+            // Find the cleanest transition between a barrier band and a multi-column band
+            for (int i = 0; i < rows.Count - 1; i++)
+            {
+                if (isBandBarrier[i] != isBandBarrier[i + 1])
+                {
+                    double gap = rows[i].Bottom - rows[i + 1].Top;
+                    if (gap >= -medianHeight * 0.25)
+                    {
+                        double cutY = (rows[i].Bottom + rows[i + 1].Top) / 2.0;
+                        return (true, cutY);
+                    }
+                }
+            }
+
+            return (false, 0.0);
+        }
+
+        private static double? MeasureSplitGapAtX(RawRow row, double cutX)
+        {
+            double maxLeftRight = double.NegativeInfinity;
+            double minRightLeft = double.PositiveInfinity;
+            bool hasLeft = false;
+            bool hasRight = false;
+
+            foreach (var w in row.Words)
+            {
+                double mid = (w.Left + w.Right) / 2.0;
+                if (mid <= cutX)
+                {
+                    hasLeft = true;
+                    if (w.Right > maxLeftRight) maxLeftRight = w.Right;
+                }
+                else
+                {
+                    hasRight = true;
+                    if (w.Left < minRightLeft) minRightLeft = w.Left;
+                }
+            }
+
+            return hasLeft && hasRight ? (minRightLeft - maxLeftRight) : null;
+        }
+
+        private static bool RowBridgesX(RawRow row, double cutX, double minGutterWidth)
+        {
+            double maxLeftRight = double.NegativeInfinity;
+            double minRightLeft = double.PositiveInfinity;
+            bool hasLeft = false;
+            bool hasRight = false;
+
+            foreach (var w in row.Words)
+            {
+                if (w.Left <= cutX && w.Right >= cutX)
+                {
+                    return true;
+                }
+
+                double mid = (w.Left + w.Right) / 2.0;
+                if (mid <= cutX)
+                {
+                    hasLeft = true;
+                    if (w.Right > maxLeftRight) maxLeftRight = w.Right;
+                }
+                else
+                {
+                    hasRight = true;
+                    if (w.Left < minRightLeft) minRightLeft = w.Left;
+                }
+            }
+
+            if (!hasLeft || !hasRight)
+            {
+                return false;
+            }
+
+            return (minRightLeft - maxLeftRight) < minGutterWidth;
+        }
+
+        private static bool IsLongProseBothSides(RawRow row, double cutX)
+        {
+            int leftWords = row.Words.Count(w => (w.Left + w.Right) / 2.0 <= cutX);
+            int rightWords = row.Words.Count(w => (w.Left + w.Right) / 2.0 > cutX);
+            return leftWords >= 4 && rightWords >= 4;
+        }
+
+        private static bool IsMultiColumnTableRegion(
+            List<RawRow> rows,
+            double cutX,
+            double medianHeight)
+        {
+            if (rows.Count < 2)
+            {
+                return false;
+            }
+
+            int sharedBaselineRows = 0;
+            int threePlusColRows = 0;
+            int tabularTelemetryRows = 0;
+            var leftWordCounts = new List<int>();
+            var rightWordCounts = new List<int>();
+
+            foreach (var row in rows)
+            {
+                var left = row.Words.Where(w => (w.Left + w.Right) / 2.0 <= cutX).ToList();
+                var right = row.Words.Where(w => (w.Left + w.Right) / 2.0 > cutX).ToList();
+
+                if (left.Count > 0 && right.Count > 0)
+                {
+                    double leftMidY = left.Average(w => w.MidY);
+                    double rightMidY = right.Average(w => w.MidY);
+                    if (Math.Abs(leftMidY - rightMidY) <= Math.Max(3.0, medianHeight * 0.4))
+                    {
+                        sharedBaselineRows++;
+                        leftWordCounts.Add(left.Count);
+                        rightWordCounts.Add(right.Count);
+
+                        if (row.InternalGapCount >= 2)
+                        {
+                            threePlusColRows++;
+                        }
+                        if (LooksLikeTabularRow(row.Text))
+                        {
+                            tabularTelemetryRows++;
+                        }
+                    }
+                }
+            }
+
+            if (sharedBaselineRows < 2 || sharedBaselineRows < rows.Count * 0.65)
+            {
+                return false;
+            }
+
+            double medLeft = ComputeMedian(leftWordCounts.Select(x => (double)x));
+            double medRight = ComputeMedian(rightWordCounts.Select(x => (double)x));
+
+            // 3+ aligned horizontal cell columns -> definitely a table, never vertical prose columns
+            if (threePlusColRows >= Math.Max(2, (int)Math.Ceiling(sharedBaselineRows * 0.6)) &&
+                medLeft <= 4 &&
+                medRight <= 4)
+            {
+                return true;
+            }
+
+            // 2-column compact key-value / telemetry benchmark table
+            return medLeft <= 3 &&
+                   medRight <= 3 &&
+                   tabularTelemetryRows >= Math.Ceiling(sharedBaselineRows * 0.5);
         }
 
         private static (bool Found, double CutY, double Gap) FindWidestYCut(List<WordBox> words)
@@ -468,63 +882,19 @@ namespace Veritas.Core.Infrastructure.Services
             int columnIndex,
             double medianHeight)
         {
-            if (words.Count == 0)
-            {
-                return new List<VisualLine>();
-            }
-
-            double lineTolerance = Math.Max(2.5, medianHeight * 0.55);
-            var ySorted = words.OrderByDescending(w => w.MidY).ThenBy(w => w.Left).ToList();
-
-            var rawGroups = new List<List<WordBox>>();
-            var currentLine = new List<WordBox> { ySorted[0] };
-            double anchorMidY = ySorted[0].MidY;
-
-            for (int i = 1; i < ySorted.Count; i++)
-            {
-                var w = ySorted[i];
-                if (Math.Abs(w.MidY - anchorMidY) <= lineTolerance)
+            return GroupRawRows(words, medianHeight)
+                .Select(row => new VisualLine
                 {
-                    currentLine.Add(w);
-                    anchorMidY = currentLine.Average(x => x.MidY);
-                }
-                else
-                {
-                    rawGroups.Add(currentLine);
-                    currentLine = new List<WordBox> { w };
-                    anchorMidY = w.MidY;
-                }
-            }
-            rawGroups.Add(currentLine);
-
-            return rawGroups
-                .Select(group =>
-                {
-                    var ordered = group.OrderBy(w => w.Left).ToList();
-                    double lineMedH = ComputeMedian(ordered.Select(w => w.Height));
-                    double gapCutoff = Math.Max(16.0, lineMedH * 1.9);
-                    int gapCount = 0;
-                    for (int idx = 1; idx < ordered.Count; idx++)
-                    {
-                        if (ordered[idx].Left - ordered[idx - 1].Right > gapCutoff)
-                        {
-                            gapCount++;
-                        }
-                    }
-
-                    return new VisualLine
-                    {
-                        PageNumber = pageNumber,
-                        ColumnIndex = columnIndex,
-                        Words = ordered,
-                        Text = string.Join(" ", ordered.Select(w => w.Text)),
-                        Left = ordered.Min(w => w.Left),
-                        Right = ordered.Max(w => w.Right),
-                        Bottom = ordered.Min(w => w.Bottom),
-                        Top = ordered.Max(w => w.Top),
-                        MedianHeight = lineMedH,
-                        InternalColumnGapCount = gapCount
-                    };
+                    PageNumber = pageNumber,
+                    ColumnIndex = columnIndex,
+                    Words = row.Words,
+                    Text = row.Text,
+                    Left = row.Left,
+                    Right = row.Right,
+                    Bottom = row.Bottom,
+                    Top = row.Top,
+                    MedianHeight = row.MedianHeight,
+                    InternalColumnGapCount = row.InternalGapCount
                 })
                 .ToList();
         }
@@ -640,13 +1010,31 @@ namespace Veritas.Core.Infrastructure.Services
                 }
 
                 int lineStart = globalCharCursor;
+                int spanCursor = lineStart;
+                var wordSpans = new List<SpanBoundingBox>(line.Words.Count);
+                for (int wIdx = 0; wIdx < line.Words.Count; wIdx++)
+                {
+                    var word = line.Words[wIdx];
+                    if (wIdx > 0)
+                    {
+                        spanCursor += 1;
+                    }
+                    int spanStart = spanCursor;
+                    int spanEnd = spanStart + word.Text.Length;
+                    spanCursor = spanEnd;
+
+                    var (sx, sy, sw, sh) = NormalizeRect(
+                        word.Left, word.Right, word.Bottom, word.Top, pageW, pageH, 0.002);
+                    wordSpans.Add(new SpanBoundingBox(sx, sy, sw, sh, spanStart, spanEnd));
+                }
+
                 int lineEnd = lineStart + line.Text.Length;
                 globalCharCursor = lineEnd;
 
                 var (lx, ly, lw, lh) = NormalizeRect(
                     line.Left, line.Right, line.Bottom, line.Top, pageW, pageH, 0.004);
 
-                lineBboxes.Add(new LineBoundingBox(lx, ly, lw, lh, lineStart, lineEnd));
+                lineBboxes.Add(new LineBoundingBox(lx, ly, lw, lh, lineStart, lineEnd, wordSpans));
                 textParts.Add(line.Text);
             }
 
@@ -744,16 +1132,19 @@ namespace Veritas.Core.Infrastructure.Services
             return letters >= 4 && upper == letters;
         }
 
+        private static readonly char[] SpecialMathChars =
+        {
+            '∑', '∫', '≈', '≤', '≥', '≠', '≡', '∂', '∇', '∞', 'Γ', 'Σ', 'Δ', 'λ', 'θ', 'η'
+        };
+
+        private static bool HasSpecialMathSymbol(string text) =>
+            text.IndexOfAny(SpecialMathChars) >= 0;
+
         private static bool IsLikelyEquation(string text, int wordCount)
         {
             if (EquationNumberRegex.IsMatch(text)) return true;
 
-            bool hasSpecialMath = text.IndexOfAny(new[]
-            {
-                '∑', '∫', '≈', '≤', '≥', '≠', '≡', '∂', '∇', '∞', 'Γ', 'Σ', 'Δ', 'λ', 'θ', 'η'
-            }) >= 0;
-
-            if (hasSpecialMath && (text.Contains('=') || text.Contains('→') || wordCount <= 18))
+            if (HasSpecialMathSymbol(text) && (text.Contains('=') || text.Contains('→') || wordCount <= 18))
             {
                 return true;
             }

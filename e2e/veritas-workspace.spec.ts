@@ -319,4 +319,223 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
       await page.request.delete(`/api/v1/documents/${docId}`);
     }
   });
+
+  test('should peel spanning headings, protect multi-column benchmark tables, and highlight word spans', async ({ page }) => {
+    const token = `e2e-w2d2-${Date.now()}`;
+
+    const escapePdfText = (s: string) =>
+      s.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
+
+    // Build a PDF stream emitting individual word operators at precise X/Y positions
+    // so both PdfPig and pdfjs-dist measure identical word-level bounding boxes.
+    const emitLineWords = (
+      words: Array<{ text: string; x: number }>,
+      y: number,
+      fontSize: number
+    ) =>
+      words
+        .map(
+          (w) =>
+            `BT /F1 ${fontSize} Tf 1 0 0 1 ${w.x} ${y} Tm (${escapePdfText(w.text)}) Tj ET`
+        )
+        .join('\n');
+
+    const estimateWordWidth = (word: string, fontSize: number) => {
+      let total = 0;
+      for (const ch of word) {
+        if ('il.,:;|!'.includes(ch)) total += fontSize * 0.34;
+        else if ('MW'.includes(ch)) total += fontSize * 0.88;
+        else if (ch >= 'A' && ch <= 'Z') total += fontSize * 0.72;
+        else if (ch >= '0' && ch <= '9') total += fontSize * 0.58;
+        else total += fontSize * 0.54;
+      }
+      return total;
+    };
+
+    const emitSentence = (sentence: string, startX: number, y: number, fontSize: number) => {
+      let x = startX;
+      const placed = sentence.split(' ').map((word) => {
+        const entry = { text: word, x: Math.round(x) };
+        x += estimateWordWidth(word, fontSize) + fontSize * 0.45;
+        return entry;
+      });
+      return emitLineWords(placed, y, fontSize);
+    };
+
+    const contentStream = [
+      // Band 1: Full-width heading spanning across the center gutter (x ~ 130..470)
+      emitSentence(`VERITAS ${token} Layout`, 130, 765, 14),
+      // Band 2: Left column prose (x ~ 48..225) & Right column prose (x ~ 335..520)
+      emitSentence('Left column establishes reading.', 48, 705, 9),
+      emitSentence('Deterministic bounds keep left.', 48, 687, 9),
+      emitSentence('Each subpixel token stays bounded.', 48, 669, 9),
+      emitSentence('Right column tracks char offsets.', 335, 705, 9),
+      emitSentence('Gutter detection splits columns.', 335, 687, 9),
+      emitSentence('Citations lock amber spans.', 335, 669, 9),
+      // Band 3: Full-width Table caption + 3-column aligned benchmark table
+      emitSentence('Table 1: Dual Engine Spatial Benchmark Summary', 48, 615, 9),
+      emitLineWords(
+        [
+          { text: 'Engine', x: 52 },
+          { text: 'Latency', x: 255 },
+          { text: 'Status', x: 435 },
+        ],
+        588,
+        9
+      ),
+      emitLineWords(
+        [
+          { text: 'PdfPig', x: 52 },
+          { text: '4.2ms', x: 255 },
+          { text: 'PASS', x: 435 },
+        ],
+        570,
+        9
+      ),
+      emitLineWords(
+        [
+          { text: 'PdfJs', x: 52 },
+          { text: '5.8ms', x: 255 },
+          { text: 'PASS', x: 435 },
+        ],
+        552,
+        9
+      ),
+    ].join('\n');
+
+    const buildMixedPdf = () => {
+      const objects = [
+        '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj',
+        '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj',
+        '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>\nendobj',
+        `4 0 obj\n<< /Length ${Buffer.byteLength(contentStream, 'utf8')} >>\nstream\n${contentStream}\nendstream\nendobj`,
+        '5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj',
+      ];
+      let out = '%PDF-1.4\n';
+      const offsets: number[] = [0];
+      for (const obj of objects) {
+        offsets.push(Buffer.byteLength(out, 'utf8'));
+        out += obj + '\n';
+      }
+      const xrefOffset = Buffer.byteLength(out, 'utf8');
+      out += `xref\n0 ${objects.length + 1}\n`;
+      out += '0000000000 65535 f \n';
+      for (let i = 1; i < offsets.length; i++) {
+        out += `${String(offsets[i]).padStart(10, '0')} 0000 n \n`;
+      }
+      out += `trailer << /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
+      return Buffer.from(out, 'utf8');
+    };
+
+    await page.goto('/');
+
+    const uploadResPromise = page.waitForResponse(
+      (res) => res.url().includes('/api/v1/documents/upload-batch') && res.request().method() === 'POST'
+    );
+
+    const fileName = `${token}-mixed.pdf`;
+    await page.getByRole('complementary').locator('input[type="file"]').setInputFiles({
+      name: fileName,
+      mimeType: 'application/pdf',
+      buffer: buildMixedPdf(),
+    });
+
+    const uploadRes = await uploadResPromise;
+    expect(uploadRes.status()).toBe(200);
+    const batchBody = await uploadRes.json();
+    expect(batchBody.indexedCount).toBe(1);
+    const docId: string = batchBody.results?.[0]?.document?.id;
+    expect(docId).toBeTruthy();
+
+    // Verify mixed-layout XY-Cut invariants & sub-line SpanBoundingBoxes via API
+    const coordRes = await page.request.get(`/api/v1/documents/${docId}/coordinates`);
+    expect(coordRes.ok()).toBe(true);
+    const coordData = await coordRes.json();
+    expect(coordData.boundsVerified).toBe(true);
+    expect(coordData.columnCount).toBeGreaterThanOrEqual(2);
+    expect(coordData.totalSpans).toBeGreaterThan(20);
+
+    type SpanShape = { x: number; y: number; w: number; h: number; charStart: number; charEnd: number };
+    type ChunkShape = {
+      readingOrder: number;
+      columnIndex: number;
+      charStartIndex: number;
+      charEndIndex: number;
+      blockType: string;
+      content: string;
+      bbox: { x: number; y: number; w: number; h: number };
+      lineBboxes: Array<{ x: number; y: number; w: number; h: number; charStart: number; charEnd: number; spans?: SpanShape[] }>;
+    };
+
+    const chunks = coordData.chunks as ChunkShape[];
+    const headingChunk = chunks.find((c) => c.content.includes('VERITAS'));
+    const leftChunk = chunks.find((c) => c.content.includes('subpixel'));
+    const rightChunk = chunks.find((c) => c.content.includes('offsets'));
+    const captionChunk = chunks.find((c) => c.blockType === 'caption');
+    const tableChunk = chunks.find((c) => c.blockType === 'table' && c.content.includes('4.2ms'));
+
+    expect(headingChunk?.blockType).toBe('heading');
+    expect(leftChunk).toBeTruthy();
+    expect(rightChunk).toBeTruthy();
+    expect(captionChunk).toBeTruthy();
+    expect(tableChunk).toBeTruthy();
+
+    // Spanning heading precedes left column, which precedes right column, then caption & table
+    expect(headingChunk!.readingOrder).toBeLessThan(leftChunk!.readingOrder);
+    expect(leftChunk!.readingOrder).toBeLessThan(rightChunk!.readingOrder);
+    expect(rightChunk!.readingOrder).toBeLessThan(captionChunk!.readingOrder);
+    expect(captionChunk!.readingOrder).toBeLessThan(tableChunk!.readingOrder);
+    expect(leftChunk!.columnIndex).toBe(0);
+    expect(rightChunk!.columnIndex).toBeGreaterThanOrEqual(1);
+    expect(leftChunk!.bbox.x).toBeLessThan(rightChunk!.bbox.x);
+
+    // Table row integrity: cells across all 3 columns remain together in table chunk
+    expect(tableChunk!.content).toContain('PdfPig');
+    expect(tableChunk!.content).toContain('4.2ms');
+    expect(tableChunk!.content).toContain('PASS');
+
+    // Every sub-line SpanBoundingBox is bounded [0..1] and slices the exact word token
+    let sawSubpixelSpan = false;
+    for (const ch of chunks) {
+      for (const lb of ch.lineBboxes) {
+        expect(lb.spans?.length ?? 0).toBeGreaterThan(0);
+        for (const sp of lb.spans || []) {
+          expect(sp.x).toBeGreaterThanOrEqual(0);
+          expect(sp.y).toBeGreaterThanOrEqual(0);
+          expect(sp.x + sp.w).toBeLessThanOrEqual(1.0005);
+          expect(sp.y + sp.h).toBeLessThanOrEqual(1.0005);
+          const sliced = ch.content.slice(
+            sp.charStart - ch.charStartIndex,
+            sp.charEnd - ch.charStartIndex
+          );
+          expect(sliced.length).toBe(sp.charEnd - sp.charStart);
+          if (sliced.toLowerCase() === 'subpixel') {
+            sawSubpixelSpan = true;
+          }
+        }
+      }
+    }
+    expect(sawSubpixelSpan).toBe(true);
+
+    // Inspect in UI: Flow multi-column layout + sub-line span finder + Spatial BBox span overlay
+    await page.getByRole('button', { name: 'Corpus' }).click();
+    const targetRow = page.locator('tr', { hasText: fileName });
+    await expect(targetRow).toBeVisible();
+    await targetRow.getByRole('button', { name: 'INSPECT BBOX' }).click();
+    await expect(page.getByText(/SPANS:\s*\d+/)).toBeVisible();
+
+    await page.getByRole('button', { name: 'OPEN CANVAS' }).click();
+    await expect(page.getByTestId('canvas-document-name')).toHaveText(fileName);
+    await expect(page.getByTestId('multi-column-flow-band')).toBeVisible();
+
+    const spanInput = page.getByTestId('span-filter-input');
+    await spanInput.fill('subpixel');
+    await expect(page.getByTestId('span-match-count')).toContainText('1 span hit');
+    await expect(page.getByTestId('flow-span-highlight').first()).toHaveText(/subpixel/i);
+
+    await page.getByRole('button', { name: /Spatial/ }).click();
+    await expect(page.getByTestId('spatial-span-highlight')).toHaveCount(1);
+
+    await page.request.delete(`/api/v1/documents/${docId}`);
+  });
 });
