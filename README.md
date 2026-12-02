@@ -8,6 +8,7 @@
 [![Frontend](https://img.shields.io/badge/Next.js-14.2%20App%20Router-black?style=flat-square)](https://nextjs.org)
 [![Database](https://img.shields.io/badge/PostgreSQL-16%20%2B%20pgvector-blueviolet?style=flat-square)](https://github.com/pgvector/pgvector)
 [![E2E Tests](https://img.shields.io/badge/Playwright-11%2F11%20Passing-success?style=flat-square)](https://playwright.dev)
+[![Backend Tests](https://img.shields.io/badge/.NET%20xUnit-17%2F17%20Passing-success?style=flat-square)](backend/tests/Veritas.Core.Tests)
 [![Architecture](https://img.shields.io/badge/UI%20Design-Swiss%20Grid%20Obsidian-orange?style=flat-square)]()
 [![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
 
@@ -193,10 +194,16 @@ npm run test:e2e
 npx playwright test --ui
 ```
 
-### Backend Verification
+### Backend & Dual-Engine Verification
 ```bash
-# Verify .NET solution compiles with 0 errors / 0 warnings
+# Verify .NET solution compiles cleanly
 dotnet build backend/Veritas.slnx
+
+# Run .NET 9 xUnit regression suite (17/17 tests)
+npm run test:backend
+
+# Verify Node.js pdfjs-dist <-> .NET 9 PdfPig coordinate & block parity (8/8 fixtures)
+npm run test:parity
 
 # Query health probe
 curl http://localhost:3000/health
@@ -210,16 +217,19 @@ curl http://localhost:3000/health
 veritas/
 ├── backend/                              # C# .NET 9 Enterprise Core API
 │   ├── Veritas.slnx                      # Modern .NET 9 Solution File
-│   └── src/
-│       ├── Veritas.Core.Domain/          # Domain Entities, Interfaces & pgvector types
-│       ├── Veritas.Core.Infrastructure/  # EF Core 9, PdfPig XY-Cut, CoordinateCache & Validation Services
-│       └── Veritas.Core.Api/             # ASP.NET Core 9 Controllers, Swagger, Program.cs
+│   ├── src/
+│   │   ├── Veritas.Core.Domain/          # Domain Entities, Interfaces & pgvector types
+│   │   ├── Veritas.Core.Infrastructure/  # EF Core 9, PdfPig XY-Cut, CoordinateCache & Validation Services
+│   │   └── Veritas.Core.Api/             # ASP.NET Core 9 Controllers, Swagger, Program.cs
+│   └── tests/
+│       └── Veritas.Core.Tests/           # xUnit Spatial Parser, Rotation, XY-Cut & Cache Regression Suite
 ├── src/                                  # Next.js 14 App Router Frontend
 │   ├── app/                              # Layout, Page, Route Handlers (/api/v1, /health)
 │   ├── components/workspace/             # Swiss Grid Components (AppChrome, Canvas, CorpusView, Sidebar)
 │   ├── lib/                              # Cloud Parity & Batch Engines (node-pdf-parser, cloud-ingestion, cloud-store)
 │   ├── types/                            # Shared TypeScript Contracts (DocumentChunkDto, CoordinateCacheDto)
 │   └── db/                               # Drizzle ORM Schema & TypeScript Seeder
+├── scripts/                              # Dual-Engine Cross-Parity Runner (verify-parity.ts)
 ├── public/                               # Static Brand Assets (Stitch Brandmark & SVG Favicon)
 ├── e2e/                                  # Playwright End-to-End Test Suite
 ├── docker-compose.yml                    # PostgreSQL 16 + pgvector Container Config
@@ -240,9 +250,10 @@ veritas/
   - [x] Day 3: Character offset mapping (`charStartIndex`, `charEndIndex`), multi-column XY-Cut reading order, normalized coordinate caching (`IMemoryCache` + `Flow`/`Spatial BBox` canvas + `Corpus` Coordinate Inspector + Node `pdfjs-dist` cloud parity).
   - [x] Day 4: Multi-document ingestion batching & validation (`POST /api/v1/documents/upload-batch`, SHA-256 deduplication, `%PDF-` magic-byte & active-script blocking, OCR density detection, `DELETE` endpoint, and multi-file Batch UI).
   - [x] Day 5: Optical reticle zoom mechanics (`60%–200%`, clickable `100%` reset, `Ctrl+Scroll` / `Ctrl/Meta +/-/0`, 4-corner `#F59E0B` reticle lock), responsive Mobile (`Sources | Chat | Paper`) & Tablet (280px slide-over drawer) workspace, & Week 1 milestone freeze (`9/9` Playwright E2E passing).
-- [ ] **Week 2: Spatial Parsing & Bounding Box Normalization Engine**
+- [x] **Week 2: Spatial Parsing & Bounding Box Normalization Engine**
   - [x] Day 1: Dual-Engine `CropBox` & rotation (`/Rotate 0/90/180/270`) coordinate normalization (`PdfPig` + `pdfjs-dist` `convertToViewportRectangle`), strict `[0..1]` bounded BBox validation (`boundsVerified`), cross-page running header/footer isolation (`header_footer`), 8-type structural block classification (`heading`, `equation`, `table`, `code`, `list_item`, `caption`, `header_footer`, `paragraph`), & `10/10` Playwright E2E + live `ocaq.dev` verification.
   - [x] Day 2: Improved XY-Cut full-width band peeling & multi-column table protection, word-level sub-line `SpanBoundingBox` (`lineBboxes[].spans`) across `.NET 9` (`PdfPig`) & `Node.js` (`pdfjs-dist`), multi-column `Flow` alignment & `SUB-LINE SPAN` `#F59E0B` canvas highlighting, & `11/11` Playwright E2E + live `ocaq.dev` verification.
+  - [x] Day 3: `.NET 9` `xUnit` regression suite (`Veritas.Core.Tests`, `17/17` passing), Dual-Engine cross-parity verifier (`scripts/verify-parity.ts`, `8/8` fixtures across `PdfPig` & `pdfjs-dist`), `code`/`=`/`heading` classification precedence, 3-column academic XY-Cut & dynamic `Flow` columns (`md:grid-cols-3`), & Week 2 milestone completion (`11/11` Playwright E2E + live `ocaq.dev` verification).
 - [ ] **Week 3: Hybrid Retrieval & Reciprocal Rank Fusion (RRF)**
 - [ ] **Week 4: Grounded Synthesis & Interactive Streaming**
 - [ ] **Week 5: Corpus Management & Visual Coordinate Inspector**
