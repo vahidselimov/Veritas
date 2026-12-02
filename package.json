@@ -9,6 +9,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
+    "test:backend": "dotnet test backend/Veritas.slnx --nologo",
+    "test:parity": "tsx scripts/verify-parity.ts",
     "test:e2e": "playwright test",
     "db:generate": "drizzle-kit generate",
     "db:push": "drizzle-kit push",

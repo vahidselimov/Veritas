@@ -326,22 +326,21 @@ namespace Veritas.Core.Infrastructure.Services
                 return;
             }
 
-            if (line.InternalColumnGapCount >= 2 ||
-                (line.InternalColumnGapCount >= 1 && line.Words.Count >= 2 && LooksLikeTabularRow(trimmed)))
+            if (IsMultiCellTabularRow(line))
             {
                 line.BlockType = "table";
-                return;
-            }
-
-            if (IsLikelyEquation(trimmed, line.Words.Count))
-            {
-                line.BlockType = "equation";
                 return;
             }
 
             if (IsLikelyCode(trimmed))
             {
                 line.BlockType = "code";
+                return;
+            }
+
+            if (IsLikelyEquation(trimmed, line.Words.Count))
+            {
+                line.BlockType = "equation";
                 return;
             }
 
@@ -525,7 +524,7 @@ namespace Veritas.Core.Infrastructure.Services
             var candidateCuts = new List<double>();
             foreach (var row in rows)
             {
-                if (row.InternalGapCount >= 2) continue;
+                if (IsMultiCellTabularRow(row.InternalGapCount, row.Words.Count, row.Text)) continue;
                 double rowMinGap = Math.Max(minGutterWidth, row.MedianHeight * 1.65);
                 for (int i = 1; i < row.Words.Count; i++)
                 {
@@ -565,8 +564,8 @@ namespace Veritas.Core.Infrastructure.Services
                 foreach (var row in rows)
                 {
                     bool rowIsTable =
-                        row.InternalGapCount >= 2 ||
-                        (row.InternalGapCount >= 1 && LooksLikeTabularRow(row.Text) && !IsLongProseBothSides(row, cutX));
+                        IsMultiCellTabularRow(row.InternalGapCount, row.Words.Count, row.Text) &&
+                        !IsLongProseBothSides(row, cutX);
 
                     if (!RowBridgesX(row, cutX, minGutterWidth))
                     {
@@ -605,9 +604,8 @@ namespace Veritas.Core.Infrastructure.Services
             var looksTabular = new bool[rows.Count];
             for (int i = 0; i < rows.Count; i++)
             {
-                looksTabular[i] =
-                    rows[i].InternalGapCount >= 2 ||
-                    (rows[i].InternalGapCount >= 1 && LooksLikeTabularRow(rows[i].Text) && !IsLongProseBothSides(rows[i], bestCutX));
+                looksTabular[i] = IsMultiCellTabularRow(rows[i].InternalGapCount, rows[i].Words.Count, rows[i].Text) &&
+                                  !IsLongProseBothSides(rows[i], bestCutX);
                 isBandBarrier[i] = RowBridgesX(rows[i], bestCutX, minGutterWidth);
             }
 
@@ -870,10 +868,29 @@ namespace Veritas.Core.Infrastructure.Services
             double leftSpanX = left.Max(w => w.Right) - left.Min(w => w.Left);
             double rightSpanX = right.Max(w => w.Right) - right.Min(w => w.Left);
 
+            double minColWidth = Math.Max(82.0, medianHeight * 8.5);
             return leftSpanY > medianHeight * 1.4 &&
                    rightSpanY > medianHeight * 1.4 &&
-                   leftSpanX >= 105.0 &&
-                   rightSpanX >= 105.0;
+                   leftSpanX >= minColWidth &&
+                   rightSpanX >= minColWidth;
+        }
+
+        private static bool IsMultiCellTabularRow(VisualLine line) =>
+            IsMultiCellTabularRow(line.InternalColumnGapCount, line.Words.Count, line.Text);
+
+        private static bool IsMultiCellTabularRow(int gapCount, int wordCount, string text)
+        {
+            string trimmed = text.Trim();
+            if (gapCount >= 1 && wordCount >= 2 && LooksLikeTabularRow(trimmed))
+            {
+                return true;
+            }
+            if (gapCount >= 2)
+            {
+                double avgWordsPerCell = wordCount / (double)(gapCount + 1);
+                return avgWordsPerCell <= 2.6;
+            }
+            return false;
         }
 
         private static List<VisualLine> GroupWordsIntoLines(
@@ -1106,7 +1123,12 @@ namespace Veritas.Core.Infrastructure.Services
         private static bool IsLikelyHeading(VisualLine line, double pageMedianHeight)
         {
             string trimmed = line.Text.Trim();
-            if (line.Words.Count == 0 || line.Words.Count > 14 || EndsWithSentencePunctuation(trimmed))
+            if (line.Words.Count == 0 ||
+                line.Words.Count > 14 ||
+                EndsWithSentencePunctuation(trimmed) ||
+                trimmed.EndsWith(';') ||
+                trimmed.Contains('=') ||
+                IsLikelyCode(trimmed))
             {
                 return false;
             }

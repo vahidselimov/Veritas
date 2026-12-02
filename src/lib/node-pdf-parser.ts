@@ -123,12 +123,25 @@ function hasMultiLineContentOnBothSides(
   const leftSpanX = Math.max(...left.map((b) => b.right)) - Math.min(...left.map((b) => b.left));
   const rightSpanX = Math.max(...right.map((b) => b.right)) - Math.min(...right.map((b) => b.left));
 
+  const minColWidth = Math.max(82.0, medianHeight * 8.5);
   return (
     leftSpanY > medianHeight * 1.4 &&
     rightSpanY > medianHeight * 1.4 &&
-    leftSpanX >= 105.0 &&
-    rightSpanX >= 105.0
+    leftSpanX >= minColWidth &&
+    rightSpanX >= minColWidth
   );
+}
+
+function isMultiCellTabularRow(gapCount: number, wordCount: number, text: string): boolean {
+  const trimmed = text.trim();
+  if (gapCount >= 1 && wordCount >= 2 && looksLikeTabularRow(trimmed)) {
+    return true;
+  }
+  if (gapCount >= 2) {
+    const avgWordsPerCell = wordCount / (gapCount + 1);
+    return avgWordsPerCell <= 2.6;
+  }
+  return false;
 }
 
 function findWidestColumnGutter(
@@ -267,7 +280,7 @@ function findBandCutSplittingSpanningContent(
 
   const candidateCuts: number[] = [];
   for (const row of rows) {
-    if (row.internalGapCount >= 2) continue;
+    if (isMultiCellTabularRow(row.internalGapCount, row.runs.length, row.text)) continue;
     const rowMinGap = Math.max(minGutterWidth, row.medianHeight * 1.65);
     for (let i = 1; i < row.runs.length; i++) {
       const gap = row.runs[i].left - row.runs[i - 1].right;
@@ -296,8 +309,8 @@ function findBandCutSplittingSpanningContent(
 
     for (const row of rows) {
       const rowIsTable =
-        row.internalGapCount >= 2 ||
-        (row.internalGapCount >= 1 && looksLikeTabularRow(row.text) && !isLongProseBothSides(row, cutX));
+        isMultiCellTabularRow(row.internalGapCount, row.runs.length, row.text) &&
+        !isLongProseBothSides(row, cutX);
 
       if (!rowBridgesX(row, cutX, minGutterWidth) && !rowIsTable) {
         const gap = measureSplitGapAtX(row, cutX);
@@ -326,8 +339,8 @@ function findBandCutSplittingSpanningContent(
   const isBandBarrier = rows.map((r) => rowBridgesX(r, bestCutX, minGutterWidth));
   const looksTabular = rows.map(
     (r) =>
-      r.internalGapCount >= 2 ||
-      (r.internalGapCount >= 1 && looksLikeTabularRow(r.text) && !isLongProseBothSides(r, bestCutX))
+      isMultiCellTabularRow(r.internalGapCount, r.runs.length, r.text) &&
+      !isLongProseBothSides(r, bestCutX)
   );
 
   let idx = 0;
@@ -528,7 +541,14 @@ function isAllCapsHeading(text: string, wordCount: number): boolean {
 
 function isLikelyHeading(line: VisualLine, pageMedianHeight: number): boolean {
   const trimmed = line.text.trim();
-  if (line.wordCount === 0 || line.wordCount > 14 || endsWithSentencePunctuation(trimmed)) {
+  if (
+    line.wordCount === 0 ||
+    line.wordCount > 14 ||
+    endsWithSentencePunctuation(trimmed) ||
+    trimmed.endsWith(';') ||
+    trimmed.includes('=') ||
+    isLikelyCode(trimmed)
+  ) {
     return false;
   }
   if (line.medianHeight >= pageMedianHeight * 1.15) return true;
@@ -632,19 +652,16 @@ function classifyVisualLine(line: VisualLine, pageMedianHeight: number): void {
     line.blockType = 'heading';
     return;
   }
-  if (
-    line.internalColumnGapCount >= 2 ||
-    (line.internalColumnGapCount >= 1 && line.wordCount >= 2 && looksLikeTabularRow(trimmed))
-  ) {
+  if (isMultiCellTabularRow(line.internalColumnGapCount, line.wordCount, trimmed)) {
     line.blockType = 'table';
-    return;
-  }
-  if (isLikelyEquation(trimmed, line.wordCount)) {
-    line.blockType = 'equation';
     return;
   }
   if (isLikelyCode(trimmed)) {
     line.blockType = 'code';
+    return;
+  }
+  if (isLikelyEquation(trimmed, line.wordCount)) {
+    line.blockType = 'equation';
     return;
   }
   if (isListItemStart(trimmed)) {

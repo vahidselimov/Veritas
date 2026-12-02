@@ -1,0 +1,385 @@
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import { extractPdfWithNodeParser } from '@/lib/node-pdf-parser';
+import type { BoundingBox, CoordinateCacheDto, DocumentChunkDto } from '@/types/document';
+
+interface PageFixtureSpec {
+  contentStream: string;
+  mediaBox: [number, number, number, number];
+  cropBox?: [number, number, number, number];
+  rotate?: number;
+}
+
+function escapePdfText(raw: string): string {
+  return raw.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
+}
+
+function estimateWordWidth(word: string, fontSize: number): number {
+  let total = 0;
+  for (const ch of word) {
+    if ('il.,:;|! '.includes(ch)) total += fontSize * 0.34;
+    else if (ch === 'M' || ch === 'W') total += fontSize * 0.88;
+    else if (ch >= 'A' && ch <= 'Z') total += fontSize * 0.72;
+    else if (ch >= '0' && ch <= '9') total += fontSize * 0.58;
+    else total += fontSize * 0.54;
+  }
+  return total;
+}
+
+function emitSentenceWords(sentence: string, startX: number, y: number, fontSize: number): string {
+  let x = startX;
+  return sentence
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => {
+      const line = `BT /F1 ${fontSize} Tf 1 0 0 1 ${Math.round(x)} ${Math.round(y)} Tm (${escapePdfText(word)}) Tj ET`;
+      x += estimateWordWidth(word, fontSize) + fontSize * 0.45;
+      return line;
+    })
+    .join('\n');
+}
+
+function emitWords(
+  words: Array<{ text: string; x: number; y: number; fontSize?: number; matrix?: string }>
+): string {
+  return words
+    .map(
+      (w) =>
+        `BT /F1 ${w.fontSize ?? 9} Tf ${w.matrix ?? '1 0 0 1'} ${w.x} ${w.y} Tm (${escapePdfText(w.text)}) Tj ET`
+    )
+    .join('\n');
+}
+
+function buildPdfBuffer(pages: PageFixtureSpec[]): Buffer {
+  const objects: string[] = [];
+  const kids: string[] = [];
+  let nextObjId = 3;
+  const pageEntries: Array<{ pageId: number; contentId: number; spec: PageFixtureSpec }> = [];
+
+  for (const spec of pages) {
+    const pageId = nextObjId++;
+    const contentId = nextObjId++;
+    kids.push(`${pageId} 0 R`);
+    pageEntries.push({ pageId, contentId, spec });
+  }
+  const fontId = nextObjId;
+
+  objects.push('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj');
+  objects.push(`2 0 obj\n<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${pages.length} >>\nendobj`);
+
+  for (const entry of pageEntries) {
+    const { pageId, contentId, spec } = entry;
+    const media = `[${spec.mediaBox.join(' ')}]`;
+    const crop = spec.cropBox ? ` /CropBox [${spec.cropBox.join(' ')}]` : '';
+    const rot = spec.rotate ? ` /Rotate ${spec.rotate}` : '';
+    objects.push(
+      `${pageId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox ${media}${crop}${rot} /Contents ${contentId} 0 R /Resources << /Font << /F1 ${fontId} 0 R >> >> >>\nendobj`
+    );
+    objects.push(
+      `${contentId} 0 obj\n<< /Length ${Buffer.byteLength(spec.contentStream, 'utf8')} >>\nstream\n${spec.contentStream}\nendstream\nendobj`
+    );
+  }
+  objects.push(`${fontId} 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj`);
+
+  let out = '%PDF-1.4\n';
+  const offsets: number[] = [0];
+  for (const obj of objects) {
+    offsets.push(Buffer.byteLength(out, 'utf8'));
+    out += obj + '\n';
+  }
+  const xref = Buffer.byteLength(out, 'utf8');
+  out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (let i = 1; i < offsets.length; i++) {
+    out += `${String(offsets[i]).padStart(10, '0')} 0000 n \n`;
+  }
+  out += `trailer << /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(out, 'utf8');
+}
+
+function assertBoxValid(box: BoundingBox, label: string): void {
+  assert.ok(box.x >= 0, `${label}: x=${box.x} < 0`);
+  assert.ok(box.y >= 0, `${label}: y=${box.y} < 0`);
+  assert.ok(box.w > 0, `${label}: w=${box.w} <= 0`);
+  assert.ok(box.h > 0, `${label}: h=${box.h} <= 0`);
+  assert.ok(box.x + box.w <= 1.0005, `${label}: x+w=${box.x + box.w} > 1`);
+  assert.ok(box.y + box.h <= 1.0005, `${label}: y+h=${box.y + box.h} > 1`);
+}
+
+function assertChunkInvariants(chunks: DocumentChunkDto[], fixtureName: string): void {
+  for (const chunk of chunks) {
+    assertBoxValid(chunk.bbox, `${fixtureName} chunk#${chunk.chunkIndex}`);
+    assert.ok(chunk.charEndIndex > chunk.charStartIndex);
+    for (const lb of chunk.lineBboxes ?? []) {
+      assertBoxValid(lb, `${fixtureName} chunk#${chunk.chunkIndex} line`);
+      assert.ok(lb.charStart >= chunk.charStartIndex && lb.charEnd <= chunk.charEndIndex);
+      assert.ok((lb.spans?.length ?? 0) > 0, `${fixtureName} missing line spans`);
+      let prevEnd = lb.charStart - 1;
+      for (const sp of lb.spans ?? []) {
+        assertBoxValid(sp, `${fixtureName} chunk#${chunk.chunkIndex} span`);
+        assert.ok(sp.charStart >= lb.charStart && sp.charEnd <= lb.charEnd);
+        assert.ok(sp.charEnd > sp.charStart && sp.charStart > prevEnd);
+        prevEnd = sp.charEnd;
+        const slice = chunk.content.slice(sp.charStart - chunk.charStartIndex, sp.charEnd - chunk.charStartIndex);
+        assert.equal(slice.length, sp.charEnd - sp.charStart);
+        assert.ok(slice.trim().length > 0);
+      }
+    }
+  }
+}
+
+async function isDotnetApiUp(baseUrl: string): Promise<boolean> {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1500);
+    const res = await fetch(`${baseUrl}/health`, { signal: controller.signal });
+    clearTimeout(timer);
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+async function parseViaDotnetApi(
+  baseUrl: string,
+  buffer: Buffer,
+  fileName: string
+): Promise<CoordinateCacheDto | null> {
+  const form = new FormData();
+  form.append('files', new Blob([new Uint8Array(buffer)], { type: 'application/pdf' }), fileName);
+  const upRes = await fetch(`${baseUrl}/api/v1/documents/upload-batch`, {
+    method: 'POST',
+    body: form,
+  });
+  assert.equal(upRes.status, 200, `.NET upload failed for ${fileName}`);
+  const batch = (await upRes.json()) as {
+    results?: Array<{ status: string; document?: { id: string } }>;
+  };
+  const docId = batch.results?.[0]?.document?.id;
+  if (!docId) return null;
+
+  try {
+    const coordRes = await fetch(`${baseUrl}/api/v1/documents/${docId}/coordinates`);
+    assert.equal(coordRes.status, 200);
+    return (await coordRes.json()) as CoordinateCacheDto;
+  } finally {
+    await fetch(`${baseUrl}/api/v1/documents/${docId}`, { method: 'DELETE' });
+  }
+}
+
+function buildRotationFixture(rotate: number): Buffer {
+  const mediaBox: [number, number, number, number] = [0, 0, 595, 842];
+  const cropBox: [number, number, number, number] = [40, 50, 560, 790];
+  let contentStream = '';
+
+  if (rotate === 0) {
+    contentStream = [
+      emitSentenceWords('1. Upright Heading', 80, 720, 14),
+      emitSentenceWords('Body paragraph sits cleanly below heading inside CropBox.', 80, 560, 10),
+      emitWords([{ text: 'OUTSIDE_CROPBOX', x: 10, y: 10, fontSize: 10 }]),
+    ].join('\n');
+  } else if (rotate === 90) {
+    contentStream = emitWords([
+      { text: '1. Rotated 90 Heading', x: 95, y: 160, fontSize: 14, matrix: '0 1 -1 0' },
+      { text: 'Body paragraph sits cleanly below rotated heading inside CropBox.', x: 260, y: 160, fontSize: 10, matrix: '0 1 -1 0' },
+      { text: 'OUTSIDE_CROPBOX', x: 10, y: 10, fontSize: 10, matrix: '0 1 -1 0' },
+    ]);
+  } else if (rotate === 180) {
+    contentStream = emitWords([
+      { text: '1. Rotated 180 Heading', x: 480, y: 120, fontSize: 14, matrix: '-1 0 0 -1' },
+      { text: 'Body paragraph sits cleanly below inverted heading inside CropBox.', x: 480, y: 280, fontSize: 10, matrix: '-1 0 0 -1' },
+      { text: 'OUTSIDE_CROPBOX', x: 10, y: 10, fontSize: 10, matrix: '-1 0 0 -1' },
+    ]);
+  } else {
+    contentStream = emitWords([
+      { text: '1. Rotated 270 Heading', x: 490, y: 620, fontSize: 14, matrix: '0 -1 1 0' },
+      { text: 'Body paragraph sits cleanly below rotated heading inside CropBox.', x: 320, y: 620, fontSize: 10, matrix: '0 -1 1 0' },
+      { text: 'OUTSIDE_CROPBOX', x: 10, y: 10, fontSize: 10, matrix: '0 -1 1 0' },
+    ]);
+  }
+
+  return buildPdfBuffer([{ contentStream, mediaBox, cropBox, rotate }]);
+}
+
+async function main() {
+  const coreApiUrl = process.env.CORE_API_URL || 'http://localhost:5000';
+  const dotnetAvailable = await isDotnetApiUp(coreApiUrl);
+  let passedCases = 0;
+
+  // 1. Rotation & CropBox suite (0, 90, 180, 270)
+  for (const rotate of [0, 90, 180, 270]) {
+    const token = `parity-${Date.now()}-${rotate}`;
+    const pdf = buildRotationFixture(rotate);
+    const nodeParsed = await extractPdfWithNodeParser(pdf, crypto.randomUUID());
+    assertChunkInvariants(nodeParsed.chunks, `rotate-${rotate}`);
+    assert.ok(!nodeParsed.chunks.some((c) => c.content.includes('OUTSIDE_CROPBOX')));
+
+    const nodeHead = nodeParsed.chunks.find((c) => c.blockType === 'heading');
+    const nodeBody = nodeParsed.chunks.find((c) => c.blockType === 'paragraph');
+    assert.ok(nodeHead && nodeBody, `rotate-${rotate}: missing heading/paragraph in Node`);
+    assert.ok(nodeHead.bbox.y < nodeBody.bbox.y, `rotate-${rotate}: heading should be above body`);
+    assert.ok(nodeHead.readingOrder < nodeBody.readingOrder);
+
+    if (dotnetAvailable) {
+      const dotnetData = await parseViaDotnetApi(coreApiUrl, pdf, `${token}-rot-${rotate}.pdf`);
+      assert.ok(dotnetData?.boundsVerified);
+      const netHead = dotnetData!.chunks.find((c) => c.blockType === 'heading');
+      const netBody = dotnetData!.chunks.find((c) => c.blockType === 'paragraph');
+      assert.ok(netHead && netBody);
+      assert.ok(
+        Math.abs(netHead.bbox.y - nodeHead.bbox.y) <= 0.05,
+        `rotate-${rotate}: heading Y parity delta too wide (${netHead.bbox.y} vs ${nodeHead.bbox.y})`
+      );
+      assert.ok(Math.abs(netBody.bbox.y - nodeBody.bbox.y) <= 0.05);
+    }
+    passedCases++;
+  }
+
+  // 2. Mixed academic layout (Heading + 2-col prose + Caption + Protected Table)
+  {
+    const cs = [
+      emitSentenceWords('VERITAS Spatial Layout Architecture', 125, 765, 14),
+      emitSentenceWords('Left column establishes reading.', 48, 705, 9),
+      emitSentenceWords('Deterministic bounds keep left.', 48, 687, 9),
+      emitSentenceWords('Each subpixel token stays bounded.', 48, 669, 9),
+      emitSentenceWords('Right column tracks char offsets.', 335, 705, 9),
+      emitSentenceWords('Gutter detection splits columns.', 335, 687, 9),
+      emitSentenceWords('Citations lock amber spans.', 335, 669, 9),
+      emitSentenceWords('Table 1: Dual Engine Benchmark Matrix', 48, 615, 9),
+      emitWords([
+        { text: 'Engine', x: 52, y: 588 },
+        { text: 'Latency', x: 255, y: 588 },
+        { text: 'Status', x: 435, y: 588 },
+        { text: 'PdfPig', x: 52, y: 570 },
+        { text: '4.2ms', x: 255, y: 570 },
+        { text: 'PASS', x: 435, y: 570 },
+        { text: 'PdfJs', x: 52, y: 552 },
+        { text: '5.8ms', x: 255, y: 552 },
+        { text: 'PASS', x: 435, y: 552 },
+      ]),
+    ].join('\n');
+
+    const pdf = buildPdfBuffer([{ contentStream: cs, mediaBox: [0, 0, 595, 842] }]);
+    const nodeParsed = await extractPdfWithNodeParser(pdf, crypto.randomUUID());
+    assertChunkInvariants(nodeParsed.chunks, 'mixed-2col-table');
+
+    const head = nodeParsed.chunks.find((c) => c.blockType === 'heading');
+    const left = nodeParsed.chunks.find((c) => c.content.includes('subpixel'));
+    const right = nodeParsed.chunks.find((c) => c.content.includes('offsets'));
+    const cap = nodeParsed.chunks.find((c) => c.blockType === 'caption');
+    const tbl = nodeParsed.chunks.find((c) => c.blockType === 'table');
+
+    assert.ok(head && left && right && cap && tbl);
+    assert.ok(head.readingOrder < left.readingOrder);
+    assert.ok(left.readingOrder < right.readingOrder);
+    assert.ok(right.readingOrder < cap.readingOrder);
+    assert.ok(cap.readingOrder < tbl.readingOrder);
+    assert.equal(tbl.lineBboxes?.length, 3);
+    assert.ok(tbl.content.includes('4.2ms') && tbl.content.includes('PASS'));
+
+    if (dotnetAvailable) {
+      const dotnetData = await parseViaDotnetApi(coreApiUrl, pdf, `parity-${Date.now()}-mixed.pdf`);
+      assert.ok(dotnetData?.boundsVerified);
+      assert.equal(dotnetData!.columnCount, 2);
+      const netTbl = dotnetData!.chunks.find((c) => c.blockType === 'table');
+      assert.ok(netTbl && netTbl.lineBboxes?.length === 3);
+      assert.ok(Math.abs(netTbl.bbox.y - tbl.bbox.y) <= 0.04);
+    }
+    passedCases++;
+  }
+
+  // 3. 3-Column Academic Proceedings layout
+  {
+    const cs = [
+      emitSentenceWords('Three Column Proceedings', 160, 770, 14),
+      emitSentenceWords('Col one line alpha beta.', 45, 710, 8),
+      emitSentenceWords('Col one wraps sentence.', 45, 694, 8),
+      emitSentenceWords('Col one third line here.', 45, 678, 8),
+      emitSentenceWords('Col two middle narrative.', 225, 710, 8),
+      emitSentenceWords('Col two second sentence.', 225, 694, 8),
+      emitSentenceWords('Col two third sentence.', 225, 678, 8),
+      emitSentenceWords('Col three closing proofs.', 405, 710, 8),
+      emitSentenceWords('Col three next theorem.', 405, 694, 8),
+      emitSentenceWords('Col three verified end.', 405, 678, 8),
+    ].join('\n');
+
+    const pdf = buildPdfBuffer([{ contentStream: cs, mediaBox: [0, 0, 595, 842] }]);
+    const nodeParsed = await extractPdfWithNodeParser(pdf, crypto.randomUUID());
+    assertChunkInvariants(nodeParsed.chunks, 'three-col');
+
+    const c1 = nodeParsed.chunks.find((c) => c.content.includes('Col one'));
+    const c2 = nodeParsed.chunks.find((c) => c.content.includes('Col two'));
+    const c3 = nodeParsed.chunks.find((c) => c.content.includes('Col three'));
+    assert.ok(c1 && c2 && c3);
+    assert.ok(c1.columnIndex < c2.columnIndex && c2.columnIndex < c3.columnIndex);
+    assert.ok(c1.readingOrder < c2.readingOrder && c2.readingOrder < c3.readingOrder);
+
+    if (dotnetAvailable) {
+      const dotnetData = await parseViaDotnetApi(coreApiUrl, pdf, `parity-${Date.now()}-3col.pdf`);
+      assert.ok(dotnetData?.boundsVerified);
+      assert.equal(dotnetData!.columnCount, 3);
+    }
+    passedCases++;
+  }
+
+  // 4. Multi-page margin isolation + code vs equation precedence + 8 block types
+  {
+    const p1 = [
+      emitSentenceWords('VERITAS Research Header', 48, 805, 9),
+      emitSentenceWords('1. Architecture Overview', 48, 725, 13),
+      emitSentenceWords('R(t) = Σ(B_k) / T_DMA (4.2)', 48, 675, 10),
+      emitSentenceWords('const latencyMs = computeRrf(60);', 48, 640, 10),
+      emitSentenceWords('- Deterministic line span extraction', 48, 605, 10),
+      emitSentenceWords('Figure 1: Memory ring buffer topology', 48, 570, 9),
+      emitSentenceWords('Page 1', 275, 25, 9),
+    ].join('\n');
+
+    const p2 = [
+      emitSentenceWords('VERITAS Research Header', 48, 805, 9),
+      emitSentenceWords('Continuing empirical evaluation in standard body paragraph prose across page two.', 48, 720, 10),
+      emitSentenceWords('Page 2', 275, 25, 9),
+    ].join('\n');
+
+    const pdf = buildPdfBuffer([
+      { contentStream: p1, mediaBox: [0, 0, 595, 842] },
+      { contentStream: p2, mediaBox: [0, 0, 595, 842] },
+    ]);
+    const nodeParsed = await extractPdfWithNodeParser(pdf, crypto.randomUUID());
+    assertChunkInvariants(nodeParsed.chunks, 'multipage-types');
+
+    const nodeTypes = new Set(nodeParsed.chunks.map((c) => c.blockType));
+    for (const expected of ['header_footer', 'heading', 'equation', 'code', 'list_item', 'caption', 'paragraph']) {
+      assert.ok(nodeTypes.has(expected), `Node missing expected blockType=${expected}`);
+    }
+
+    if (dotnetAvailable) {
+      const dotnetData = await parseViaDotnetApi(coreApiUrl, pdf, `parity-${Date.now()}-types.pdf`);
+      assert.ok(dotnetData?.boundsVerified);
+      const netTypes = new Set(dotnetData!.chunks.map((c) => c.blockType));
+      for (const expected of ['header_footer', 'heading', 'equation', 'code', 'list_item', 'caption', 'paragraph']) {
+        assert.ok(netTypes.has(expected), `.NET missing expected blockType=${expected}`);
+      }
+    }
+    passedCases++;
+  }
+
+  // 5. Empty/scanned blank PDF handling
+  {
+    const blankPdf = buildPdfBuffer([{ contentStream: 'q Q', mediaBox: [0, 0, 595, 842] }]);
+    const nodeParsed = await extractPdfWithNodeParser(blankPdf, crypto.randomUUID());
+    assert.equal(nodeParsed.chunks.length, 0);
+    passedCases++;
+  }
+
+  console.log(
+    JSON.stringify({
+      status: 'PARITY_PASSED',
+      casesVerified: passedCases,
+      enginesChecked: dotnetAvailable ? ['Node.js pdfjs-dist', '.NET 9 PdfPig API'] : ['Node.js pdfjs-dist'],
+    })
+  );
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

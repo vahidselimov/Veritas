@@ -95,7 +95,7 @@ function isFullWidthSpanningChunk(chunk: DocumentChunkDto, detectedCols: number)
 
 type FlowSegment =
   | { kind: 'spanning'; chunk: DocumentChunkDto }
-  | { kind: 'columns'; left: DocumentChunkDto[]; right: DocumentChunkDto[] };
+  | { kind: 'columns'; columns: DocumentChunkDto[][] };
 
 function partitionFlowSegments(
   chunks: DocumentChunkDto[],
@@ -107,15 +107,31 @@ function partitionFlowSegments(
 
   const segments: FlowSegment[] = [];
   let pendingCols: DocumentChunkDto[] = [];
+  let prevCol = -1;
 
   const flushCols = () => {
     if (pendingCols.length === 0) return;
-    segments.push({
-      kind: 'columns',
-      left: pendingCols.filter((c) => c.columnIndex === 0),
-      right: pendingCols.filter((c) => c.columnIndex > 0),
-    });
+    const byCol = new Map<number, DocumentChunkDto[]>();
+    for (const item of pendingCols) {
+      const bucket = byCol.get(item.columnIndex) ?? [];
+      bucket.push(item);
+      byCol.set(item.columnIndex, bucket);
+    }
+    const columns = Array.from(byCol.entries())
+      .sort((a, b) => a[0] - b[0])
+      .map(([, list]) => list);
+    if (columns.length <= 1) {
+      for (const chunk of pendingCols) {
+        segments.push({ kind: 'spanning', chunk });
+      }
+    } else {
+      segments.push({
+        kind: 'columns',
+        columns,
+      });
+    }
     pendingCols = [];
+    prevCol = -1;
   };
 
   for (const chunk of chunks) {
@@ -123,7 +139,11 @@ function partitionFlowSegments(
       flushCols();
       segments.push({ kind: 'spanning', chunk });
     } else {
+      if (pendingCols.length > 0 && chunk.columnIndex < prevCol) {
+        flushCols();
+      }
       pendingCols.push(chunk);
+      prevCol = chunk.columnIndex;
     }
   }
   flushCols();
@@ -1000,14 +1020,19 @@ export const EvidenceCanvas: React.FC<EvidenceCanvasProps> = ({
                       <div
                         key={`col-band-${sIdx}`}
                         data-testid="multi-column-flow-band"
-                        className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start"
+                        className={`grid grid-cols-1 gap-4 items-start ${
+                          seg.columns.length >= 3
+                            ? 'md:grid-cols-3'
+                            : seg.columns.length === 2
+                            ? 'md:grid-cols-2'
+                            : 'md:grid-cols-1'
+                        }`}
                       >
-                        <div className="space-y-4 min-w-0">
-                          {seg.left.map((chunk) => renderFlowChunkCard(chunk))}
-                        </div>
-                        <div className="space-y-4 min-w-0">
-                          {seg.right.map((chunk) => renderFlowChunkCard(chunk))}
-                        </div>
+                        {seg.columns.map((colChunks, cIdx) => (
+                          <div key={`col-${sIdx}-${cIdx}`} className="space-y-4 min-w-0">
+                            {colChunks.map((chunk) => renderFlowChunkCard(chunk))}
+                          </div>
+                        ))}
                       </div>
                     )
                   )}

@@ -4,4 +4,7 @@
     <Project Path="src/Veritas.Core.Infrastructure/Veritas.Core.Infrastructure.csproj" />
     <Project Path="src/Veritas.Core.Api/Veritas.Core.Api.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Veritas.Core.Tests/Veritas.Core.Tests.csproj" />
+  </Folder>
 </Solution>
