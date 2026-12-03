@@ -2,7 +2,17 @@
 
 import React, { useRef, useEffect, useState, useMemo } from 'react';
 import { BoxSelect, Layers, AlignLeft, Crosshair, X } from 'lucide-react';
-import type { DocumentChunkDto, SpanBoundingBox } from '@/types/document';
+import type { DocumentChunkDto, PageMetricDto, SpanBoundingBox } from '@/types/document';
+
+const SPATIAL_BLOCK_FILTERS = [
+  'ALL',
+  'HEADING',
+  'PARAGRAPH',
+  'EQUATION',
+  'TABLE',
+  'CODE',
+  'HEADER_FOOTER',
+] as const;
 
 interface EvidenceCanvasProps {
   documentName: string;
@@ -16,6 +26,7 @@ interface EvidenceCanvasProps {
   onZoomChange: (delta: number) => void;
   onZoomReset?: () => void;
   pageChunks?: DocumentChunkDto[];
+  pageMetric?: PageMetricDto | null;
   cacheTelemetry?: {
     cacheHit: boolean;
     lookupMs: number;
@@ -207,6 +218,7 @@ export const EvidenceCanvas: React.FC<EvidenceCanvasProps> = ({
   onZoomChange,
   onZoomReset,
   pageChunks = [],
+  pageMetric = null,
   cacheTelemetry = null,
   selectedChunkId = null,
   onSelectChunk,
@@ -221,6 +233,7 @@ export const EvidenceCanvas: React.FC<EvidenceCanvasProps> = ({
   const selectedSpatialRef = useRef<HTMLButtonElement | null>(null);
   const [canvasMode, setCanvasMode] = useState<'flow' | 'spatial'>('flow');
   const [spanQuery, setSpanQuery] = useState<string>('');
+  const [blockFilter, setBlockFilter] = useState<string>('ALL');
   const [sheetDims, setSheetDims] = useState<{ baseWidth: number; height: number }>({
     baseWidth: 0,
     height: 0,
@@ -255,8 +268,16 @@ export const EvidenceCanvas: React.FC<EvidenceCanvasProps> = ({
     return hits;
   }, [sortedChunks, normalizedSpanQuery]);
 
+  const spatialFilteredChunks = useMemo(() => {
+    if (blockFilter === 'ALL') return sortedChunks;
+    return sortedChunks.filter(
+      (chunk) => chunk.blockType.toUpperCase() === blockFilter
+    );
+  }, [sortedChunks, blockFilter]);
+
   useEffect(() => {
     setSpanQuery('');
+    setBlockFilter('ALL');
   }, [documentName, currentPage]);
 
   // Vərəqin baza ölçülərini izlə ki, zoom zamanı üfüqi kəsilmə olmasın
@@ -861,8 +882,20 @@ export const EvidenceCanvas: React.FC<EvidenceCanvasProps> = ({
                   <span className="shrink-0">•</span>
                   <span className="shrink-0">XY-CUT {detectedCols}-COLUMN LAYOUT</span>
                 </div>
-                <div className="text-zinc-600 font-mono shrink-0 whitespace-nowrap">
-                  Page {currentPage} of {totalPages}
+                <div className="text-zinc-600 font-mono shrink-0 whitespace-nowrap flex items-center gap-2">
+                  {pageMetric && (
+                    <span
+                      data-testid="page-geometry-badge"
+                      className="text-zinc-500"
+                    >
+                      {Math.round(pageMetric.width)}×{Math.round(pageMetric.height)}pt •{' '}
+                      {pageMetric.orientation.toUpperCase()}
+                      {pageMetric.rotation ? ` • ${pageMetric.rotation}°` : ''}
+                    </span>
+                  )}
+                  <span>
+                    Page {currentPage} of {totalPages}
+                  </span>
                 </div>
               </div>
 
@@ -929,9 +962,52 @@ export const EvidenceCanvas: React.FC<EvidenceCanvasProps> = ({
                   </p>
                 </div>
               ) : canvasMode === 'spatial' ? (
-                /* Normalized 2D Coordinate Map (1:1 A4 Ratio) */
-                <div className="relative w-full aspect-[595/842] border border-zinc-300 bg-white overflow-hidden">
-                  {sortedChunks.map((chunk) => {
+                /* Normalized 2D Coordinate Map (Dynamic Page Aspect Ratio + Block Filters) */
+                <div>
+                  <div
+                    data-testid="spatial-block-filter"
+                    className="mb-3 flex flex-wrap items-center gap-1 font-mono text-[9px]"
+                  >
+                    <span className="text-zinc-500 mr-1 uppercase">FILTER:</span>
+                    {SPATIAL_BLOCK_FILTERS.map((filterKey) => {
+                      const count =
+                        filterKey === 'ALL'
+                          ? sortedChunks.length
+                          : sortedChunks.filter(
+                              (c) => c.blockType.toUpperCase() === filterKey
+                            ).length;
+                      const isActive = blockFilter === filterKey;
+                      return (
+                        <button
+                          key={filterKey}
+                          type="button"
+                          data-testid={`spatial-filter-${filterKey.toLowerCase()}`}
+                          onClick={() => setBlockFilter(filterKey)}
+                          className={`px-1.5 py-0.5 border rounded-[1px] transition-colors ${
+                            isActive
+                              ? 'bg-zinc-900 text-white border-zinc-900 font-semibold'
+                              : count === 0
+                              ? 'bg-zinc-100 border-zinc-300 text-zinc-400 hover:text-zinc-700'
+                              : 'bg-white border-zinc-300 text-zinc-700 hover:border-zinc-900'
+                          }`}
+                        >
+                          {filterKey} ({count})
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div
+                    data-testid="spatial-bbox-canvas"
+                    style={{
+                      aspectRatio: String(
+                        pageMetric?.aspectRatio && pageMetric.aspectRatio > 0
+                          ? pageMetric.aspectRatio
+                          : 595 / 842
+                      ),
+                    }}
+                    className="relative w-full border border-zinc-300 bg-white overflow-hidden"
+                  >
+                    {spatialFilteredChunks.map((chunk) => {
                     const isSelected = selectedChunkId === chunk.id;
                     const matchedSpans = getMatchingSpans(chunk, normalizedSpanQuery);
                     const matchedSet = new Set(matchedSpans);
@@ -1009,6 +1085,7 @@ export const EvidenceCanvas: React.FC<EvidenceCanvasProps> = ({
                       </React.Fragment>
                     );
                   })}
+                  </div>
                 </div>
               ) : (
                 /* Canonical Reading Flow View (Spanning Bands + Multi-Column Groups) */

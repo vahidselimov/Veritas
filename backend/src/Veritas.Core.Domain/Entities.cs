@@ -77,6 +77,33 @@ namespace Veritas.Core.Domain.Entities
         }
     }
 
+    public class PageMetric
+    {
+        [JsonPropertyName("pageNumber")]
+        public int PageNumber { get; set; }
+
+        [JsonPropertyName("width")]
+        public double Width { get; set; }
+
+        [JsonPropertyName("height")]
+        public double Height { get; set; }
+
+        [JsonPropertyName("aspectRatio")]
+        public double AspectRatio { get; set; }
+
+        [JsonPropertyName("orientation")]
+        public string Orientation { get; set; } = "portrait";
+
+        [JsonPropertyName("rotation")]
+        public int Rotation { get; set; }
+    }
+
+    public class PdfExtractionResult
+    {
+        public List<DocumentChunk> Chunks { get; set; } = new();
+        public List<PageMetric> PageMetrics { get; set; } = new();
+    }
+
     public class Document
     {
         public Guid Id { get; set; } = Guid.NewGuid();

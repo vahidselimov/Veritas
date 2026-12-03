@@ -280,5 +280,114 @@ namespace Veritas.Core.Tests
                 if (File.Exists(path)) File.Delete(path);
             }
         }
+
+        [Fact]
+        public async Task LigatureAndSoftHyphenCanonicalizationProducesCleanAsciiTokens()
+        {
+            // Uses ToUnicode hex strings: <81>=ﬁ, <8D>=ﬂ, <AD>=soft-hyphen
+            string stream = string.Join("\n",
+                "BT /F1 11 Tf 1 0 0 1 50 740 Tm <816E64> Tj ET",
+                "BT /F1 11 Tf 1 0 0 1 82 740 Tm <8D7578> Tj ET",
+                "BT /F1 11 Tf 1 0 0 1 115 740 Tm <636FAD6F7264696E617465> Tj ET");
+
+            string path = TestPdfFixtureBuilder.WriteTempPdf(
+                new[] { (stream, new[] { 0, 0, 595, 842 }, (int[]?)null, 0) },
+                includeToUnicodeLigatures: true);
+            try
+            {
+                var result = await _parser.ExtractLayoutWithBBoxAsync(path, Guid.NewGuid());
+                AssertStrictNormalizedBounds(result.Chunks);
+
+                string full = string.Join(" ", result.Chunks.Select(c => c.Content));
+                Assert.Contains("find", full);
+                Assert.Contains("flux", full);
+                Assert.Contains("coordinate", full);
+                Assert.DoesNotContain("\uFB01", full, StringComparison.Ordinal);
+                Assert.DoesNotContain("\uFB02", full, StringComparison.Ordinal);
+                Assert.DoesNotContain("\u00AD", full, StringComparison.Ordinal);
+            }
+            finally
+            {
+                if (File.Exists(path)) File.Delete(path);
+            }
+        }
+
+        [Fact]
+        public async Task SubscriptAndSuperscriptFragmentsAttachToAdjacentEquationLine()
+        {
+            string stream = string.Join("\n",
+                TestPdfFixtureBuilder.EmitWords(new[]
+                {
+                    new TestPdfFixtureBuilder.PlacedWord("1. Formula Verification", 48, 760, 14),
+                    new TestPdfFixtureBuilder.PlacedWord("E", 48, 700, 12),
+                    new TestPdfFixtureBuilder.PlacedWord("=", 62, 700, 12),
+                    new TestPdfFixtureBuilder.PlacedWord("x", 75, 700, 12),
+                    new TestPdfFixtureBuilder.PlacedWord("2", 83, 706, 7),
+                    new TestPdfFixtureBuilder.PlacedWord("+", 92, 700, 12),
+                    new TestPdfFixtureBuilder.PlacedWord("B", 104, 700, 12),
+                    new TestPdfFixtureBuilder.PlacedWord("k", 113, 697, 7),
+                    new TestPdfFixtureBuilder.PlacedWord("=", 123, 700, 12),
+                    new TestPdfFixtureBuilder.PlacedWord("0", 136, 700, 12),
+                }),
+                TestPdfFixtureBuilder.EmitSentenceWords("Normal prose below the formula stays separated cleanly.", 48, 650, 11));
+
+            string path = TestPdfFixtureBuilder.WriteTempPdf(new[] { (stream, new[] { 0, 0, 595, 842 }, (int[]?)null, 0) });
+            try
+            {
+                var result = await _parser.ExtractLayoutWithBBoxAsync(path, Guid.NewGuid());
+                AssertStrictNormalizedBounds(result.Chunks);
+
+                var eqChunk = result.Chunks.FirstOrDefault(c => c.Content.Contains("E = x") && c.Content.Contains("B k"));
+                Assert.NotNull(eqChunk);
+                Assert.Equal("equation", eqChunk!.BlockType);
+                Assert.Single(eqChunk.LineBboxes);
+                Assert.DoesNotContain(result.Chunks, c => c.Id != eqChunk.Id && (c.Content.Trim() == "2" || c.Content.Trim() == "k"));
+            }
+            finally
+            {
+                if (File.Exists(path)) File.Delete(path);
+            }
+        }
+
+        [Fact]
+        public async Task ExtractLayoutWithBBoxReturnsLandscapeAndRotationPageMetrics()
+        {
+            string rotatedLandscapePage = TestPdfFixtureBuilder.EmitWords(new[]
+            {
+                new TestPdfFixtureBuilder.PlacedWord("Landscape Benchmark Report", 95, 160, 14, "0 1 -1 0"),
+                new TestPdfFixtureBuilder.PlacedWord("Wide coordinate canvas renders upright.", 180, 160, 10, "0 1 -1 0"),
+            });
+            string blankLandscapePage = "q Q";
+
+            string path = TestPdfFixtureBuilder.WriteTempPdf(new[]
+            {
+                (rotatedLandscapePage, new[] { 0, 0, 595, 842 }, (int[]?)null, 90),
+                (blankLandscapePage, new[] { 0, 0, 842, 595 }, (int[]?)null, 0),
+            });
+
+            try
+            {
+                var result = await _parser.ExtractLayoutWithBBoxAsync(path, Guid.NewGuid());
+                AssertStrictNormalizedBounds(result.Chunks);
+
+                Assert.Equal(2, result.PageMetrics.Count);
+
+                var p1 = result.PageMetrics[0];
+                Assert.Equal(1, p1.PageNumber);
+                Assert.True(p1.Width > 800 && p1.Height < 620, $"Expected landscape swapped dims, got {p1.Width}x{p1.Height}");
+                Assert.True(p1.AspectRatio > 1.35, $"Expected aspectRatio > 1.35, got {p1.AspectRatio}");
+                Assert.Equal("landscape", p1.Orientation);
+                Assert.Equal(90, p1.Rotation);
+
+                var p2 = result.PageMetrics[1];
+                Assert.Equal(2, p2.PageNumber);
+                Assert.Equal("landscape", p2.Orientation);
+                Assert.Equal(0, p2.Rotation);
+            }
+            finally
+            {
+                if (File.Exists(path)) File.Delete(path);
+            }
+        }
     }
 }

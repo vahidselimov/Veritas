@@ -4,6 +4,7 @@ import type {
   BatchIngestionItemResult,
   BatchIngestionResponse,
   DocumentChunkDto,
+  PageMetricDto,
 } from '@/types/document';
 import {
   extractPdfWithNodeParser,
@@ -219,12 +220,14 @@ export async function ingestSingleFileInCloud(
   const savedPath = saveCloudUploadedFile(docId, safeName, buffer);
   let totalPages = 1;
   let chunks: DocumentChunkDto[] = [];
+  let pageMetrics: PageMetricDto[] = [];
   let docStatus: 'indexed' | 'ocr_required' = 'indexed';
 
   if (validation.ext === '.pdf') {
     try {
       const parsed = await extractPdfWithNodeParser(buffer, docId);
       totalPages = parsed.totalPages;
+      pageMetrics = parsed.pageMetrics;
       chunks = parsed.chunks.map((c) => ({ ...c, content: sanitizeText(c.content) }));
 
       const extractedChars = chunks.reduce((sum, c) => sum + c.content.length, 0);
@@ -281,12 +284,13 @@ export async function ingestSingleFileInCloud(
       uploadedAt: now,
       hasOpenAction: validation.hasOpenAction,
       chunkCount: chunks.length,
+      pageMetrics,
     }),
     createdAt: now,
     updatedAt: now,
   };
 
-  upsertCloudDocument(doc, chunks);
+  upsertCloudDocument(doc, chunks, pageMetrics);
   batchSeen.set(checksum, { doc, chunkCount: chunks.length });
 
   return {

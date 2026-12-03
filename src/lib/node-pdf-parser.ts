@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import type {
   DocumentChunkDto,
   LineBoundingBox,
+  PageMetricDto,
   SpanBoundingBox,
 } from '@/types/document';
 
@@ -67,14 +68,30 @@ const CODE_PREFIX_REGEX =
 
 const clamp = (val: number, min: number, max: number) => Math.max(min, Math.min(max, val));
 
+const LIGATURE_AND_SPACE_MAP: Record<string, string> = {
+  '\u00A0': ' ',
+  '\u2007': ' ',
+  '\u202F': ' ',
+  '\uFB00': 'ff',
+  '\uFB01': 'fi',
+  '\uFB02': 'fl',
+  '\uFB03': 'ffi',
+  '\uFB04': 'ffl',
+  '\uFB05': 'st',
+  '\uFB06': 'st',
+};
+
 function sanitizeText(raw: string): string {
   if (!raw) return '';
   let out = '';
   for (let i = 0; i < raw.length; i++) {
-    const code = raw.charCodeAt(i);
-    if (code === 0) continue;
+    const ch = raw[i];
+    const code = ch.charCodeAt(0);
+    if (code === 0 || code === 0x00ad || (code >= 0x200b && code <= 0x200d) || code === 0xfeff) {
+      continue;
+    }
     if (code < 32 && code !== 9 && code !== 10 && code !== 13) continue;
-    out += raw[i];
+    out += LIGATURE_AND_SPACE_MAP[ch] ?? ch;
   }
   return out;
 }
@@ -174,6 +191,94 @@ function findWidestColumnGutter(
   return { found: bestGap >= minGutterWidth, cutX: bestCutX, gap: bestGap };
 }
 
+function attachScriptFragments(groups: TextRunBox[][], medianHeight: number): void {
+  if (groups.length <= 1) return;
+
+  const attached = new Array<boolean>(groups.length).fill(false);
+  const scriptMaxH = medianHeight * 0.78;
+  const maxXGap = Math.max(14.0, medianHeight * 1.35);
+
+  for (let i = 0; i < groups.length; i++) {
+    const frag = groups[i];
+    if (frag.length === 0 || frag.length > 3) continue;
+
+    let fragCharLen = 0;
+    let fragMaxH = 0;
+    let fragLeft = Number.POSITIVE_INFINITY;
+    let fragRight = Number.NEGATIVE_INFINITY;
+    let fragBottom = Number.POSITIVE_INFINITY;
+    let fragTop = Number.NEGATIVE_INFINITY;
+
+    for (const w of frag) {
+      fragCharLen += w.text.length;
+      if (w.height > fragMaxH) fragMaxH = w.height;
+      if (w.left < fragLeft) fragLeft = w.left;
+      if (w.right > fragRight) fragRight = w.right;
+      if (w.bottom < fragBottom) fragBottom = w.bottom;
+      if (w.top > fragTop) fragTop = w.top;
+    }
+
+    if (fragCharLen > 12 || fragMaxH > scriptMaxH) continue;
+
+    const fragMidY = frag.reduce((s, w) => s + w.midY, 0) / frag.length;
+    let bestHostIdx = -1;
+    let bestScore = Number.POSITIVE_INFINITY;
+
+    for (let hIdx = 0; hIdx < groups.length; hIdx++) {
+      if (hIdx === i || attached[hIdx]) continue;
+      const host = groups[hIdx];
+      if (host.length === 0) continue;
+
+      let hostMaxH = 0;
+      for (const hw of host) {
+        if (hw.height > hostMaxH) hostMaxH = hw.height;
+      }
+      if (hostMaxH <= fragMaxH * 1.15 || hostMaxH <= scriptMaxH) continue;
+
+      let minWordGapX = Number.POSITIVE_INFINITY;
+      let matchesAnyWordVertically = false;
+
+      for (const hw of host) {
+        const dx =
+          fragLeft > hw.right
+            ? fragLeft - hw.right
+            : hw.left > fragRight
+              ? hw.left - fragRight
+              : 0;
+        if (dx > maxXGap) continue;
+
+        const vPad = Math.max(2.0, hw.height * 0.30);
+        const overlapsVert = fragBottom <= hw.top + vPad && fragTop >= hw.bottom - vPad;
+        const midClose = Math.abs(fragMidY - hw.midY) <= Math.max(4.0, hw.height * 0.95);
+        if (!overlapsVert || !midClose) continue;
+
+        matchesAnyWordVertically = true;
+        if (dx < minWordGapX) minWordGapX = dx;
+      }
+
+      if (!matchesAnyWordVertically) continue;
+
+      const hostMain = host.filter((w) => w.height >= fragMaxH * 1.15);
+      const baseWords = hostMain.length > 0 ? hostMain : [host[0]];
+      const hostMidY = baseWords.reduce((s, w) => s + w.midY, 0) / baseWords.length;
+      const score = minWordGapX * 2.0 + Math.abs(fragMidY - hostMidY);
+      if (score < bestScore) {
+        bestScore = score;
+        bestHostIdx = hIdx;
+      }
+    }
+
+    if (bestHostIdx >= 0) {
+      groups[bestHostIdx].push(...frag);
+      attached[i] = true;
+    }
+  }
+
+  for (let i = groups.length - 1; i >= 0; i--) {
+    if (attached[i]) groups.splice(i, 1);
+  }
+}
+
 function groupRawRows(boxes: TextRunBox[], medianHeight: number): RawRow[] {
   if (boxes.length === 0) return [];
   const lineTolerance = Math.max(2.5, medianHeight * 0.55);
@@ -196,29 +301,34 @@ function groupRawRows(boxes: TextRunBox[], medianHeight: number): RawRow[] {
   }
   groups.push(current);
 
-  return groups.map((group) => {
-    const ordered = [...group].sort((a, b) => a.left - b.left);
-    const lineMedH = computeMedian(ordered.map((x) => x.height));
-    const gapCutoff = Math.max(16.0, lineMedH * 1.9);
-    let gapCount = 0;
-    for (let idx = 1; idx < ordered.length; idx++) {
-      if (ordered[idx].left - ordered[idx - 1].right > gapCutoff) {
-        gapCount++;
+  // Attach mathematical sub/superscript & inline citation fragments to adjacent host lines
+  attachScriptFragments(groups, medianHeight);
+
+  return groups
+    .map((group) => {
+      const ordered = [...group].sort((a, b) => a.left - b.left);
+      const lineMedH = computeMedian(ordered.map((x) => x.height));
+      const gapCutoff = Math.max(16.0, lineMedH * 1.9);
+      let gapCount = 0;
+      for (let idx = 1; idx < ordered.length; idx++) {
+        if (ordered[idx].left - ordered[idx - 1].right > gapCutoff) {
+          gapCount++;
+        }
       }
-    }
-    const text = ordered.map((x) => x.text).join(' ');
-    return {
-      runs: ordered,
-      left: Math.min(...ordered.map((x) => x.left)),
-      right: Math.max(...ordered.map((x) => x.right)),
-      bottom: Math.min(...ordered.map((x) => x.bottom)),
-      top: Math.max(...ordered.map((x) => x.top)),
-      midY: ordered.reduce((sum, x) => sum + x.midY, 0) / ordered.length,
-      medianHeight: lineMedH,
-      internalGapCount: gapCount,
-      text,
-    };
-  });
+      const text = ordered.map((x) => x.text).join(' ');
+      return {
+        runs: ordered,
+        left: Math.min(...ordered.map((x) => x.left)),
+        right: Math.max(...ordered.map((x) => x.right)),
+        bottom: Math.min(...ordered.map((x) => x.bottom)),
+        top: Math.max(...ordered.map((x) => x.top)),
+        midY: ordered.reduce((sum, x) => sum + x.midY, 0) / ordered.length,
+        medianHeight: lineMedH,
+        internalGapCount: gapCount,
+        text,
+      };
+    })
+    .sort((a, b) => b.midY - a.midY || a.left - b.left);
 }
 
 function rowBridgesX(row: RawRow, cutX: number, minGutterWidth: number): boolean {
@@ -704,7 +814,7 @@ function normalizeRect(
 export async function extractPdfWithNodeParser(
   buffer: Buffer,
   documentId: string
-): Promise<{ totalPages: number; chunks: DocumentChunkDto[] }> {
+): Promise<{ totalPages: number; pageMetrics: PageMetricDto[]; chunks: DocumentChunkDto[] }> {
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
   const data = new Uint8Array(buffer);
   const loadingTask = pdfjs.getDocument({
@@ -718,12 +828,22 @@ export async function extractPdfWithNodeParser(
   const pdf = await loadingTask.promise;
   const totalPages = Math.max(1, pdf.numPages || 1);
   const pageFrames: PageLayoutFrame[] = [];
+  const pageMetrics: PageMetricDto[] = [];
 
   for (let pageNum = 1; pageNum <= totalPages; pageNum++) {
     const page = await pdf.getPage(pageNum);
     const viewport = page.getViewport({ scale: 1.0 });
     const displayW = viewport.width > 0 ? viewport.width : 595.28;
     const displayH = viewport.height > 0 ? viewport.height : 841.89;
+    const rotation = ((Number(page.rotate ?? 0) % 360) + 360) % 360;
+    pageMetrics.push({
+      pageNumber: pageNum,
+      width: Number(displayW.toFixed(2)),
+      height: Number(displayH.toFixed(2)),
+      aspectRatio: Number((displayW / Math.max(1.0, displayH)).toFixed(4)),
+      orientation: displayW > displayH ? 'landscape' : 'portrait',
+      rotation,
+    });
 
     const textContent = await page.getTextContent();
     const runBoxes: TextRunBox[] = [];
@@ -994,7 +1114,7 @@ export async function extractPdfWithNodeParser(
     }
   }
 
-  return { totalPages, chunks };
+  return { totalPages, pageMetrics, chunks };
 }
 
 export function extractPlainTextChunks(

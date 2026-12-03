@@ -5,6 +5,7 @@ import type {
   CoordinateCacheDto,
   DocumentChunkDto,
   DocumentSummaryDto,
+  PageMetricDto,
 } from '@/types/document';
 
 export interface StoredCloudDocument {
@@ -24,6 +25,7 @@ export interface StoredCloudDocument {
 interface CloudStoreState {
   documents: StoredCloudDocument[];
   chunksByDoc: Record<string, DocumentChunkDto[]>;
+  pageMetricsByDoc?: Record<string, PageMetricDto[]>;
   coordCache: Record<string, { data: CoordinateCacheDto; cachedAt: number }>;
 }
 
@@ -209,6 +211,7 @@ function persistStore(state: CloudStoreState) {
     fs.writeFileSync(STORE_FILE, JSON.stringify({
       documents: state.documents,
       chunksByDoc: state.chunksByDoc,
+      pageMetricsByDoc: state.pageMetricsByDoc || {},
       coordCache: {},
     }));
   } catch {
@@ -276,10 +279,21 @@ function computeCacheDiagnostics(subset: DocumentChunkDto[]): {
   return { boundsVerified, totalSpans, blockTypeCounts };
 }
 
-export function upsertCloudDocument(doc: StoredCloudDocument, chunks: DocumentChunkDto[]) {
+function filterMetricsForPage(metrics: PageMetricDto[], pageNumber: number | null): PageMetricDto[] {
+  if (!metrics || metrics.length === 0) return [];
+  return pageNumber !== null ? metrics.filter((m) => m.pageNumber === pageNumber) : metrics;
+}
+
+export function upsertCloudDocument(
+  doc: StoredCloudDocument,
+  chunks: DocumentChunkDto[],
+  pageMetrics: PageMetricDto[] = []
+) {
   const state = getStore();
   state.documents = [doc, ...state.documents.filter((d) => d.id !== doc.id)];
   state.chunksByDoc[doc.id] = chunks;
+  state.pageMetricsByDoc = state.pageMetricsByDoc || {};
+  state.pageMetricsByDoc[doc.id] = pageMetrics;
 
   // Warm coordinate cache immediately (both full document and per-page buckets)
   Object.keys(state.coordCache)
@@ -308,6 +322,7 @@ export function upsertCloudDocument(doc: StoredCloudDocument, chunks: DocumentCh
       totalSpans: diag.totalSpans,
       boundsVerified: diag.boundsVerified,
       blockTypeCounts: diag.blockTypeCounts,
+      pageMetrics: filterMetricsForPage(pageMetrics, pageNumber),
       chunks: subset,
     };
   };
@@ -410,6 +425,7 @@ export function getCloudCoordinates(
   const allChunks = state.chunksByDoc[id] || [];
   const filtered =
     pageNumber !== null ? allChunks.filter((c) => c.pageNumber === pageNumber) : allChunks;
+  const allMetrics = state.pageMetricsByDoc?.[id] || [];
 
   const diag = computeCacheDiagnostics(filtered);
   const result: CoordinateCacheDto = {
@@ -422,6 +438,7 @@ export function getCloudCoordinates(
     totalSpans: diag.totalSpans,
     boundsVerified: diag.boundsVerified,
     blockTypeCounts: diag.blockTypeCounts,
+    pageMetrics: filterMetricsForPage(allMetrics, pageNumber),
     chunks: filtered,
   };
 

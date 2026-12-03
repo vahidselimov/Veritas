@@ -9,6 +9,8 @@ import {
   CheckCircle2,
   RefreshCw,
   ExternalLink,
+  Download,
+  Check,
   X,
 } from 'lucide-react';
 import type {
@@ -31,6 +33,32 @@ export const CorpusView: React.FC<CorpusViewProps> = ({ onInspectInWorkspace }) 
   const [isReparsing, setIsReparsing] = useState<string | null>(null);
   const [isIngesting, setIsIngesting] = useState(false);
   const [batchSummary, setBatchSummary] = useState<BatchIngestionResponse | null>(null);
+  const [copiedCoords, setCopiedCoords] = useState(false);
+
+  const handleExportCoordinates = async () => {
+    if (!inspectedCache) return;
+    const payload = JSON.stringify(inspectedCache, null, 2);
+    try {
+      await navigator.clipboard?.writeText(payload);
+    } catch {
+      // Clipboard write may be restricted in headless contexts; download still triggers below
+    }
+    try {
+      const blob = new Blob([payload], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = `veritas-coords-${inspectedCache.documentId.slice(0, 8)}.json`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+      URL.revokeObjectURL(url);
+    } catch {
+      // Ignore file download failures
+    }
+    setCopiedCoords(true);
+    setTimeout(() => setCopiedCoords(false), 2000);
+  };
 
   const loadSummaries = async () => {
     try {
@@ -419,6 +447,26 @@ export const CorpusView: React.FC<CorpusViewProps> = ({ onInspectInWorkspace }) 
                 )}
               </div>
               <div className="flex items-center gap-2 shrink-0">
+                {inspectedCache && (
+                  <button
+                    type="button"
+                    data-testid="export-coords-json"
+                    onClick={handleExportCoordinates}
+                    className="px-2 py-0.5 border border-panelBorder hover:border-zinc-500 bg-panel text-zinc-200 font-mono text-[10px] rounded-[1px] inline-flex items-center gap-1 transition-colors"
+                  >
+                    {copiedCoords ? (
+                      <>
+                        <Check className="w-2.5 h-2.5 text-status-pass" />
+                        <span className="text-status-pass">EXPORTED JSON</span>
+                      </>
+                    ) : (
+                      <>
+                        <Download className="w-2.5 h-2.5" />
+                        <span>EXPORT JSON</span>
+                      </>
+                    )}
+                  </button>
+                )}
                 {inspectedCache && onInspectInWorkspace && (
                   <button
                     onClick={() =>

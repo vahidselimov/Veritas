@@ -13,6 +13,12 @@ namespace Veritas.Core.Domain.Interfaces
             Guid documentId,
             CancellationToken cancellationToken = default
         );
+
+        Task<PdfExtractionResult> ExtractLayoutWithBBoxAsync(
+            string filePath,
+            Guid documentId,
+            CancellationToken cancellationToken = default
+        );
     }
 
     public class CoordinateCacheResult
@@ -26,6 +32,7 @@ namespace Veritas.Core.Domain.Interfaces
         public int TotalSpans { get; set; }
         public bool BoundsVerified { get; set; } = true;
         public Dictionary<string, int> BlockTypeCounts { get; set; } = new();
+        public List<PageMetric> PageMetrics { get; set; } = new();
         public List<DocumentChunk> Chunks { get; set; } = new();
     }
 
@@ -37,7 +44,11 @@ namespace Veritas.Core.Domain.Interfaces
             CancellationToken cancellationToken = default
         );
 
-        void WarmDocumentCache(Guid documentId, IEnumerable<DocumentChunk> chunks);
+        void WarmDocumentCache(
+            Guid documentId,
+            IEnumerable<DocumentChunk> chunks,
+            IEnumerable<PageMetric>? pageMetrics = null
+        );
         void InvalidateDocumentCache(Guid documentId);
     }
 

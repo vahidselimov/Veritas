@@ -50,7 +50,7 @@ function emitWords(
     .join('\n');
 }
 
-function buildPdfBuffer(pages: PageFixtureSpec[]): Buffer {
+function buildPdfBuffer(pages: PageFixtureSpec[], includeToUnicodeLigatures = false): Buffer {
   const objects: string[] = [];
   const kids: string[] = [];
   let nextObjId = 3;
@@ -62,7 +62,8 @@ function buildPdfBuffer(pages: PageFixtureSpec[]): Buffer {
     kids.push(`${pageId} 0 R`);
     pageEntries.push({ pageId, contentId, spec });
   }
-  const fontId = nextObjId;
+  const fontId = nextObjId++;
+  const toUnicodeId = includeToUnicodeLigatures ? nextObjId++ : null;
 
   objects.push('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj');
   objects.push(`2 0 obj\n<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${pages.length} >>\nendobj`);
@@ -79,7 +80,41 @@ function buildPdfBuffer(pages: PageFixtureSpec[]): Buffer {
       `${contentId} 0 obj\n<< /Length ${Buffer.byteLength(spec.contentStream, 'utf8')} >>\nstream\n${spec.contentStream}\nendstream\nendobj`
     );
   }
-  objects.push(`${fontId} 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj`);
+  if (toUnicodeId !== null) {
+    const cmap = [
+      '/CIDInit /ProcSet findresource begin',
+      '12 dict begin',
+      'begincmap',
+      '/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def',
+      '/CMapName /Adobe-Identity-UCS def',
+      '/CMapType 2 def',
+      '1 begincodespacerange',
+      '<00> <FF>',
+      'endcodespacerange',
+      '5 beginbfchar',
+      '<81> <FB01>',
+      '<8D> <FB02>',
+      '<8F> <FB03>',
+      '<AD> <00AD>',
+      '<A0> <00A0>',
+      'endbfchar',
+      '1 beginbfrange',
+      '<20> <7E> <0020>',
+      'endbfrange',
+      'endcmap',
+      'CMapName currentdict /CMap defineresource pop',
+      'end',
+      'end',
+    ].join('\n');
+    objects.push(
+      `${fontId} 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding << /Type /Encoding /BaseEncoding /WinAnsiEncoding /Differences [ 129 /fi 141 /fl 143 /ff 173 /sfthyphen ] >> /ToUnicode ${toUnicodeId} 0 R >>\nendobj`
+    );
+    objects.push(
+      `${toUnicodeId} 0 obj\n<< /Length ${Buffer.byteLength(cmap, 'utf8')} >>\nstream\n${cmap}\nendstream\nendobj`
+    );
+  } else {
+    objects.push(`${fontId} 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj`);
+  }
 
   let out = '%PDF-1.4\n';
   const offsets: number[] = [0];
@@ -367,6 +402,54 @@ async function main() {
     const blankPdf = buildPdfBuffer([{ contentStream: 'q Q', mediaBox: [0, 0, 595, 842] }]);
     const nodeParsed = await extractPdfWithNodeParser(blankPdf, crypto.randomUUID());
     assert.equal(nodeParsed.chunks.length, 0);
+    assert.equal(nodeParsed.pageMetrics.length, 1);
+    assert.equal(nodeParsed.pageMetrics[0].orientation, 'portrait');
+    passedCases++;
+  }
+
+  // 6. Week 2 Day 4 parity: ligature canonicalization + sub/superscript attachment + rotated landscape pageMetrics
+  {
+    const cs = [
+      'BT /F1 14 Tf 0 1 -1 0 90 90 Tm (1. Formula & Ligature Matrix) Tj ET',
+      // Equation E = x^2 + B_k = 0 rotated 90 CW (display X ~ Y, display top->bottom ~ X)
+      'BT /F1 12 Tf 0 1 -1 0 160 90 Tm (E) Tj ET',
+      'BT /F1 12 Tf 0 1 -1 0 160 106 Tm (=) Tj ET',
+      'BT /F1 12 Tf 0 1 -1 0 160 120 Tm (x) Tj ET',
+      'BT /F1 7 Tf 0 1 -1 0 155 129 Tm (2) Tj ET',
+      'BT /F1 12 Tf 0 1 -1 0 160 140 Tm (+) Tj ET',
+      'BT /F1 12 Tf 0 1 -1 0 160 154 Tm (B) Tj ET',
+      'BT /F1 7 Tf 0 1 -1 0 163 164 Tm (k) Tj ET',
+      'BT /F1 12 Tf 0 1 -1 0 160 176 Tm (=) Tj ET',
+      'BT /F1 12 Tf 0 1 -1 0 160 190 Tm (0) Tj ET',
+      // Ligatures & soft-hyphen via ToUnicode CMap
+      'BT /F1 11 Tf 0 1 -1 0 225 90 Tm <816E64> Tj ET',
+      'BT /F1 11 Tf 0 1 -1 0 225 130 Tm <8D7578> Tj ET',
+      'BT /F1 11 Tf 0 1 -1 0 225 170 Tm <636FAD6F7264696E617465> Tj ET',
+    ].join('\n');
+
+    const pdf = buildPdfBuffer([{ contentStream: cs, mediaBox: [0, 0, 595, 842], rotate: 90 }], true);
+    const nodeParsed = await extractPdfWithNodeParser(pdf, crypto.randomUUID());
+    assertChunkInvariants(nodeParsed.chunks, 'day4-metrics-ligatures');
+
+    assert.equal(nodeParsed.pageMetrics.length, 1);
+    const pm = nodeParsed.pageMetrics[0];
+    assert.equal(pm.orientation, 'landscape');
+    assert.equal(pm.rotation, 90);
+    assert.ok(pm.aspectRatio > 1.35, `Expected landscape ratio, got ${pm.aspectRatio}`);
+
+    const nodeFull = nodeParsed.chunks.map((c) => c.content).join(' ');
+    assert.ok(nodeFull.includes('find') && nodeFull.includes('flux') && nodeFull.includes('coordinate'));
+    assert.ok(nodeParsed.chunks.some((c) => c.blockType === 'equation' && c.content.includes('E = x') && c.content.includes('B k')));
+
+    if (dotnetAvailable) {
+      const dotnetData = await parseViaDotnetApi(coreApiUrl, pdf, `parity-${Date.now()}-day4.pdf`);
+      assert.ok(dotnetData?.boundsVerified);
+      const netFull = dotnetData!.chunks.map((c) => c.content).join(' ');
+      assert.ok(netFull.includes('find') && netFull.includes('flux') && netFull.includes('coordinate'));
+      assert.ok(dotnetData!.chunks.some((c) => c.blockType === 'equation' && c.content.includes('E = x') && c.content.includes('B k')));
+      assert.equal(dotnetData!.pageMetrics?.[0]?.orientation, 'landscape');
+      assert.equal(dotnetData!.pageMetrics?.[0]?.rotation, 90);
+    }
     passedCases++;
   }
 

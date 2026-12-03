@@ -171,16 +171,27 @@ namespace Veritas.Core.Api.Controllers
                 _context.DocumentChunks.RemoveRange(existingChunks);
             }
 
-            var newChunks = await _coordinateExtractor.ExtractChunksWithBBoxAsync(resolvedPath, id, HttpContext.RequestAborted);
+            var layout = await _coordinateExtractor.ExtractLayoutWithBBoxAsync(resolvedPath, id, HttpContext.RequestAborted);
+            var newChunks = layout.Chunks;
             if (newChunks.Count > 0)
             {
                 await _context.DocumentChunks.AddRangeAsync(newChunks);
             }
 
+            doc.TotalPages = layout.PageMetrics.Count > 0 ? layout.PageMetrics.Count : doc.TotalPages;
+            doc.MetadataJson = JsonSerializer.Serialize(new
+            {
+                originalFileName = doc.Name,
+                reparsedAt = DateTime.UtcNow.ToString("O"),
+                parser = "PdfPig-XYCut-v2.2-Metrics",
+                chunkCount = newChunks.Count,
+                totalCharacters = newChunks.Count > 0 ? newChunks.Max(c => c.CharEndIndex) : 0,
+                pageMetrics = layout.PageMetrics
+            });
             doc.UpdatedAt = DateTime.UtcNow;
             await _context.SaveChangesAsync();
 
-            _coordinateCache.WarmDocumentCache(id, newChunks);
+            _coordinateCache.WarmDocumentCache(id, newChunks, layout.PageMetrics);
             var warmResult = await _coordinateCache.GetOrLoadChunksAsync(id, null, HttpContext.RequestAborted);
             return Ok(warmResult);
         }
@@ -340,6 +351,7 @@ namespace Veritas.Core.Api.Controllers
 
             int totalPages = 1;
             var extractedChunks = new List<DocumentChunk>();
+            var pageMetrics = new List<PageMetric>();
             string docStatus = "indexed";
 
             if (validation.Extension == ".pdf")
@@ -351,7 +363,9 @@ namespace Veritas.Core.Api.Controllers
                         totalPages = Math.Max(1, pdf.NumberOfPages);
                     }
 
-                    extractedChunks = await _coordinateExtractor.ExtractChunksWithBBoxAsync(filePath, docId, ct);
+                    var layout = await _coordinateExtractor.ExtractLayoutWithBBoxAsync(filePath, docId, ct);
+                    extractedChunks = layout.Chunks;
+                    pageMetrics = layout.PageMetrics;
                     foreach (var chunk in extractedChunks)
                     {
                         chunk.Content = _validator.SanitizeExtractedText(chunk.Content);
@@ -364,6 +378,7 @@ namespace Veritas.Core.Api.Controllers
                         if (extractedChunks.Count == 0)
                         {
                             var ocrNotice = $"[OCR_REQUIRED] {safeName} appears to be a scanned/image PDF ({extractedCharTotal} extractable chars across {totalPages} pages). Queued for OCR fallback.";
+                            var ocrBox = new BoundingBox(0.05, 0.08, 0.9, 0.12);
                             extractedChunks.Add(new DocumentChunk
                             {
                                 Id = Guid.NewGuid(),
@@ -377,10 +392,10 @@ namespace Veritas.Core.Api.Controllers
                                 PageNumber = 1,
                                 Content = ocrNotice,
                                 TokenCount = (int)Math.Ceiling(ocrNotice.Length / 4.0),
-                                Bbox = new BoundingBox(0.05, 0.08, 0.9, 0.12),
+                                Bbox = ocrBox,
                                 LineBboxes = new List<LineBoundingBox>
                                 {
-                                    new LineBoundingBox(0.05, 0.08, 0.9, 0.12, 0, ocrNotice.Length)
+                                    new LineBoundingBox(ocrBox.X, ocrBox.Y, ocrBox.W, ocrBox.H, 0, ocrNotice.Length, BuildProportionalSpans(ocrNotice, 0, ocrBox))
                                 },
                                 CreatedAt = DateTime.UtcNow
                             });
@@ -414,10 +429,11 @@ namespace Veritas.Core.Api.Controllers
                 {
                     originalFileName = safeName,
                     uploadedAt = DateTime.UtcNow.ToString("O"),
-                    parser = validation.Extension == ".pdf" ? "PdfPig-XYCut-v2.1-Spans" : "TextStream-v2.1",
+                    parser = validation.Extension == ".pdf" ? "PdfPig-XYCut-v2.2-Metrics" : "TextStream-v2.2",
                     hasOpenAction = validation.HasOpenAction,
                     chunkCount = extractedChunks.Count,
-                    totalCharacters = extractedChunks.Count > 0 ? extractedChunks.Max(c => c.CharEndIndex) : 0
+                    totalCharacters = extractedChunks.Count > 0 ? extractedChunks.Max(c => c.CharEndIndex) : 0,
+                    pageMetrics
                 }),
                 CreatedAt = DateTime.UtcNow,
                 UpdatedAt = DateTime.UtcNow
@@ -433,7 +449,7 @@ namespace Veritas.Core.Api.Controllers
 
             if (extractedChunks.Count > 0)
             {
-                _coordinateCache.WarmDocumentCache(doc.Id, extractedChunks);
+                _coordinateCache.WarmDocumentCache(doc.Id, extractedChunks, pageMetrics);
             }
 
             batchSeen[checksum] = doc;

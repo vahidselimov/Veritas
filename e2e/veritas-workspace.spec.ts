@@ -538,4 +538,130 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
 
     await page.request.delete(`/api/v1/documents/${docId}`);
   });
+
+  test('should expose landscape page metrics, canonicalize ligatures, attach sub/superscripts, filter spatial blocks, and export JSON', async ({ page }) => {
+    const token = `d4-${Date.now()}`;
+    const cs = [
+      'BT /F1 14 Tf 0 1 -1 0 90 90 Tm (1. Landscape Formula Matrix) Tj ET',
+      'BT /F1 12 Tf 0 1 -1 0 160 90 Tm (E) Tj ET',
+      'BT /F1 12 Tf 0 1 -1 0 160 106 Tm (=) Tj ET',
+      'BT /F1 12 Tf 0 1 -1 0 160 120 Tm (x) Tj ET',
+      'BT /F1 7 Tf 0 1 -1 0 155 129 Tm (2) Tj ET',
+      'BT /F1 12 Tf 0 1 -1 0 160 140 Tm (+) Tj ET',
+      'BT /F1 12 Tf 0 1 -1 0 160 154 Tm (B) Tj ET',
+      'BT /F1 7 Tf 0 1 -1 0 163 164 Tm (k) Tj ET',
+      'BT /F1 11 Tf 0 1 -1 0 225 90 Tm <816E64> Tj ET',
+      'BT /F1 11 Tf 0 1 -1 0 225 130 Tm <8D7578> Tj ET',
+      'BT /F1 11 Tf 0 1 -1 0 225 170 Tm <636FAD6F7264696E617465> Tj ET',
+    ].join('\n');
+
+    const cmap = [
+      '/CIDInit /ProcSet findresource begin',
+      '12 dict begin',
+      'begincmap',
+      '/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def',
+      '/CMapName /Adobe-Identity-UCS def',
+      '/CMapType 2 def',
+      '1 begincodespacerange',
+      '<00> <FF>',
+      'endcodespacerange',
+      '5 beginbfchar',
+      '<81> <FB01>',
+      '<8D> <FB02>',
+      '<8F> <FB03>',
+      '<AD> <00AD>',
+      '<A0> <00A0>',
+      'endbfchar',
+      '1 beginbfrange',
+      '<20> <7E> <0020>',
+      'endbfrange',
+      'endcmap',
+      'CMapName currentdict /CMap defineresource pop',
+      'end',
+      'end',
+    ].join('\n');
+
+    const objects = [
+      '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj',
+      '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj',
+      '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Rotate 90 /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>\nendobj',
+      `4 0 obj\n<< /Length ${Buffer.byteLength(cs, 'utf8')} >>\nstream\n${cs}\nendstream\nendobj`,
+      '5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding << /Type /Encoding /BaseEncoding /WinAnsiEncoding /Differences [ 129 /fi 141 /fl 143 /ff 173 /sfthyphen ] >> /ToUnicode 6 0 R >>\nendobj',
+      `6 0 obj\n<< /Length ${Buffer.byteLength(cmap, 'utf8')} >>\nstream\n${cmap}\nendstream\nendobj`,
+    ];
+    let pdfRaw = '%PDF-1.4\n';
+    const offsets: number[] = [0];
+    for (const obj of objects) {
+      offsets.push(Buffer.byteLength(pdfRaw, 'utf8'));
+      pdfRaw += obj + '\n';
+    }
+    const xrefOffset = Buffer.byteLength(pdfRaw, 'utf8');
+    pdfRaw += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+    for (let i = 1; i < offsets.length; i++) {
+      pdfRaw += `${String(offsets[i]).padStart(10, '0')} 0000 n \n`;
+    }
+    pdfRaw += `trailer << /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
+
+    await page.goto('/');
+    const uploadPromise = page.waitForResponse(
+      (res) => res.url().includes('/api/v1/documents/upload-batch') && res.request().method() === 'POST'
+    );
+
+    const fileName = `${token}-landscape.pdf`;
+    await page.getByRole('complementary').locator('input[type="file"]').setInputFiles({
+      name: fileName,
+      mimeType: 'application/pdf',
+      buffer: Buffer.from(pdfRaw, 'utf8'),
+    });
+
+    const uploadRes = await uploadPromise;
+    expect(uploadRes.status()).toBe(200);
+    const uploadJson = await uploadRes.json();
+    const docId: string = uploadJson.results?.[0]?.document?.id;
+    expect(docId).toBeTruthy();
+
+    const coordRes = await page.request.get(`/api/v1/documents/${docId}/coordinates`);
+    expect(coordRes.ok()).toBe(true);
+    const coordData = await coordRes.json();
+    expect(coordData.pageMetrics?.[0]?.orientation).toBe('landscape');
+    expect(coordData.pageMetrics?.[0]?.rotation).toBe(90);
+    expect(coordData.pageMetrics?.[0]?.aspectRatio).toBeGreaterThan(1.3);
+
+    const fullText = (coordData.chunks as Array<{ content: string }>).map((c) => c.content).join(' ');
+    expect(fullText).toContain('find');
+    expect(fullText).toContain('flux');
+    expect(fullText).toContain('coordinate');
+
+    // Open in Workspace Canvas via Corpus Inspector & verify Export JSON + landscape canvas + filters
+    await page.getByRole('button', { name: 'Corpus' }).click();
+    const targetRow = page.locator('tr', { hasText: fileName });
+    await expect(targetRow).toBeVisible();
+    await targetRow.getByRole('button', { name: 'INSPECT BBOX' }).click();
+
+    const exportBtn = page.getByTestId('export-coords-json');
+    await expect(exportBtn).toBeVisible();
+    await exportBtn.click();
+    await expect(exportBtn).toContainText('EXPORTED JSON');
+
+    await page.getByRole('button', { name: 'OPEN CANVAS' }).click();
+    await expect(page.getByTestId('page-geometry-badge')).toContainText('LANDSCAPE');
+
+    const spanInput = page.getByTestId('span-filter-input');
+    await spanInput.fill('find');
+    await expect(page.getByTestId('span-match-count')).toContainText('1 span hit');
+
+    await page.getByRole('button', { name: /Spatial/ }).click();
+    const spatialCanvas = page.getByTestId('spatial-bbox-canvas');
+    await expect(spatialCanvas).toBeVisible();
+    const box = await spatialCanvas.boundingBox();
+    expect(box).toBeTruthy();
+    expect(box!.width).toBeGreaterThan(box!.height);
+
+    await expect(page.getByTestId('spatial-block-filter')).toBeVisible();
+    await page.getByTestId('spatial-filter-equation').click();
+    await expect(page.getByTestId('spatial-bbox-canvas')).toContainText('E = x');
+    await page.getByTestId('spatial-filter-all').click();
+
+    await page.request.delete(`/api/v1/documents/${docId}`);
+  });
 });

@@ -72,7 +72,8 @@ namespace Veritas.Core.Tests
         }
 
         public static string WriteTempPdf(
-            IEnumerable<(string ContentStream, int[] MediaBox, int[]? CropBox, int Rotate)> pages)
+            IEnumerable<(string ContentStream, int[] MediaBox, int[]? CropBox, int Rotate)> pages,
+            bool includeToUnicodeLigatures = false)
         {
             var pageList = pages.ToList();
             var objects = new List<string>();
@@ -87,7 +88,8 @@ namespace Veritas.Core.Tests
                 kidsRefs.Add($"{pageId} 0 R");
                 pageObjectInfos.Add((pageId, contentId, p.ContentStream, p.MediaBox, p.CropBox, p.Rotate));
             }
-            int fontObjId = nextObjId;
+            int fontObjId = nextObjId++;
+            int? toUnicodeObjId = includeToUnicodeLigatures ? nextObjId++ : null;
 
             objects.Add("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj");
             objects.Add($"2 0 obj\n<< /Type /Pages /Kids [{string.Join(" ", kidsRefs)}] /Count {pageObjectInfos.Count} >>\nendobj");
@@ -103,7 +105,39 @@ namespace Veritas.Core.Tests
                 objects.Add($"{p.ContentId} 0 obj\n<< /Length {byteLen} >>\nstream\n{p.Stream}\nendstream\nendobj");
             }
 
-            objects.Add($"{fontObjId} 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj");
+            if (toUnicodeObjId.HasValue)
+            {
+                string cmap = string.Join("\n",
+                    "/CIDInit /ProcSet findresource begin",
+                    "12 dict begin",
+                    "begincmap",
+                    "/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def",
+                    "/CMapName /Adobe-Identity-UCS def",
+                    "/CMapType 2 def",
+                    "1 begincodespacerange",
+                    "<00> <FF>",
+                    "endcodespacerange",
+                    "5 beginbfchar",
+                    "<81> <FB01>",
+                    "<8D> <FB02>",
+                    "<8F> <FB03>",
+                    "<AD> <00AD>",
+                    "<A0> <00A0>",
+                    "endbfchar",
+                    "1 beginbfrange",
+                    "<20> <7E> <0020>",
+                    "endbfrange",
+                    "endcmap",
+                    "CMapName currentdict /CMap defineresource pop",
+                    "end",
+                    "end");
+                objects.Add($"{fontObjId} 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding << /Type /Encoding /BaseEncoding /WinAnsiEncoding /Differences [ 129 /fi 141 /fl 143 /ff 173 /sfthyphen ] >> /ToUnicode {toUnicodeObjId.Value} 0 R >>\nendobj");
+                objects.Add($"{toUnicodeObjId.Value} 0 obj\n<< /Length {Encoding.UTF8.GetByteCount(cmap)} >>\nstream\n{cmap}\nendstream\nendobj");
+            }
+            else
+            {
+                objects.Add($"{fontObjId} 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj");
+            }
 
             var sb = new StringBuilder();
             sb.Append("%PDF-1.4\n");

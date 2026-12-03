@@ -37,7 +37,11 @@ export async function POST(
   if (existing && existing.filePath && fs.existsSync(existing.filePath) && existing.name.toLowerCase().endsWith('.pdf')) {
     const buffer = fs.readFileSync(existing.filePath);
     const parsed = await extractPdfWithNodeParser(buffer, id);
-    upsertCloudDocument({ ...existing, totalPages: parsed.totalPages, updatedAt: new Date().toISOString() }, parsed.chunks);
+    upsertCloudDocument(
+      { ...existing, totalPages: parsed.totalPages, updatedAt: new Date().toISOString() },
+      parsed.chunks,
+      parsed.pageMetrics
+    );
   }
 
   const cached = getCloudCoordinates(id, null);

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
@@ -47,6 +48,9 @@ namespace Veritas.Core.Infrastructure.Services
         private string GetDataKey(Guid documentId, long version, int? pageNumber) =>
             $"veritas:coord:data:{documentId}:v{version}:p{(pageNumber.HasValue ? pageNumber.Value.ToString() : "all")}";
 
+        private string GetMetricsKey(Guid documentId, long version) =>
+            $"veritas:coord:metrics:{documentId}:v{version}";
+
         public async Task<CoordinateCacheResult> GetOrLoadChunksAsync(
             Guid documentId,
             int? pageNumber = null,
@@ -55,11 +59,19 @@ namespace Veritas.Core.Infrastructure.Services
             var sw = Stopwatch.StartNew();
             long version = GetCurrentVersion(documentId);
             string cacheKey = GetDataKey(documentId, version, pageNumber);
+            string metricsKey = GetMetricsKey(documentId, version);
 
             if (_cache.TryGetValue(cacheKey, out List<DocumentChunk>? cachedChunks) && cachedChunks != null)
             {
+                _cache.TryGetValue(metricsKey, out List<PageMetric>? cachedMetrics);
                 sw.Stop();
-                return BuildResult(documentId, pageNumber, cachedChunks, cacheHit: true, sw.Elapsed.TotalMilliseconds);
+                return BuildResult(
+                    documentId,
+                    pageNumber,
+                    cachedChunks,
+                    FilterMetricsForPage(cachedMetrics, pageNumber),
+                    cacheHit: true,
+                    sw.Elapsed.TotalMilliseconds);
             }
 
             var query = _context.DocumentChunks
@@ -77,6 +89,18 @@ namespace Veritas.Core.Infrastructure.Services
                 .ThenBy(c => c.ChunkIndex)
                 .ToListAsync(cancellationToken);
 
+            if (!_cache.TryGetValue(metricsKey, out List<PageMetric>? docMetrics) || docMetrics == null)
+            {
+                string? metaJson = await _context.Documents
+                    .AsNoTracking()
+                    .Where(d => d.Id == documentId)
+                    .Select(d => d.MetadataJson)
+                    .FirstOrDefaultAsync(cancellationToken);
+
+                docMetrics = ExtractMetricsFromMetadata(metaJson);
+                _cache.Set(metricsKey, docMetrics, EntryOptions);
+            }
+
             _cache.Set(cacheKey, loadedChunks, EntryOptions);
 
             // Also warm per-page buckets if the full document was fetched
@@ -90,10 +114,19 @@ namespace Veritas.Core.Infrastructure.Services
             }
 
             sw.Stop();
-            return BuildResult(documentId, pageNumber, loadedChunks, cacheHit: false, sw.Elapsed.TotalMilliseconds);
+            return BuildResult(
+                documentId,
+                pageNumber,
+                loadedChunks,
+                FilterMetricsForPage(docMetrics, pageNumber),
+                cacheHit: false,
+                sw.Elapsed.TotalMilliseconds);
         }
 
-        public void WarmDocumentCache(Guid documentId, IEnumerable<DocumentChunk> chunks)
+        public void WarmDocumentCache(
+            Guid documentId,
+            IEnumerable<DocumentChunk> chunks,
+            IEnumerable<PageMetric>? pageMetrics = null)
         {
             long newVersion = DateTime.UtcNow.Ticks;
             _cache.Set(GetVersionKey(documentId), newVersion, EntryOptions);
@@ -103,6 +136,12 @@ namespace Veritas.Core.Infrastructure.Services
                 .ThenBy(c => c.ReadingOrder)
                 .ThenBy(c => c.ChunkIndex)
                 .ToList();
+
+            if (pageMetrics != null)
+            {
+                var metricList = pageMetrics.OrderBy(m => m.PageNumber).ToList();
+                _cache.Set(GetMetricsKey(documentId, newVersion), metricList, EntryOptions);
+            }
 
             _cache.Set(GetDataKey(documentId, newVersion, null), chunkList, EntryOptions);
 
@@ -117,10 +156,49 @@ namespace Veritas.Core.Infrastructure.Services
             _cache.Set(GetVersionKey(documentId), DateTime.UtcNow.Ticks, EntryOptions);
         }
 
+        private static List<PageMetric> ExtractMetricsFromMetadata(string? metaJson)
+        {
+            if (string.IsNullOrWhiteSpace(metaJson))
+            {
+                return new List<PageMetric>();
+            }
+
+            try
+            {
+                using var doc = JsonDocument.Parse(metaJson);
+                if (doc.RootElement.TryGetProperty("pageMetrics", out var metricsProp) &&
+                    metricsProp.ValueKind == JsonValueKind.Array)
+                {
+                    var parsed = JsonSerializer.Deserialize<List<PageMetric>>(metricsProp.GetRawText());
+                    if (parsed != null) return parsed;
+                }
+            }
+            catch
+            {
+                // Ignore malformed metadata JSON
+            }
+
+            return new List<PageMetric>();
+        }
+
+        private static List<PageMetric> FilterMetricsForPage(List<PageMetric>? metrics, int? pageNumber)
+        {
+            if (metrics == null || metrics.Count == 0)
+            {
+                return new List<PageMetric>();
+            }
+            if (!pageNumber.HasValue)
+            {
+                return metrics;
+            }
+            return metrics.Where(m => m.PageNumber == pageNumber.Value).ToList();
+        }
+
         private static CoordinateCacheResult BuildResult(
             Guid documentId,
             int? pageNumber,
             List<DocumentChunk> chunks,
+            List<PageMetric> pageMetrics,
             bool cacheHit,
             double elapsedMs)
         {
@@ -184,6 +262,7 @@ namespace Veritas.Core.Infrastructure.Services
                 TotalSpans = totalSpans,
                 BoundsVerified = boundsVerified,
                 BlockTypeCounts = blockCounts,
+                PageMetrics = pageMetrics,
                 Chunks = chunks
             };
         }

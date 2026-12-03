@@ -9,7 +9,7 @@ import { EvidenceCanvas } from '@/components/workspace/EvidenceCanvas';
 import { CorpusView } from '@/components/workspace/CorpusView';
 import { EvalsView } from '@/components/workspace/EvalsView';
 import { ConfigView } from '@/components/workspace/ConfigView';
-import type { CoordinateCacheDto, DocumentChunkDto } from '@/types/document';
+import type { CoordinateCacheDto, DocumentChunkDto, PageMetricDto } from '@/types/document';
 
 export default function Home() {
   const [activeTab, setActiveTab] = useState<NavTab>('WORKSPACE');
@@ -24,6 +24,7 @@ export default function Home() {
   const [zoomPercent, setZoomPercent] = useState(100);
 
   const [pageChunks, setPageChunks] = useState<DocumentChunkDto[]>([]);
+  const [pageMetric, setPageMetric] = useState<PageMetricDto | null>(null);
   const [selectedChunkId, setSelectedChunkId] = useState<string | null>(null);
   const [cacheTelemetry, setCacheTelemetry] = useState<{
     cacheHit: boolean;
@@ -43,6 +44,11 @@ export default function Home() {
       if (res.ok) {
         const data: CoordinateCacheDto = await res.json();
         setPageChunks(data.chunks || []);
+        const metricForPage =
+          (data.pageMetrics ?? []).find((m) => m.pageNumber === page) ??
+          data.pageMetrics?.[0] ??
+          null;
+        setPageMetric(metricForPage);
         setCacheTelemetry({
           cacheHit: data.cacheHit,
           lookupMs: data.lookupMs,
@@ -57,6 +63,7 @@ export default function Home() {
       }
     } catch {
       setPageChunks([]);
+      setPageMetric(null);
       setCacheTelemetry(null);
     }
   }, []);
@@ -250,6 +257,7 @@ export default function Home() {
                 onZoomChange={handleZoomChange}
                 onZoomReset={handleZoomReset}
                 pageChunks={pageChunks}
+                pageMetric={pageMetric}
                 cacheTelemetry={cacheTelemetry}
                 selectedChunkId={selectedChunkId}
                 onSelectChunk={setSelectedChunkId}

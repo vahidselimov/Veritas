@@ -81,7 +81,16 @@ namespace Veritas.Core.Infrastructure.Services
             public List<VisualLine> OrderedLines { get; init; } = new();
         }
 
-        public Task<List<DocumentChunk>> ExtractChunksWithBBoxAsync(
+        public async Task<List<DocumentChunk>> ExtractChunksWithBBoxAsync(
+            string filePath,
+            Guid documentId,
+            CancellationToken cancellationToken = default)
+        {
+            var result = await ExtractLayoutWithBBoxAsync(filePath, documentId, cancellationToken);
+            return result.Chunks;
+        }
+
+        public Task<PdfExtractionResult> ExtractLayoutWithBBoxAsync(
             string filePath,
             Guid documentId,
             CancellationToken cancellationToken = default)
@@ -92,6 +101,7 @@ namespace Veritas.Core.Infrastructure.Services
             }
 
             var pageFrames = new List<PageLayoutFrame>();
+            var pageMetrics = new List<PageMetric>();
 
             using (var document = PdfDocument.Open(filePath))
             {
@@ -101,6 +111,19 @@ namespace Veritas.Core.Infrastructure.Services
 
                     double displayW = page.Width > 0 ? page.Width : 595.28;
                     double displayH = page.Height > 0 ? page.Height : 841.89;
+                    int rotation = ((page.Rotation.Value % 360) + 360) % 360;
+                    double aspectRatio = Math.Round(displayW / Math.Max(1.0, displayH), 4);
+                    string orientation = displayW > displayH ? "landscape" : "portrait";
+
+                    pageMetrics.Add(new PageMetric
+                    {
+                        PageNumber = page.Number,
+                        Width = Math.Round(displayW, 2),
+                        Height = Math.Round(displayH, 2),
+                        AspectRatio = aspectRatio,
+                        Orientation = orientation,
+                        Rotation = rotation,
+                    });
 
                     var rawWordBoxes = page.GetWords()
                         .Where(w => !string.IsNullOrWhiteSpace(w.Text))
@@ -176,7 +199,11 @@ namespace Veritas.Core.Infrastructure.Services
                 chunks.AddRange(pageChunks);
             }
 
-            return Task.FromResult(chunks);
+            return Task.FromResult(new PdfExtractionResult
+            {
+                Chunks = chunks,
+                PageMetrics = pageMetrics,
+            });
         }
 
         private static WordBox? NormalizeWordToDisplaySpace(
@@ -396,6 +423,9 @@ namespace Veritas.Core.Infrastructure.Services
             }
             rawGroups.Add(currentLine);
 
+            // Attach mathematical sub/superscript & small inline citation fragments to adjacent taller host lines
+            AttachScriptFragments(rawGroups, medianHeight);
+
             return rawGroups
                 .Select(group =>
                 {
@@ -422,7 +452,108 @@ namespace Veritas.Core.Infrastructure.Services
                         gapCount,
                         string.Join(" ", ordered.Select(w => w.Text)));
                 })
+                .OrderByDescending(r => r.MidY)
+                .ThenBy(r => r.Left)
                 .ToList();
+        }
+
+        private static void AttachScriptFragments(List<List<WordBox>> rawGroups, double medianHeight)
+        {
+            if (rawGroups.Count <= 1) return;
+
+            var attached = new bool[rawGroups.Count];
+            double scriptMaxH = medianHeight * 0.78;
+            double maxXGap = Math.Max(14.0, medianHeight * 1.35);
+
+            for (int i = 0; i < rawGroups.Count; i++)
+            {
+                var frag = rawGroups[i];
+                if (frag.Count == 0 || frag.Count > 3) continue;
+
+                int fragCharLen = 0;
+                double fragMaxH = 0.0;
+                double fragLeft = double.MaxValue;
+                double fragRight = double.MinValue;
+                double fragBottom = double.MaxValue;
+                double fragTop = double.MinValue;
+
+                foreach (var w in frag)
+                {
+                    fragCharLen += w.Text.Length;
+                    if (w.Height > fragMaxH) fragMaxH = w.Height;
+                    if (w.Left < fragLeft) fragLeft = w.Left;
+                    if (w.Right > fragRight) fragRight = w.Right;
+                    if (w.Bottom < fragBottom) fragBottom = w.Bottom;
+                    if (w.Top > fragTop) fragTop = w.Top;
+                }
+
+                if (fragCharLen > 12 || fragMaxH > scriptMaxH)
+                {
+                    continue;
+                }
+
+                double fragMidY = frag.Average(w => w.MidY);
+                int bestHostIdx = -1;
+                double bestScore = double.MaxValue;
+
+                for (int hIdx = 0; hIdx < rawGroups.Count; hIdx++)
+                {
+                    if (hIdx == i || attached[hIdx]) continue;
+                    var host = rawGroups[hIdx];
+                    if (host.Count == 0) continue;
+
+                    double hostMaxH = host.Max(w => w.Height);
+                    if (hostMaxH <= fragMaxH * 1.15 || hostMaxH <= scriptMaxH)
+                    {
+                        continue;
+                    }
+
+                    double minWordGapX = double.MaxValue;
+                    bool matchesAnyWordVertically = false;
+
+                    foreach (var hw in host)
+                    {
+                        double dx = fragLeft > hw.Right
+                            ? fragLeft - hw.Right
+                            : (hw.Left > fragRight ? hw.Left - fragRight : 0.0);
+                        if (dx > maxXGap) continue;
+
+                        double vPad = Math.Max(2.0, hw.Height * 0.30);
+                        bool overlapsVert = fragBottom <= hw.Top + vPad && fragTop >= hw.Bottom - vPad;
+                        bool midClose = Math.Abs(fragMidY - hw.MidY) <= Math.Max(4.0, hw.Height * 0.95);
+                        if (!overlapsVert || !midClose) continue;
+
+                        matchesAnyWordVertically = true;
+                        if (dx < minWordGapX) minWordGapX = dx;
+                    }
+
+                    if (!matchesAnyWordVertically) continue;
+
+                    double hostMidY = host.Where(w => w.Height >= fragMaxH * 1.15)
+                        .DefaultIfEmpty(host[0])
+                        .Average(w => w.MidY);
+                    double score = minWordGapX * 2.0 + Math.Abs(fragMidY - hostMidY);
+                    if (score < bestScore)
+                    {
+                        bestScore = score;
+                        bestHostIdx = hIdx;
+                    }
+                }
+
+                if (bestHostIdx >= 0)
+                {
+                    rawGroups[bestHostIdx].AddRange(frag);
+                    attached[i] = true;
+                }
+            }
+
+            for (int i = rawGroups.Count - 1; i >= 0; i--)
+            {
+                if (attached[i])
+                {
+                    rawGroups.RemoveAt(i);
+                }
+            }
         }
 
         private static List<LayoutSegment> PartitionWithXyCut(
@@ -1224,15 +1355,50 @@ namespace Veritas.Core.Infrastructure.Services
         private static string SanitizeText(string raw)
         {
             if (string.IsNullOrEmpty(raw)) return string.Empty;
-            var chars = new char[raw.Length];
-            int idx = 0;
+            var sb = new System.Text.StringBuilder(raw.Length);
             foreach (char c in raw)
             {
-                if (c == '\0') continue;
-                if (c < ' ' && c != '\t' && c != '\n' && c != '\r') continue;
-                chars[idx++] = c;
+                if (c == '\0' || c == '\u00AD' || (c >= '\u200B' && c <= '\u200D') || c == '\uFEFF')
+                {
+                    continue;
+                }
+                if (c < ' ' && c != '\t' && c != '\n' && c != '\r')
+                {
+                    continue;
+                }
+
+                switch (c)
+                {
+                    case '\u00A0':
+                    case '\u2007':
+                    case '\u202F':
+                        sb.Append(' ');
+                        break;
+                    case '\uFB00':
+                        sb.Append("ff");
+                        break;
+                    case '\uFB01':
+                        sb.Append("fi");
+                        break;
+                    case '\uFB02':
+                        sb.Append("fl");
+                        break;
+                    case '\uFB03':
+                        sb.Append("ffi");
+                        break;
+                    case '\uFB04':
+                        sb.Append("ffl");
+                        break;
+                    case '\uFB05':
+                    case '\uFB06':
+                        sb.Append("st");
+                        break;
+                    default:
+                        sb.Append(c);
+                        break;
+                }
             }
-            return new string(chars, 0, idx);
+            return sb.ToString();
         }
 
         private static double Clamp(double val, double min, double max) =>

@@ -16,6 +16,15 @@ export interface LineBoundingBox extends BoundingBox {
   spans?: SpanBoundingBox[];
 }
 
+export interface PageMetricDto {
+  pageNumber: number;
+  width: number;
+  height: number;
+  aspectRatio: number;
+  orientation: 'portrait' | 'landscape';
+  rotation: number;
+}
+
 export interface DocumentChunkDto {
   id: string;
   documentId: string;
@@ -42,6 +51,7 @@ export interface CoordinateCacheDto {
   totalSpans?: number;
   boundsVerified?: boolean;
   blockTypeCounts?: Record<string, number>;
+  pageMetrics?: PageMetricDto[];
   chunks: DocumentChunkDto[];
 }
 
