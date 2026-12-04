@@ -7,8 +7,10 @@
 [![Framework](https://img.shields.io/badge/.NET-9.0%20(C%23%2013)-blue?style=flat-square)](https://dotnet.microsoft.com)
 [![Frontend](https://img.shields.io/badge/Next.js-14.2%20App%20Router-black?style=flat-square)](https://nextjs.org)
 [![Database](https://img.shields.io/badge/PostgreSQL-16%20%2B%20pgvector-blueviolet?style=flat-square)](https://github.com/pgvector/pgvector)
-[![E2E Tests](https://img.shields.io/badge/Playwright-11%2F11%20Passing-success?style=flat-square)](https://playwright.dev)
-[![Backend Tests](https://img.shields.io/badge/.NET%20xUnit-17%2F17%20Passing-success?style=flat-square)](backend/tests/Veritas.Core.Tests)
+[![E2E Tests](https://img.shields.io/badge/Playwright-13%2F13%20Passing-success?style=flat-square)](e2e/veritas-workspace.spec.ts)
+[![Backend Tests](https://img.shields.io/badge/.NET%20xUnit-22%2F22%20Passing-success?style=flat-square)](backend/tests/Veritas.Core.Tests)
+[![Dual-Engine Parity](https://img.shields.io/badge/Dual--Engine%20Parity-10%2F10%20Verified-success?style=flat-square)](scripts/verify-parity.ts)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-ocaq.dev-orange?style=flat-square)](https://veritas-7297.ocaq.dev/)
 [![Architecture](https://img.shields.io/badge/UI%20Design-Swiss%20Grid%20Obsidian-orange?style=flat-square)]()
 [![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
 
@@ -110,8 +112,10 @@ flowchart LR
 ### 5. Deterministic Sub-Pixel Coordinate Engine (PdfPig + XY-Cut)
 - Real-time single & multi-document batch ingestion (`POST /api/v1/documents/upload` & `/upload-batch` up to 25 files / 120MB per file) with indexed **SHA-256 deduplication** (`idx_documents_checksum`).
 - **Binary & Security Validation (`IngestionValidationService`):** Verifies `%PDF-` magic-byte headers (`INVALID_PDF_HEADER`), blocks active PDF script triggers (`/JavaScript`, `/JS`, `/Launch`, `/SubmitForm`, `/ImportData` -> `SECURITY_ACTIVE_CONTENT_BLOCKED`), detects scanned/low-text PDFs (`< 50` chars -> `ocr_required`), and sanitizes control characters.
-- **Multi-Column XY-Cut Reading Order:** Recursively peels spanning full-width headings/captions from multi-column prose gutters without interleaving columns or slicing multi-column benchmark tables vertically.
-- **Character Offset Mapping, Line BBoxes & Word Spans:** Computes exact monotonic `charStartIndex..charEndIndex` spans, sentence-boundary chunks, line-level `LineBoundingBox` arrays, and word-level sub-line `SpanBoundingBox` (`spans`) coordinates with interactive `#F59E0B` canvas highlighting.
+- **Multi-Column XY-Cut Reading Order:** Recursively peels spanning full-width headings, equations, and captions from multi-column (2-col & 3-col) prose gutters without interleaving columns or slicing multi-column benchmark tables vertically.
+- **CropBox Origin, Rotation & Page Geometry Parity:** Normalizes non-zero `CropBox` origins and `/Rotate 0°/90°/180°/270°` pages identically across `PdfPig` (.NET 9) and `pdfjs-dist` (Node.js), capturing per-page `PageMetric` telemetry (`width`, `height`, `aspectRatio`, `portrait`/`landscape`, `rotation`) for dynamic `Spatial BBox` canvas reshaping and multi-page `CorpusView` inspection (`ALL`, `P1..Pn`, `EXPORT JSON`).
+- **Typography Hardening & 8-Type Structural Classification:** Expands PDF ligatures (`ﬁ`, `ﬂ`, `ﬀ`, `ﬃ`, `ﬄ`), `NBSP`, and invisible `soft-hyphen` tokens, attaches mathematical superscript/subscript fragments (`x^2`, `B_k`) to host visual lines (`AttachScriptFragments`), isolates cross-page headers/footers, and classifies 8 structural block types (`heading`, `equation`, `table`, `code`, `list_item`, `caption`, `header_footer`, `paragraph`).
+- **Character Offset Mapping, Line BBoxes & Word Spans:** Computes exact monotonic `charStartIndex..charEndIndex` spans, sentence-boundary chunks, line-level `LineBoundingBox` arrays, and word-level sub-line `SpanBoundingBox` (`spans`) coordinates with interactive `#F59E0B` `SUB-LINE SPAN` highlighting, block-type filters, and strict `boundsVerified` validation.
 - Converts 72 DPI bottom-left origin PDF coordinates into normalized DOM viewport coordinates $[0.0 .. 1.0]$:
   $$normX = \frac{x_{pdf}}{W}, \quad normY = \frac{H - y_{top}}{H}, \quad normW = \frac{w}{W}, \quad normH = \frac{h}{H}$$
 - **Normalized Coordinate Caching:** .NET 9 `IMemoryCache` version-token cache (`CoordinateCacheService`) serving pre-normalized page coordinates with `X-Coordinate-Cache: HIT|MISS` headers in `< 1ms`.
@@ -176,7 +180,7 @@ Everything is routed through the single unified gateway:
 | **Documents API** | [http://localhost:3000/api/v1/documents](http://localhost:3000/api/v1/documents) | Document collection, lookup & deletion (`DELETE /{id}`) |
 | **Batch Ingestion API** | `POST /api/v1/documents/upload-batch` | Multi-file upload, SHA-256 dedup, security & OCR checks |
 | **Document Summary** | [http://localhost:3000/api/v1/documents/summary](http://localhost:3000/api/v1/documents/summary) | Corpus stats (chunks, XY-Cut columns, char spans) |
-| **Coordinates Cache API** | [http://localhost:3000/api/v1/documents/{id}/coordinates](http://localhost:3000/api/v1/documents/{id}/coordinates) | Cached normalized BBoxes, line BBoxes & char offsets |
+| **Coordinates Cache API** | [http://localhost:3000/api/v1/documents/{id}/coordinates](http://localhost:3000/api/v1/documents/{id}/coordinates) | Cached normalized BBoxes, word spans, `PageMetric` geometry & char offsets |
 | **Chunks API** | [http://localhost:3000/api/v1/documents/{id}/chunks](http://localhost:3000/api/v1/documents/{id}/chunks) | Spatial bounding box chunks & text offsets |
 | **Reparse API** | `POST /api/v1/documents/{id}/reparse` | Re-run XY-Cut layout parsing & warm coordinate cache |
 | **Health Check** | [http://localhost:3000/health](http://localhost:3000/health) | .NET 9 runtime & database telemetry |
@@ -187,7 +191,7 @@ Everything is routed through the single unified gateway:
 
 ### End-to-End Tests (Playwright)
 ```bash
-# Run headless E2E verification
+# Run headless E2E verification (13/13 Playwright specs across .NET 9 & Cloud Parity)
 npm run test:e2e
 
 # Run with interactive UI
@@ -199,10 +203,10 @@ npx playwright test --ui
 # Verify .NET solution compiles cleanly
 dotnet build backend/Veritas.slnx
 
-# Run .NET 9 xUnit regression suite (17/17 tests)
+# Run .NET 9 xUnit regression suite (22/22 tests)
 npm run test:backend
 
-# Verify Node.js pdfjs-dist <-> .NET 9 PdfPig coordinate & block parity (8/8 fixtures)
+# Verify Node.js pdfjs-dist <-> .NET 9 PdfPig coordinate & block parity (10/10 fixtures)
 npm run test:parity
 
 # Query health probe
@@ -227,7 +231,7 @@ veritas/
 │   ├── app/                              # Layout, Page, Route Handlers (/api/v1, /health)
 │   ├── components/workspace/             # Swiss Grid Components (AppChrome, Canvas, CorpusView, Sidebar)
 │   ├── lib/                              # Cloud Parity & Batch Engines (node-pdf-parser, cloud-ingestion, cloud-store)
-│   ├── types/                            # Shared TypeScript Contracts (DocumentChunkDto, CoordinateCacheDto)
+│   ├── types/                            # Shared TypeScript Contracts (DocumentChunkDto, CoordinateCacheDto, PageMetricDto)
 │   └── db/                               # Drizzle ORM Schema & TypeScript Seeder
 ├── scripts/                              # Dual-Engine Cross-Parity Runner (verify-parity.ts)
 ├── public/                               # Static Brand Assets (Stitch Brandmark & SVG Favicon)
