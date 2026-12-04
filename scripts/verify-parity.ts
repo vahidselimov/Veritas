@@ -453,6 +453,63 @@ async function main() {
     passedCases++;
   }
 
+  // 7. Week 2 Day 5 parity: Mixed Portrait (non-zero CropBox origin) + Rotate 270 Landscape (2-col) + Blank Page
+  {
+    const p1PortraitCrop = emitWords([{ text: 'OriginShiftVerified', x: 140, y: 580, fontSize: 12 }]);
+    const p2Landscape270 = emitWords([
+      { text: 'Landscape', x: 500, y: 760, fontSize: 14, matrix: '0 -1 1 0' },
+      { text: 'Matrix', x: 500, y: 685, fontSize: 14, matrix: '0 -1 1 0' },
+      { text: 'Left', x: 430, y: 760, fontSize: 10, matrix: '0 -1 1 0' },
+      { text: 'column', x: 430, y: 738, fontSize: 10, matrix: '0 -1 1 0' },
+      { text: 'prose', x: 430, y: 700, fontSize: 10, matrix: '0 -1 1 0' },
+      { text: 'stays', x: 430, y: 670, fontSize: 10, matrix: '0 -1 1 0' },
+      { text: 'Alpha', x: 412, y: 760, fontSize: 10, matrix: '0 -1 1 0' },
+      { text: 'data', x: 412, y: 730, fontSize: 10, matrix: '0 -1 1 0' },
+      { text: 'cleanly', x: 412, y: 705, fontSize: 10, matrix: '0 -1 1 0' },
+      { text: 'here.', x: 412, y: 668, fontSize: 10, matrix: '0 -1 1 0' },
+      { text: 'Right', x: 430, y: 380, fontSize: 10, matrix: '0 -1 1 0' },
+      { text: 'column', x: 430, y: 352, fontSize: 10, matrix: '0 -1 1 0' },
+      { text: 'metrics', x: 430, y: 314, fontSize: 10, matrix: '0 -1 1 0' },
+      { text: 'stay', x: 430, y: 276, fontSize: 10, matrix: '0 -1 1 0' },
+      { text: 'Beta', x: 412, y: 380, fontSize: 10, matrix: '0 -1 1 0' },
+      { text: 'values', x: 412, y: 354, fontSize: 10, matrix: '0 -1 1 0' },
+      { text: 'ordered', x: 412, y: 318, fontSize: 10, matrix: '0 -1 1 0' },
+      { text: 'here.', x: 412, y: 278, fontSize: 10, matrix: '0 -1 1 0' },
+    ]);
+
+    const pdf = buildPdfBuffer([
+      { contentStream: p1PortraitCrop, mediaBox: [0, 0, 595, 842], cropBox: [100, 100, 500, 700], rotate: 0 },
+      { contentStream: p2Landscape270, mediaBox: [0, 0, 595, 842], rotate: 270 },
+      { contentStream: 'q Q', mediaBox: [0, 0, 595, 842], rotate: 0 },
+    ]);
+
+    const nodeParsed = await extractPdfWithNodeParser(pdf, crypto.randomUUID());
+    assertChunkInvariants(nodeParsed.chunks, 'day5-mixed-crop-rot270');
+    assert.equal(nodeParsed.pageMetrics.length, 3);
+    assert.equal(nodeParsed.pageMetrics[0].orientation, 'portrait');
+    assert.equal(nodeParsed.pageMetrics[0].width, 400);
+    assert.equal(nodeParsed.pageMetrics[1].orientation, 'landscape');
+    assert.equal(nodeParsed.pageMetrics[1].rotation, 270);
+    assert.equal(nodeParsed.pageMetrics[2].orientation, 'portrait');
+    assert.ok(!nodeParsed.chunks.some((c) => c.pageNumber === 3));
+
+    const p1Chunk = nodeParsed.chunks.find((c) => c.pageNumber === 1 && c.content.includes('OriginShiftVerified'));
+    assert.ok(p1Chunk && p1Chunk.bbox.x < 0.16, `Expected non-zero CropBox origin shift, got x=${p1Chunk?.bbox.x}`);
+    assert.ok(nodeParsed.chunks.some((c) => c.pageNumber === 2 && c.columnIndex >= 1));
+
+    if (dotnetAvailable) {
+      const dotnetData = await parseViaDotnetApi(coreApiUrl, pdf, `parity-${Date.now()}-day5.pdf`);
+      assert.ok(dotnetData?.boundsVerified);
+      assert.equal(dotnetData!.pageMetrics?.length, 3);
+      assert.equal(dotnetData!.pageMetrics?.[0]?.width, 400);
+      assert.equal(dotnetData!.pageMetrics?.[1]?.orientation, 'landscape');
+      assert.equal(dotnetData!.pageMetrics?.[1]?.rotation, 270);
+      const netP1 = dotnetData!.chunks.find((c) => c.pageNumber === 1);
+      assert.ok(netP1 && netP1.bbox.x < 0.16, `Expected .NET CropBox origin shift, got x=${netP1?.bbox.x}`);
+    }
+    passedCases++;
+  }
+
   console.log(
     JSON.stringify({
       status: 'PARITY_PASSED',

@@ -172,6 +172,11 @@ function createSeededDefaults(): CloudStoreState {
         makeChunk('rfc_9110', 1, 0, 1, r1.length + 1, r2, { x: 0.08, y: 0.17, w: 0.84, h: 0.16 }),
       ],
     },
+    pageMetricsByDoc: {
+      cuda_kernel: [{ pageNumber: 4, width: 595.28, height: 841.89, aspectRatio: 0.7071, orientation: 'portrait', rotation: 0 }],
+      architecture_v2: [{ pageNumber: 1, width: 595.28, height: 841.89, aspectRatio: 0.7071, orientation: 'portrait', rotation: 0 }],
+      rfc_9110: [{ pageNumber: 1, width: 595.28, height: 841.89, aspectRatio: 0.7071, orientation: 'portrait', rotation: 0 }],
+    },
     coordCache: {},
   };
 }
@@ -193,6 +198,7 @@ function getStore(): CloudStoreState {
         globalForStore.__veritasCloudStore = {
           documents: parsed.documents,
           chunksByDoc: parsed.chunksByDoc,
+          pageMetricsByDoc: parsed.pageMetricsByDoc || {},
           coordCache: parsed.coordCache || {},
         };
         return globalForStore.__veritasCloudStore;
@@ -255,10 +261,17 @@ function computeCacheDiagnostics(subset: DocumentChunkDto[]): {
   for (const c of subset) {
     const k = (c.blockType || 'paragraph').toLowerCase();
     blockTypeCounts[k] = (blockTypeCounts[k] || 0) + 1;
-    if (!isValidBox(c.bbox)) boundsVerified = false;
+    if (!isValidBox(c.bbox) || c.charEndIndex <= c.charStartIndex) boundsVerified = false;
     if (c.lineBboxes) {
       for (const lb of c.lineBboxes) {
-        if (!isValidBox(lb)) boundsVerified = false;
+        if (
+          !isValidBox(lb) ||
+          lb.charStart < c.charStartIndex ||
+          lb.charEnd > c.charEndIndex ||
+          lb.charEnd <= lb.charStart
+        ) {
+          boundsVerified = false;
+        }
         if (lb.spans) {
           totalSpans += lb.spans.length;
           for (const sp of lb.spans) {
@@ -357,6 +370,9 @@ export function deleteCloudDocument(id: string): boolean {
 
   state.documents = state.documents.filter((d) => d.id !== id);
   delete state.chunksByDoc[id];
+  if (state.pageMetricsByDoc) {
+    delete state.pageMetricsByDoc[id];
+  }
   Object.keys(state.coordCache)
     .filter((k) => k.startsWith(`${id}:`))
     .forEach((k) => delete state.coordCache[k]);

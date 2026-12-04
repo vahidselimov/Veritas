@@ -305,7 +305,7 @@ export const EvidenceCanvas: React.FC<EvidenceCanvasProps> = ({
     observer.observe(scrollEl);
     observer.observe(articleEl);
     return () => observer.disconnect();
-  }, [currentPage, documentName, sortedChunks.length, canvasMode]);
+  }, [currentPage, documentName, sortedChunks.length, canvasMode, pageMetric?.aspectRatio]);
 
   // Ctrl + Scroll ilə optik yaxınlaşdırma (wheel passive=false)
   useEffect(() => {

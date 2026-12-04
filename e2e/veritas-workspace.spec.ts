@@ -664,4 +664,91 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
 
     await page.request.delete(`/api/v1/documents/${docId}`);
   });
+
+  test('should switch pages with mixed portrait/landscape geometry in Corpus Inspector and dynamically reshape Spatial BBox canvas', async ({ page }) => {
+    const token = `d5-${Date.now()}`;
+    const p1Stream = [
+      'BT /F1 14 Tf 1 0 0 1 55 760 Tm (Page One Portrait Summary) Tj ET',
+      'BT /F1 10 Tf 1 0 0 1 55 710 Tm (Standard portrait page geometry renders vertically.) Tj ET',
+    ].join('\n');
+    const p2Stream = [
+      'BT /F1 14 Tf 0 -1 1 0 500 760 Tm (Page Two Landscape 270) Tj ET',
+      'BT /F1 10 Tf 0 -1 1 0 430 760 Tm (LeftCol) Tj ET',
+      'BT /F1 10 Tf 0 -1 1 0 412 760 Tm (Telemetry) Tj ET',
+      'BT /F1 10 Tf 0 -1 1 0 430 360 Tm (RightCol) Tj ET',
+      'BT /F1 10 Tf 0 -1 1 0 412 360 Tm (Benchmark) Tj ET',
+    ].join('\n');
+
+    const objects = [
+      '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj',
+      '2 0 obj\n<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>\nendobj',
+      '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 5 0 R /Resources << /Font << /F1 7 0 R >> >> >>\nendobj',
+      '4 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Rotate 270 /Contents 6 0 R /Resources << /Font << /F1 7 0 R >> >> >>\nendobj',
+      `5 0 obj\n<< /Length ${Buffer.byteLength(p1Stream, 'utf8')} >>\nstream\n${p1Stream}\nendstream\nendobj`,
+      `6 0 obj\n<< /Length ${Buffer.byteLength(p2Stream, 'utf8')} >>\nstream\n${p2Stream}\nendstream\nendobj`,
+      '7 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj',
+    ];
+    let pdfRaw = '%PDF-1.4\n';
+    const offsets: number[] = [0];
+    for (const obj of objects) {
+      offsets.push(Buffer.byteLength(pdfRaw, 'utf8'));
+      pdfRaw += obj + '\n';
+    }
+    const xrefOffset = Buffer.byteLength(pdfRaw, 'utf8');
+    pdfRaw += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+    for (let i = 1; i < offsets.length; i++) {
+      pdfRaw += `${String(offsets[i]).padStart(10, '0')} 0000 n \n`;
+    }
+    pdfRaw += `trailer << /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
+
+    await page.goto('/');
+    const uploadPromise = page.waitForResponse(
+      (res) => res.url().includes('/api/v1/documents/upload-batch') && res.request().method() === 'POST'
+    );
+
+    const fileName = `${token}-mixed-pages.pdf`;
+    await page.getByRole('complementary').locator('input[type="file"]').setInputFiles({
+      name: fileName,
+      mimeType: 'application/pdf',
+      buffer: Buffer.from(pdfRaw, 'utf8'),
+    });
+
+    const uploadRes = await uploadPromise;
+    expect(uploadRes.status()).toBe(200);
+    const uploadJson = await uploadRes.json();
+    const docId: string = uploadJson.results?.[0]?.document?.id;
+    expect(docId).toBeTruthy();
+
+    // Verify Corpus Inspector page-level switcher & geometry badges
+    await page.getByRole('button', { name: 'Corpus' }).click();
+    const row = page.locator('tr', { hasText: fileName });
+    await expect(row).toBeVisible();
+    await row.getByRole('button', { name: 'INSPECT BBOX' }).click();
+
+    await expect(page.getByTestId('inspector-geometry-badge')).toContainText('2 PAGES');
+    await expect(page.getByTestId('inspector-page-filter')).toBeVisible();
+
+    await page.getByTestId('inspector-page-2').click();
+    await expect(page.getByTestId('inspector-geometry-badge')).toContainText('LANDSCAPE');
+    await expect(page.getByTestId('inspector-geometry-badge')).toContainText('270');
+
+    // Open Page 2 directly in Canvas and switch to Spatial BBox (wide), then flip to Page 1 (tall)
+    await page.getByRole('button', { name: 'OPEN CANVAS' }).click();
+    await expect(page.getByTestId('page-geometry-badge')).toContainText('LANDSCAPE');
+    await expect(page.getByTestId('page-geometry-badge')).toContainText('270');
+
+    await page.getByRole('button', { name: /Spatial/ }).click();
+    const canvasBoxP2 = await page.getByTestId('spatial-bbox-canvas').boundingBox();
+    expect(canvasBoxP2).toBeTruthy();
+    expect(canvasBoxP2!.width).toBeGreaterThan(canvasBoxP2!.height);
+
+    // Flip to Page 1 (Portrait) via Previous page button & verify height > width
+    await page.getByRole('button', { name: 'Previous page' }).click();
+    await expect(page.getByTestId('page-geometry-badge')).toContainText('PORTRAIT');
+    const canvasBoxP1 = await page.getByTestId('spatial-bbox-canvas').boundingBox();
+    expect(canvasBoxP1).toBeTruthy();
+    expect(canvasBoxP1!.height).toBeGreaterThan(canvasBoxP1!.width);
+
+    await page.request.delete(`/api/v1/documents/${docId}`);
+  });
 });

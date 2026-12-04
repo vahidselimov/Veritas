@@ -89,17 +89,7 @@ namespace Veritas.Core.Infrastructure.Services
                 .ThenBy(c => c.ChunkIndex)
                 .ToListAsync(cancellationToken);
 
-            if (!_cache.TryGetValue(metricsKey, out List<PageMetric>? docMetrics) || docMetrics == null)
-            {
-                string? metaJson = await _context.Documents
-                    .AsNoTracking()
-                    .Where(d => d.Id == documentId)
-                    .Select(d => d.MetadataJson)
-                    .FirstOrDefaultAsync(cancellationToken);
-
-                docMetrics = ExtractMetricsFromMetadata(metaJson);
-                _cache.Set(metricsKey, docMetrics, EntryOptions);
-            }
+            var docMetrics = await GetOrLoadDocumentMetricsAsync(documentId, metricsKey, cancellationToken);
 
             _cache.Set(cacheKey, loadedChunks, EntryOptions);
 
@@ -137,11 +127,10 @@ namespace Veritas.Core.Infrastructure.Services
                 .ThenBy(c => c.ChunkIndex)
                 .ToList();
 
-            if (pageMetrics != null)
-            {
-                var metricList = pageMetrics.OrderBy(m => m.PageNumber).ToList();
-                _cache.Set(GetMetricsKey(documentId, newVersion), metricList, EntryOptions);
-            }
+            var metricList = (pageMetrics ?? Enumerable.Empty<PageMetric>())
+                .OrderBy(m => m.PageNumber)
+                .ToList();
+            _cache.Set(GetMetricsKey(documentId, newVersion), metricList, EntryOptions);
 
             _cache.Set(GetDataKey(documentId, newVersion, null), chunkList, EntryOptions);
 
@@ -154,6 +143,27 @@ namespace Veritas.Core.Infrastructure.Services
         public void InvalidateDocumentCache(Guid documentId)
         {
             _cache.Set(GetVersionKey(documentId), DateTime.UtcNow.Ticks, EntryOptions);
+        }
+
+        private async Task<List<PageMetric>> GetOrLoadDocumentMetricsAsync(
+            Guid documentId,
+            string metricsKey,
+            CancellationToken cancellationToken)
+        {
+            if (_cache.TryGetValue(metricsKey, out List<PageMetric>? metrics) && metrics != null)
+            {
+                return metrics;
+            }
+
+            string? metaJson = await _context.Documents
+                .AsNoTracking()
+                .Where(d => d.Id == documentId)
+                .Select(d => d.MetadataJson)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            var parsed = ExtractMetricsFromMetadata(metaJson);
+            _cache.Set(metricsKey, parsed, EntryOptions);
+            return parsed;
         }
 
         private static List<PageMetric> ExtractMetricsFromMetadata(string? metaJson)
@@ -219,7 +229,7 @@ namespace Veritas.Core.Infrastructure.Services
                 string key = string.IsNullOrWhiteSpace(chunk.BlockType) ? "paragraph" : chunk.BlockType.ToLowerInvariant();
                 blockCounts[key] = blockCounts.GetValueOrDefault(key, 0) + 1;
 
-                if (!IsBoxInNormalizedBounds(chunk.Bbox))
+                if (!IsBoxInNormalizedBounds(chunk.Bbox) || chunk.CharEndIndex <= chunk.CharStartIndex)
                 {
                     boundsVerified = false;
                 }
@@ -228,7 +238,10 @@ namespace Veritas.Core.Infrastructure.Services
                 {
                     foreach (var line in chunk.LineBboxes)
                     {
-                        if (!IsBoxInNormalizedBounds(line))
+                        if (!IsBoxInNormalizedBounds(line) ||
+                            line.CharStart < chunk.CharStartIndex ||
+                            line.CharEnd > chunk.CharEndIndex ||
+                            line.CharEnd <= line.CharStart)
                         {
                             boundsVerified = false;
                         }

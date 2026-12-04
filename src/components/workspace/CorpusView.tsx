@@ -17,6 +17,7 @@ import type {
   BatchIngestionResponse,
   CoordinateCacheDto,
   DocumentSummaryDto,
+  PageMetricDto,
 } from '@/types/document';
 import { uploadDocumentsBatch } from '@/lib/batch-upload-client';
 
@@ -29,6 +30,10 @@ export const CorpusView: React.FC<CorpusViewProps> = ({ onInspectInWorkspace }) 
   const [liveDocs, setLiveDocs] = useState<DocumentSummaryDto[]>([]);
   const [inspectedCache, setInspectedCache] = useState<CoordinateCacheDto | null>(null);
   const [inspectedDocName, setInspectedDocName] = useState<string>('');
+  const [inspectedDocId, setInspectedDocId] = useState<string>('');
+  const [inspectedDocPages, setInspectedDocPages] = useState<number>(1);
+  const [inspectedPageFilter, setInspectedPageFilter] = useState<number | null>(null);
+  const [inspectedAllMetrics, setInspectedAllMetrics] = useState<PageMetricDto[]>([]);
   const [isInspecting, setIsInspecting] = useState(false);
   const [isReparsing, setIsReparsing] = useState<string | null>(null);
   const [isIngesting, setIsIngesting] = useState(false);
@@ -86,6 +91,7 @@ export const CorpusView: React.FC<CorpusViewProps> = ({ onInspectInWorkspace }) 
         await handleInspectCoordinates({
           id: ready.document.id,
           name: ready.document.name,
+          totalPages: ready.document.totalPages,
         });
       }
     } finally {
@@ -98,16 +104,28 @@ export const CorpusView: React.FC<CorpusViewProps> = ({ onInspectInWorkspace }) 
     loadSummaries();
   }, []);
 
-  const handleInspectCoordinates = async (doc: { id: string; name: string }) => {
+  const handleInspectCoordinates = async (
+    doc: { id: string; name: string; totalPages?: number },
+    pageNumber: number | null = null
+  ) => {
     setIsInspecting(true);
+    setInspectedDocId(doc.id);
     setInspectedDocName(doc.name);
+    if (typeof doc.totalPages === 'number' && doc.totalPages > 0) {
+      setInspectedDocPages(doc.totalPages);
+    }
+    setInspectedPageFilter(pageNumber);
     try {
-      const res = await fetch(`/api/v1/documents/${doc.id}/coordinates`, {
+      const qs = pageNumber !== null ? `?pageNumber=${pageNumber}` : '';
+      const res = await fetch(`/api/v1/documents/${doc.id}/coordinates${qs}`, {
         cache: 'no-store',
       });
       if (res.ok) {
         const data: CoordinateCacheDto = await res.json();
         setInspectedCache(data);
+        if (pageNumber === null) {
+          setInspectedAllMetrics(data.pageMetrics ?? []);
+        }
       }
     } finally {
       setIsInspecting(false);
@@ -122,7 +140,10 @@ export const CorpusView: React.FC<CorpusViewProps> = ({ onInspectInWorkspace }) 
       });
       if (res.ok) {
         const data: CoordinateCacheDto = await res.json();
+        setInspectedDocId(docId);
         setInspectedDocName(docName);
+        setInspectedPageFilter(null);
+        setInspectedAllMetrics(data.pageMetrics ?? []);
         setInspectedCache(data);
         await loadSummaries();
       }
@@ -432,6 +453,16 @@ export const CorpusView: React.FC<CorpusViewProps> = ({ onInspectInWorkspace }) 
                         ? 'BOUNDS: 0..1 VERIFIED'
                         : 'BOUNDS: CLAMP WARNING'}
                     </span>
+                    {inspectedCache.pageMetrics && inspectedCache.pageMetrics.length > 0 && (
+                      <span
+                        data-testid="inspector-geometry-badge"
+                        className="px-1.5 py-0.5 border border-panelBorder bg-panel text-[10px] text-zinc-300"
+                      >
+                        {inspectedCache.pageMetrics.length === 1
+                          ? `GEOM: ${Math.round(inspectedCache.pageMetrics[0].width)}×${Math.round(inspectedCache.pageMetrics[0].height)}pt ${inspectedCache.pageMetrics[0].orientation.toUpperCase()}${inspectedCache.pageMetrics[0].rotation ? ` ${inspectedCache.pageMetrics[0].rotation}°` : ''}`
+                          : `GEOM: ${inspectedCache.pageMetrics.length} PAGES`}
+                      </span>
+                    )}
                     {inspectedCache.blockTypeCounts &&
                       Object.entries(inspectedCache.blockTypeCounts)
                         .slice(0, 4)
@@ -447,6 +478,53 @@ export const CorpusView: React.FC<CorpusViewProps> = ({ onInspectInWorkspace }) 
                 )}
               </div>
               <div className="flex items-center gap-2 shrink-0">
+                {inspectedCache && (inspectedAllMetrics.length > 1 || inspectedDocPages > 1) && (
+                  <div
+                    data-testid="inspector-page-filter"
+                    className="flex items-center gap-1 mr-1"
+                  >
+                    <button
+                      type="button"
+                      data-testid="inspector-page-all"
+                      onClick={() =>
+                        handleInspectCoordinates(
+                          { id: inspectedDocId, name: inspectedDocName, totalPages: inspectedDocPages },
+                          null
+                        )
+                      }
+                      className={`px-1.5 py-0.5 border text-[10px] rounded-[1px] ${
+                        inspectedPageFilter === null
+                          ? 'border-zinc-200 bg-zinc-200 text-obsidian font-semibold'
+                          : 'border-panelBorder bg-panel text-zinc-400 hover:text-zinc-200'
+                      }`}
+                    >
+                      ALL
+                    </button>
+                    {(inspectedAllMetrics.length > 0
+                      ? inspectedAllMetrics.slice(0, 8).map((m) => m.pageNumber)
+                      : Array.from({ length: Math.min(8, inspectedDocPages) }, (_, idx) => idx + 1)
+                    ).map((pNum) => (
+                      <button
+                        key={pNum}
+                        type="button"
+                        data-testid={`inspector-page-${pNum}`}
+                        onClick={() =>
+                          handleInspectCoordinates(
+                            { id: inspectedDocId, name: inspectedDocName, totalPages: inspectedDocPages },
+                            pNum
+                          )
+                        }
+                        className={`px-1.5 py-0.5 border text-[10px] rounded-[1px] ${
+                          inspectedPageFilter === pNum
+                            ? 'border-zinc-200 bg-zinc-200 text-obsidian font-semibold'
+                            : 'border-panelBorder bg-panel text-zinc-400 hover:text-zinc-200'
+                        }`}
+                      >
+                        P{pNum}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {inspectedCache && (
                   <button
                     type="button"
@@ -472,7 +550,7 @@ export const CorpusView: React.FC<CorpusViewProps> = ({ onInspectInWorkspace }) 
                     onClick={() =>
                       onInspectInWorkspace(
                         inspectedCache.documentId,
-                        inspectedCache.chunks[0]?.pageNumber || 1
+                        inspectedPageFilter ?? inspectedCache.chunks[0]?.pageNumber ?? 1
                       )
                     }
                     className="px-2 py-0.5 bg-accent text-obsidian font-semibold text-[10px] rounded-[1px] inline-flex items-center gap-1"

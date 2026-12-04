@@ -389,5 +389,102 @@ namespace Veritas.Core.Tests
                 if (File.Exists(path)) File.Delete(path);
             }
         }
+
+        [Fact]
+        public async Task NonZeroCropBoxOriginShiftsNormalizedCoordinatesAccurately()
+        {
+            string cs = TestPdfFixtureBuilder.EmitWords(new[]
+            {
+                new TestPdfFixtureBuilder.PlacedWord("OriginCheck", 140, 580, 12),
+            });
+
+            string path = TestPdfFixtureBuilder.WriteTempPdf(new[]
+            {
+                (cs, new[] { 0, 0, 595, 842 }, (int[]?)new[] { 100, 100, 500, 700 }, 0),
+            });
+
+            try
+            {
+                var result = await _parser.ExtractLayoutWithBBoxAsync(path, Guid.NewGuid());
+                AssertStrictNormalizedBounds(result.Chunks);
+
+                Assert.Single(result.PageMetrics);
+                Assert.Equal(400.0, result.PageMetrics[0].Width);
+                Assert.Equal(600.0, result.PageMetrics[0].Height);
+                Assert.Equal("portrait", result.PageMetrics[0].Orientation);
+
+                var chunk = Assert.Single(result.Chunks);
+                // (140 - 100) / 400 = 0.10, proving CropBox lower-left origin is subtracted properly
+                Assert.InRange(chunk.Bbox.X, 0.08, 0.14);
+            }
+            finally
+            {
+                if (File.Exists(path)) File.Delete(path);
+            }
+        }
+
+        [Fact]
+        public async Task MixedPortraitLandscapeBlankStressAndLatencyBenchmark()
+        {
+            string portraitColPage = string.Join("\n",
+                TestPdfFixtureBuilder.EmitSentenceWords("VERITAS Quarterly Audit Header", 48, 805, 9),
+                TestPdfFixtureBuilder.EmitSentenceWords("Left col analysis.", 55, 700, 9),
+                TestPdfFixtureBuilder.EmitSentenceWords("Left col continued.", 55, 682, 9),
+                TestPdfFixtureBuilder.EmitSentenceWords("Right col telemetry.", 325, 700, 9),
+                TestPdfFixtureBuilder.EmitSentenceWords("Right col verified.", 325, 682, 9));
+
+            string rotated270Landscape = TestPdfFixtureBuilder.EmitWords(new[]
+            {
+                new TestPdfFixtureBuilder.PlacedWord("Wide Landscape Section", 500, 760, 14, "0 -1 1 0"),
+                new TestPdfFixtureBuilder.PlacedWord("Left", 430, 760, 10, "0 -1 1 0"),
+                new TestPdfFixtureBuilder.PlacedWord("column", 430, 738, 10, "0 -1 1 0"),
+                new TestPdfFixtureBuilder.PlacedWord("prose", 430, 700, 10, "0 -1 1 0"),
+                new TestPdfFixtureBuilder.PlacedWord("runs", 430, 670, 10, "0 -1 1 0"),
+                new TestPdfFixtureBuilder.PlacedWord("line", 412, 760, 10, "0 -1 1 0"),
+                new TestPdfFixtureBuilder.PlacedWord("two", 412, 740, 10, "0 -1 1 0"),
+                new TestPdfFixtureBuilder.PlacedWord("cleanly", 412, 718, 10, "0 -1 1 0"),
+                new TestPdfFixtureBuilder.PlacedWord("here.", 412, 682, 10, "0 -1 1 0"),
+                new TestPdfFixtureBuilder.PlacedWord("Right", 430, 380, 10, "0 -1 1 0"),
+                new TestPdfFixtureBuilder.PlacedWord("column", 430, 352, 10, "0 -1 1 0"),
+                new TestPdfFixtureBuilder.PlacedWord("metrics", 430, 314, 10, "0 -1 1 0"),
+                new TestPdfFixtureBuilder.PlacedWord("stay", 430, 276, 10, "0 -1 1 0"),
+                new TestPdfFixtureBuilder.PlacedWord("remain", 412, 380, 10, "0 -1 1 0"),
+                new TestPdfFixtureBuilder.PlacedWord("ordered", 412, 344, 10, "0 -1 1 0"),
+                new TestPdfFixtureBuilder.PlacedWord("together", 412, 305, 10, "0 -1 1 0"),
+                new TestPdfFixtureBuilder.PlacedWord("here.", 412, 264, 10, "0 -1 1 0"),
+            });
+
+            var pages = new List<(string, int[], int[]?, int)>();
+            for (int i = 0; i < 4; i++)
+            {
+                pages.Add((portraitColPage, new[] { 0, 0, 595, 842 }, null, 0));
+                pages.Add((rotated270Landscape, new[] { 0, 0, 595, 842 }, null, 270));
+                pages.Add(("q Q", new[] { 0, 0, 595, 842 }, null, 0));
+            }
+
+            string path = TestPdfFixtureBuilder.WriteTempPdf(pages);
+            try
+            {
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                var result = await _parser.ExtractLayoutWithBBoxAsync(path, Guid.NewGuid());
+                sw.Stop();
+
+                AssertStrictNormalizedBounds(result.Chunks);
+                Assert.Equal(12, result.PageMetrics.Count);
+                Assert.Equal("portrait", result.PageMetrics[0].Orientation);
+                Assert.Equal("landscape", result.PageMetrics[1].Orientation);
+                Assert.Equal(270, result.PageMetrics[1].Rotation);
+                Assert.Equal(0, result.PageMetrics[2].Rotation);
+
+                // Blank pages (3, 6, 9, 12) produce 0 chunks while geometry remains captured
+                Assert.DoesNotContain(result.Chunks, c => c.PageNumber % 3 == 0);
+                Assert.Contains(result.Chunks, c => c.PageNumber == 2 && c.ColumnIndex >= 1);
+                Assert.True(sw.ElapsedMilliseconds < 4000, $"12-page spatial stress parse took {sw.ElapsedMilliseconds}ms");
+            }
+            finally
+            {
+                if (File.Exists(path)) File.Delete(path);
+            }
+        }
     }
 }
