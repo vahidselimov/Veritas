@@ -8,8 +8,8 @@
 [![Frontend](https://img.shields.io/badge/Next.js-14.2%20App%20Router-black?style=flat-square)](https://nextjs.org)
 [![Database](https://img.shields.io/badge/PostgreSQL-16%20%2B%20pgvector-blueviolet?style=flat-square)](https://github.com/pgvector/pgvector)
 [![E2E Tests](https://img.shields.io/badge/Playwright-13%2F13%20Passing-success?style=flat-square)](e2e/veritas-workspace.spec.ts)
-[![Backend Tests](https://img.shields.io/badge/.NET%20xUnit-22%2F22%20Passing-success?style=flat-square)](backend/tests/Veritas.Core.Tests)
-[![Dual-Engine Parity](https://img.shields.io/badge/Dual--Engine%20Parity-10%2F10%20Verified-success?style=flat-square)](scripts/verify-parity.ts)
+[![Backend Tests](https://img.shields.io/badge/.NET%20xUnit-25%2F25%20Passing-success?style=flat-square)](backend/tests/Veritas.Core.Tests)
+[![Dual-Engine Parity](https://img.shields.io/badge/Dual--Engine%20Parity-11%2F11%20Verified-success?style=flat-square)](scripts/verify-parity.ts)
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-ocaq.dev-orange?style=flat-square)](https://veritas-7297.ocaq.dev/)
 [![Architecture](https://img.shields.io/badge/UI%20Design-Swiss%20Grid%20Obsidian-orange?style=flat-square)]()
 [![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
@@ -96,9 +96,10 @@ flowchart LR
 - Supports `60%–200%` horizontal-safe optical zoom, clickable `100%` reset, `Ctrl/Meta + Scroll` and `Ctrl/Meta + +/-/0` shortcuts, plus responsive Mobile (`Sources | Chat | Paper`) and Tablet (`280px` slide-over drawer) layouts.
 
 ### 2. Hybrid Retrieval with Reciprocal Rank Fusion (RRF)
-- Combines semantic vector proximity with lexical keyword accuracy using reciprocal rank fusion:
+- Combines semantic vector proximity (`pgvector` HNSW cosine `<=>` over `1536d` vectors) with lexical keyword accuracy (`PostgreSQL GIN` `search_tsv` trigger + `ts_rank_cd` length-normalized BM25) using Reciprocal Rank Fusion (`k=60`):
   $$Score_{RRF}(d) = w_{dense} \cdot \frac{1}{60 + R_{dense}(d)} + w_{sparse} \cdot \frac{1}{60 + R_{sparse}(d)}$$
-- Dynamic UI slider gives researchers real-time control over dense vs. sparse weighting.
+- **Dual-Mode `IEmbeddingProvider`:** Deterministic FNV-1a signed feature-hashing (`1536d` unigrams, bigrams & char 3-grams, bit-identical across `.NET 9` & `Node.js`) works zero-key out of the box, with automatic upgrade to OpenAI `text-embedding-3-small` when `OPENAI_API_KEY` is configured.
+- **Cloud-Parity Okapi BM25 + Cosine (`POST /api/v1/hybridsearch`):** Runs real `pgvector + tsvector` SQL locally and mirrors exact Okapi BM25 (`k1=1.2, b=0.75`) + `1536d` cosine RRF via [hybrid-search.ts](src/lib/hybrid-search.ts) in cloud standby mode (`ocaq.dev`), honoring dynamic `Dense % / BM25 %` weighting, `Top-k` caps, and optional `documentId`/`blockTypes` filters.
 
 ### 3. Strict Anti-AI Engineering Design (Swiss Grid)
 - **Zero generic AI tropes:** No neon purple/pink gradients, no glassmorphism backdrop blur, no whimsical pulse animations, and no bubbly rounded corners.
@@ -183,6 +184,7 @@ Everything is routed through the single unified gateway:
 | **Coordinates Cache API** | [http://localhost:3000/api/v1/documents/{id}/coordinates](http://localhost:3000/api/v1/documents/{id}/coordinates) | Cached normalized BBoxes, word spans, `PageMetric` geometry & char offsets |
 | **Chunks API** | [http://localhost:3000/api/v1/documents/{id}/chunks](http://localhost:3000/api/v1/documents/{id}/chunks) | Spatial bounding box chunks & text offsets |
 | **Reparse API** | `POST /api/v1/documents/{id}/reparse` | Re-run XY-Cut layout parsing & warm coordinate cache |
+| **Hybrid Search RRF API** | `POST /api/v1/hybridsearch` | Dual-engine `pgvector` HNSW + BM25 `tsvector` RRF (`k=60`) with weight & doc filters |
 | **Health Check** | [http://localhost:3000/health](http://localhost:3000/health) | .NET 9 runtime & database telemetry |
 
 ---
@@ -203,10 +205,10 @@ npx playwright test --ui
 # Verify .NET solution compiles cleanly
 dotnet build backend/Veritas.slnx
 
-# Run .NET 9 xUnit regression suite (22/22 tests)
+# Run .NET 9 xUnit regression suite (25/25 tests)
 npm run test:backend
 
-# Verify Node.js pdfjs-dist <-> .NET 9 PdfPig coordinate & block parity (10/10 fixtures)
+# Verify Node.js pdfjs-dist & RRF <-> .NET 9 PdfPig & pgvector parity (11/11 fixtures)
 npm run test:parity
 
 # Query health probe
@@ -223,14 +225,14 @@ veritas/
 │   ├── Veritas.slnx                      # Modern .NET 9 Solution File
 │   ├── src/
 │   │   ├── Veritas.Core.Domain/          # Domain Entities, Interfaces & pgvector types
-│   │   ├── Veritas.Core.Infrastructure/  # EF Core 9, PdfPig XY-Cut, CoordinateCache & Validation Services
-│   │   └── Veritas.Core.Api/             # ASP.NET Core 9 Controllers, Swagger, Program.cs
+│   │   ├── Veritas.Core.Infrastructure/  # EF Core 9, PdfPig XY-Cut, Hybrid RRF, Embeddings & CoordinateCache
+│   │   └── Veritas.Core.Api/             # ASP.NET Core 9 Controllers (Documents, HybridSearch), Swagger, Program.cs
 │   └── tests/
-│       └── Veritas.Core.Tests/           # xUnit Spatial Parser, Rotation, XY-Cut & Cache Regression Suite
+│       └── Veritas.Core.Tests/           # xUnit Spatial Parser, Rotation, XY-Cut, Cache & Hybrid RRF Suite
 ├── src/                                  # Next.js 14 App Router Frontend
-│   ├── app/                              # Layout, Page, Route Handlers (/api/v1, /health)
+│   ├── app/                              # Layout, Page, Route Handlers (/api/v1/documents, /hybridsearch, /health)
 │   ├── components/workspace/             # Swiss Grid Components (AppChrome, Canvas, CorpusView, Sidebar)
-│   ├── lib/                              # Cloud Parity & Batch Engines (node-pdf-parser, cloud-ingestion, cloud-store)
+│   ├── lib/                              # Cloud Parity & Hybrid Search (node-pdf-parser, hybrid-search, cloud-store)
 │   ├── types/                            # Shared TypeScript Contracts (DocumentChunkDto, CoordinateCacheDto, PageMetricDto)
 │   └── db/                               # Drizzle ORM Schema & TypeScript Seeder
 ├── scripts/                              # Dual-Engine Cross-Parity Runner (verify-parity.ts)
@@ -261,7 +263,7 @@ veritas/
   - [x] Day 4: Per-page geometry metrics (`PageMetric` `width`/`height`/`aspectRatio`/`orientation`/`rotation`), typographic ligature (`ﬁ`/`ﬂ`/`ﬀ`/`ﬃ`/`ﬄ`) & soft-hyphen canonicalization, mathematical sub/superscript attachment (`AttachScriptFragments`), dynamic `Spatial BBox` aspect ratio + block-type filters, `CorpusView` Coordinate `EXPORT JSON`, & `20/20` xUnit + `9/9` dual parity + `12/12` Playwright E2E + live `ocaq.dev` verification.
   - [x] Day 5: Cache-eviction `PageMetrics` hardening, persisted `cloud-store.ts` `pageMetricsByDoc` recovery, chunk/line character-offset `boundsVerified` validation, non-zero `CropBox` origin shift parity, mixed 12-page Portrait/Rotate-270/Blank stress benchmark, `CorpusView` Inspector multi-page Coordinate Switcher (`ALL`, `P1..Pn`), & Week 2 milestone freeze (`22/22` xUnit + `10/10` dual parity + `13/13` Playwright E2E on both `.NET 9 + PostgreSQL` & `Node.js pdfjs-dist`).
 - [ ] **Week 3: Hybrid Retrieval & Reciprocal Rank Fusion (RRF)**
-  - [x] Day 1: PostgreSQL `search_tsv` trigger + `GIN` index (`idx_chunks_search_tsv`) & backfill (`217/217` chunks), Dual-Mode `1536d` embedding provider (`DeterministicEmbeddingService` FNV-1a unigram/bigram/trigram + optional OpenAI upgrade), SQL `pgvector` HNSW cosine + `ts_rank_cd` BM25 fusion (`RrfFusionEngine k=60`), `POST /api/v1/hybridsearch` + Next.js BFF Cloud Parity (`src/lib/hybrid-search.ts` Okapi BM25 + cosine RRF), & `25/25` xUnit + `11/11` Dual Parity + `13/13` Playwright verification.
+  - [x] Day 1: PostgreSQL `search_tsv` trigger + `GIN` index (`idx_chunks_search_tsv`) & backfill (`217/217` chunks), Dual-Mode `1536d` embedding provider (`DeterministicEmbeddingService` FNV-1a unigram/bigram/trigram + optional OpenAI upgrade), SQL `pgvector` HNSW cosine + `ts_rank_cd` BM25 fusion (`RrfFusionEngine k=60`), `POST /api/v1/hybridsearch` + Next.js BFF Cloud Parity (`src/lib/hybrid-search.ts` Okapi BM25 + cosine RRF), Swagger `multipart/form-data` fix, & `25/25` xUnit + `11/11` Dual Parity + `13/13` Playwright + live `ocaq.dev` verification.
 - [ ] **Week 4: Grounded Synthesis & Interactive Streaming**
 - [ ] **Week 5: Corpus Management & Visual Coordinate Inspector**
 - [ ] **Week 6: Grounding Benchmarks, Hardening & Production Release**
