@@ -103,3 +103,25 @@ export interface BatchIngestionResponse {
   rejectedCount: number;
   results: BatchIngestionItemResult[];
 }
+
+export interface SearchCandidateDto {
+  chunk: DocumentChunkDto;
+  documentName: string;
+  denseScore: number;
+  sparseScore: number;
+  rrfScore: number;
+  denseRank?: number | null;
+  sparseRank?: number | null;
+}
+
+export interface HybridSearchResponseDto {
+  query: string;
+  effectiveDenseWeight: number;
+  effectiveSparseWeight: number;
+  rrfK: number;
+  topK: number;
+  engine: string;
+  lookupMs: number;
+  totalCandidatesConsidered: number;
+  candidates: SearchCandidateDto[];
+}

@@ -363,6 +363,19 @@ export function getCloudDocument(id: string): StoredCloudDocument | null {
   return getStore().documents.find((d) => d.id === id) || null;
 }
 
+export function getCloudCorpusChunks(): Array<{ chunk: DocumentChunkDto; documentName: string }> {
+  const state = getStore();
+  const docNames = new Map<string, string>(state.documents.map((d) => [d.id, d.name]));
+  const items: Array<{ chunk: DocumentChunkDto; documentName: string }> = [];
+  for (const [docId, chunkList] of Object.entries(state.chunksByDoc)) {
+    const docName = docNames.get(docId) ?? 'unknown.pdf';
+    for (const chunk of chunkList) {
+      items.push({ chunk, documentName: docName });
+    }
+  }
+  return items;
+}
+
 export function deleteCloudDocument(id: string): boolean {
   const state = getStore();
   const target = state.documents.find((d) => d.id === id);

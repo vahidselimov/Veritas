@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Mvc;
 using Veritas.Core.Domain.Interfaces;
@@ -13,18 +13,44 @@ namespace Veritas.Core.Api.Controllers
         public float[]? Embedding { get; set; }
         public double DenseWeight { get; set; } = 0.65;
         public int TopK { get; set; } = 40;
+        public Guid? DocumentId { get; set; }
+        public List<string>? BlockTypes { get; set; }
     }
 
     [ApiController]
     [Route("api/v1/[controller]")]
     public class HybridSearchController : ControllerBase
     {
-        [HttpPost]
-        public ActionResult<IEnumerable<SearchCandidate>> Search([FromBody] SearchRequest request)
+        private readonly IHybridSearchService _hybridSearch;
+
+        public HybridSearchController(IHybridSearchService hybridSearch)
         {
-            // Fallback & placeholder for Week 3 Hybrid Retrieval
-            var results = new List<SearchCandidate>();
-            return Ok(results);
+            _hybridSearch = hybridSearch;
+        }
+
+        [HttpPost]
+        public async Task<ActionResult<HybridSearchResponse>> Search(
+            [FromBody] SearchRequest request,
+            CancellationToken cancellationToken)
+        {
+            if (request == null || (string.IsNullOrWhiteSpace(request.Query) && (request.Embedding == null || request.Embedding.Length == 0)))
+            {
+                return BadRequest(new { error = "A non-empty search query or embedding vector is required.", code = "EMPTY_QUERY" });
+            }
+
+            var result = await _hybridSearch.SearchDetailedAsync(
+                request.Query,
+                request.Embedding,
+                request.DenseWeight,
+                request.TopK,
+                request.DocumentId,
+                request.BlockTypes,
+                cancellationToken);
+
+            Response.Headers["X-Veritas-RRF-K"] = result.RrfK.ToString();
+            Response.Headers["X-Veritas-Search-Ms"] = result.LookupMs.ToString("F3", System.Globalization.CultureInfo.InvariantCulture);
+
+            return Ok(result);
         }
     }
 }

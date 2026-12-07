@@ -12,11 +12,13 @@ var connectionString = builder.Configuration.GetConnectionString("DefaultConnect
 builder.Services.AddDbContext<VeritasDbContext>(options =>
     options.UseNpgsql(connectionString, o => o.UseVector()));
 
-// Register memory cache, validation & PDF spatial services
+// Register memory cache, validation, spatial parser & Week 3 hybrid retrieval services
 builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<IIngestionValidationService, IngestionValidationService>();
+builder.Services.AddSingleton<IEmbeddingProvider, DeterministicEmbeddingService>();
 builder.Services.AddScoped<IPdfCoordinateExtractor, PdfSpatialParserService>();
 builder.Services.AddScoped<ICoordinateCacheService, CoordinateCacheService>();
+builder.Services.AddScoped<IHybridSearchService, HybridSearchService>();
 
 // CORS configuration for Next.js BFF
 builder.Services.AddCors(options =>
@@ -55,6 +57,15 @@ app.UseSwaggerUI(c =>
 app.UseCors("AllowNextJs");
 app.UseAuthorization();
 app.MapControllers();
+
+try
+{
+    await HybridIndexInitializer.EnsureInitializedAndBackfillAsync(app.Services);
+}
+catch (Exception ex)
+{
+    app.Logger.LogWarning(ex, "PostgreSQL hybrid search index/backfill initialization skipped on startup.");
+}
 
 // Convenience endpoints: Redirect root to Swagger and provide /health
 app.MapGet("/", () => Results.Redirect("/swagger"));

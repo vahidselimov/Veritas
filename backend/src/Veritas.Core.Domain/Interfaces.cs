@@ -92,9 +92,33 @@ namespace Veritas.Core.Domain.Interfaces
     public class SearchCandidate
     {
         public DocumentChunk Chunk { get; set; } = new DocumentChunk();
+        public string DocumentName { get; set; } = string.Empty;
         public double DenseScore { get; set; }
         public double SparseScore { get; set; }
         public double RrfScore { get; set; }
+        public int? DenseRank { get; set; }
+        public int? SparseRank { get; set; }
+    }
+
+    public class HybridSearchResponse
+    {
+        public string Query { get; set; } = string.Empty;
+        public double EffectiveDenseWeight { get; set; }
+        public double EffectiveSparseWeight { get; set; }
+        public int RrfK { get; set; } = 60;
+        public int TopK { get; set; }
+        public string Engine { get; set; } = "pgvector-hnsw+tsvector-rrf";
+        public double LookupMs { get; set; }
+        public int TotalCandidatesConsidered { get; set; }
+        public List<SearchCandidate> Candidates { get; set; } = new();
+    }
+
+    public interface IEmbeddingProvider
+    {
+        int Dimensions { get; }
+        string ProviderName { get; }
+        Task<float[]> EmbedTextAsync(string text, CancellationToken cancellationToken = default);
+        Task<List<float[]>> EmbedBatchAsync(IReadOnlyList<string> texts, CancellationToken cancellationToken = default);
     }
 
     public interface IHybridSearchService
@@ -104,6 +128,16 @@ namespace Veritas.Core.Domain.Interfaces
             float[] queryEmbedding,
             double denseWeight = 0.65,
             int topK = 40,
+            CancellationToken cancellationToken = default
+        );
+
+        Task<HybridSearchResponse> SearchDetailedAsync(
+            string query,
+            float[]? queryEmbedding = null,
+            double denseWeight = 0.65,
+            int topK = 40,
+            Guid? documentId = null,
+            IReadOnlyCollection<string>? blockTypes = null,
             CancellationToken cancellationToken = default
         );
     }

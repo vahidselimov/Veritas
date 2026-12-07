@@ -12,10 +12,12 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Pgvector;
 using UglyToad.PdfPig;
 using Veritas.Core.Domain.Entities;
 using Veritas.Core.Domain.Interfaces;
 using Veritas.Core.Infrastructure.Data;
+using Veritas.Core.Infrastructure.Services;
 
 namespace Veritas.Core.Api.Controllers
 {
@@ -30,6 +32,7 @@ namespace Veritas.Core.Api.Controllers
         private readonly IPdfCoordinateExtractor _coordinateExtractor;
         private readonly ICoordinateCacheService _coordinateCache;
         private readonly IIngestionValidationService _validator;
+        private readonly IEmbeddingProvider _embeddingProvider;
         private readonly IWebHostEnvironment _env;
 
         public DocumentsController(
@@ -37,13 +40,15 @@ namespace Veritas.Core.Api.Controllers
             IPdfCoordinateExtractor coordinateExtractor,
             ICoordinateCacheService coordinateCache,
             IIngestionValidationService validator,
-            IWebHostEnvironment env)
+            IWebHostEnvironment env,
+            IEmbeddingProvider? embeddingProvider = null)
         {
             _context = context;
             _coordinateExtractor = coordinateExtractor;
             _coordinateCache = coordinateCache;
             _validator = validator;
             _env = env;
+            _embeddingProvider = embeddingProvider ?? new DeterministicEmbeddingService();
         }
 
         [HttpGet]
@@ -175,6 +180,7 @@ namespace Veritas.Core.Api.Controllers
             var newChunks = layout.Chunks;
             if (newChunks.Count > 0)
             {
+                await PopulateChunkEmbeddingsAsync(newChunks, HttpContext.RequestAborted);
                 await _context.DocumentChunks.AddRangeAsync(newChunks);
             }
 
@@ -198,7 +204,8 @@ namespace Veritas.Core.Api.Controllers
 
         [HttpPost("upload")]
         [RequestSizeLimit(125_829_120)] // 120 MB limit
-        public async Task<ActionResult<Document>> UploadDocument([FromForm] IFormFile file)
+        [Consumes("multipart/form-data")]
+        public async Task<ActionResult<Document>> UploadDocument(IFormFile file)
         {
             if (file == null || file.Length == 0)
             {
@@ -223,7 +230,8 @@ namespace Veritas.Core.Api.Controllers
 
         [HttpPost("upload-batch")]
         [RequestSizeLimit(262_144_000)] // 250 MB batch ceiling
-        public async Task<ActionResult<BatchIngestionResponse>> UploadBatch([FromForm] List<IFormFile> files)
+        [Consumes("multipart/form-data")]
+        public async Task<ActionResult<BatchIngestionResponse>> UploadBatch(List<IFormFile> files)
         {
             if (files == null || files.Count == 0)
             {
@@ -442,6 +450,7 @@ namespace Veritas.Core.Api.Controllers
             await _context.Documents.AddAsync(doc, ct);
             if (extractedChunks.Count > 0)
             {
+                await PopulateChunkEmbeddingsAsync(extractedChunks, ct);
                 await _context.DocumentChunks.AddRangeAsync(extractedChunks, ct);
             }
 
@@ -463,6 +472,17 @@ namespace Veritas.Core.Api.Controllers
                 TotalPages = totalPages,
                 Document = doc
             };
+        }
+
+        private async Task PopulateChunkEmbeddingsAsync(List<DocumentChunk> chunks, CancellationToken ct)
+        {
+            if (chunks.Count == 0) return;
+            var texts = chunks.Select(c => c.Content).ToList();
+            var vectors = await _embeddingProvider.EmbedBatchAsync(texts, ct);
+            for (int i = 0; i < chunks.Count && i < vectors.Count; i++)
+            {
+                chunks[i].Embedding = new Vector(vectors[i]);
+            }
         }
 
         private static List<DocumentChunk> ChunkPlainText(string rawText, Guid documentId)

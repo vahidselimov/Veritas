@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { extractPdfWithNodeParser } from '@/lib/node-pdf-parser';
-import type { BoundingBox, CoordinateCacheDto, DocumentChunkDto } from '@/types/document';
+import {
+  computeDeterministicEmbedding,
+  searchHybridInMemoryCorpus,
+} from '@/lib/hybrid-search';
+import type {
+  BoundingBox,
+  CoordinateCacheDto,
+  DocumentChunkDto,
+  HybridSearchResponseDto,
+} from '@/types/document';
 
 interface PageFixtureSpec {
   contentStream: string;
@@ -506,6 +515,114 @@ async function main() {
       assert.equal(dotnetData!.pageMetrics?.[1]?.rotation, 270);
       const netP1 = dotnetData!.chunks.find((c) => c.pageNumber === 1);
       assert.ok(netP1 && netP1.bbox.x < 0.16, `Expected .NET CropBox origin shift, got x=${netP1?.bbox.x}`);
+    }
+    passedCases++;
+  }
+
+  // 8. Week 3 Day 1 parity: Hybrid Retrieval RRF (k=60, HNSW Dense Cosine + BM25 tsvector) & 1536d FNV-1a Embedding Parity
+  {
+    const cs = [
+      emitSentenceWords('1. Systems Technical Monograph', 48, 760, 13),
+      emitSentenceWords(
+        'The CUDA host allocator eliminates runtime page locking faults with zero-copy DMA transfers.',
+        48,
+        720,
+        10
+      ),
+      emitSentenceWords(
+        'HTTP cache control headers validate stale responses using immutable ETag tokens.',
+        48,
+        660,
+        10
+      ),
+    ].join('\n');
+
+    const pdf = buildPdfBuffer([{ contentStream: cs, mediaBox: [0, 0, 595, 842] }]);
+    const docId = crypto.randomUUID();
+    const parsed = await extractPdfWithNodeParser(pdf, docId);
+    assert.ok(parsed.chunks.length >= 2);
+
+    const queryText = 'CUDA pinned host allocator DMA ring buffer';
+    const nodeRes = searchHybridInMemoryCorpus(
+      parsed.chunks.map((c) => ({ chunk: c, documentName: 'hybrid-parity.pdf' })),
+      { query: queryText, denseWeight: 0.65, topK: 10 }
+    );
+    assert.equal(nodeRes.rrfK, 60);
+    assert.ok(nodeRes.candidates.length >= 2);
+    assert.ok(
+      nodeRes.candidates[0].chunk.content.includes('CUDA host allocator'),
+      `Expected CUDA chunk #1 in Node RRF, got: ${nodeRes.candidates[0].chunk.content}`
+    );
+    assert.ok(nodeRes.candidates[0].rrfScore > nodeRes.candidates[1].rrfScore);
+    assert.ok(nodeRes.candidates[0].denseScore > 0.2);
+    assert.ok(nodeRes.candidates[0].sparseScore > 0);
+
+    if (dotnetAvailable) {
+      const form = new FormData();
+      form.append(
+        'files',
+        new Blob([new Uint8Array(pdf)], { type: 'application/pdf' }),
+        `parity-${Date.now()}-hybrid.pdf`
+      );
+      const upRes = await fetch(`${coreApiUrl}/api/v1/documents/upload-batch`, {
+        method: 'POST',
+        body: form,
+      });
+      assert.equal(upRes.status, 200);
+      const batch = (await upRes.json()) as {
+        results?: Array<{ document?: { id: string } }>;
+      };
+      const uploadedId = batch.results?.[0]?.document?.id;
+      assert.ok(uploadedId);
+
+      try {
+        // 1) Server-side computed 1536d embedding + PostgreSQL HNSW + tsvector GIN
+        const searchRes = await fetch(`${coreApiUrl}/api/v1/hybridsearch`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            query: queryText,
+            denseWeight: 0.65,
+            topK: 10,
+            documentId: uploadedId,
+          }),
+        });
+        assert.equal(searchRes.status, 200);
+        const dotnetSearch = (await searchRes.json()) as HybridSearchResponseDto;
+        assert.equal(dotnetSearch.rrfK, 60);
+        assert.ok(dotnetSearch.candidates.length >= 2);
+        assert.ok(
+          dotnetSearch.candidates[0].chunk.content.includes('CUDA host allocator'),
+          `Expected CUDA chunk #1 in .NET HNSW+TSV RRF, got: ${dotnetSearch.candidates[0].chunk.content}`
+        );
+        assert.ok(dotnetSearch.candidates[0].denseScore > 0.2);
+        assert.ok(dotnetSearch.candidates[0].sparseScore > 0);
+
+        // 2) Cross-engine FNV-1a 1536d float bit-parity check: pass Node embedding explicitly
+        const nodeQueryVec = computeDeterministicEmbedding(queryText);
+        const searchWithNodeVecRes = await fetch(`${coreApiUrl}/api/v1/hybridsearch`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            query: queryText,
+            embedding: nodeQueryVec,
+            denseWeight: 0.65,
+            topK: 10,
+            documentId: uploadedId,
+          }),
+        });
+        assert.equal(searchWithNodeVecRes.status, 200);
+        const dotnetNodeVec = (await searchWithNodeVecRes.json()) as HybridSearchResponseDto;
+        const scoreDelta = Math.abs(
+          dotnetSearch.candidates[0].denseScore - dotnetNodeVec.candidates[0].denseScore
+        );
+        assert.ok(
+          scoreDelta < 1e-4,
+          `Expected C#/TS deterministic 1536d vector parity, delta=${scoreDelta}`
+        );
+      } finally {
+        await fetch(`${coreApiUrl}/api/v1/documents/${uploadedId}`, { method: 'DELETE' });
+      }
     }
     passedCases++;
   }

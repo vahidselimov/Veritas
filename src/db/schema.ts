@@ -90,6 +90,7 @@ export const documentChunks = pgTable(
       'hnsw',
       table.embedding.op('vector_cosine_ops')
     ),
+    searchTsvIdx: index('idx_chunks_search_tsv').using('gin', table.searchTsv),
     docPageIdx: index('idx_chunks_doc_page').on(table.documentId, table.pageNumber),
     docOrderIdx: index('idx_chunks_doc_reading_order').on(table.documentId, table.pageNumber, table.readingOrder),
   })

@@ -1,16 +1,7 @@
 import { client, db } from './index';
 import { documents, documentChunks } from './schema';
+import { computeDeterministicEmbedding } from '../lib/hybrid-search';
 import { sql } from 'drizzle-orm';
-
-function createDummyEmbedding(seed: number): number[] {
-  const embedding = new Array(1536).fill(0);
-  for (let i = 0; i < 1536; i++) {
-    embedding[i] = Math.sin(seed + i * 0.1) * 0.05;
-  }
-  // L2 normalize
-  const norm = Math.sqrt(embedding.reduce((sum, v) => sum + v * v, 0));
-  return embedding.map((v) => v / norm);
-}
 
 async function seed() {
   console.log('--- VERITAS // CORPUS DATABASE SEEDING ---');
@@ -119,7 +110,7 @@ async function seed() {
       charStartIndex: start,
       charEndIndex: end,
       lineBboxes: [{ ...rc.bbox, charStart: start, charEnd: end }],
-      embedding: createDummyEmbedding(rc.chunkIndex),
+      embedding: computeDeterministicEmbedding(rc.content),
     };
   });
 

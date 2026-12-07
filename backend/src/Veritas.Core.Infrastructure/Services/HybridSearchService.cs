@@ -1,0 +1,391 @@
+using System;
+using System.Collections.Generic;
+using System.Data;
+using System.Diagnostics;
+using System.Globalization;
+using System.Linq;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.EntityFrameworkCore;
+using Pgvector;
+using Veritas.Core.Domain.Entities;
+using Veritas.Core.Domain.Interfaces;
+using Veritas.Core.Infrastructure.Data;
+
+namespace Veritas.Core.Infrastructure.Services
+{
+    /// <summary>
+    /// Deterministic Reciprocal Rank Fusion (RRF k=60) combining dense pgvector HNSW cosine similarity
+    /// with sparse PostgreSQL tsvector BM25 length-normalized ranking (ts_rank_cd normalization=32).
+    /// </summary>
+    public static class RrfFusionEngine
+    {
+        public const int DefaultRrfK = 60;
+
+        public sealed record RankedEntry(
+            DocumentChunk Chunk,
+            string DocumentName,
+            int Rank,
+            double Score);
+
+        public static (double DenseWeight, double SparseWeight) NormalizeWeights(double rawDenseWeight)
+        {
+            double normalized = rawDenseWeight > 1.0 ? rawDenseWeight / 100.0 : rawDenseWeight;
+            double dense = Math.Clamp(normalized, 0.0, 1.0);
+            double sparse = Math.Round(1.0 - dense, 4);
+            return (Math.Round(dense, 4), sparse);
+        }
+
+        public static List<SearchCandidate> Fuse(
+            IReadOnlyList<RankedEntry> denseResults,
+            IReadOnlyList<RankedEntry> sparseResults,
+            double rawDenseWeight = 0.65,
+            int topK = 40,
+            int rrfK = DefaultRrfK)
+        {
+            var (wDense, wSparse) = NormalizeWeights(rawDenseWeight);
+            int effectiveK = Math.Max(1, topK);
+
+            var merged = new Dictionary<Guid, SearchCandidate>();
+
+            foreach (var d in denseResults)
+            {
+                if (!merged.TryGetValue(d.Chunk.Id, out var cand))
+                {
+                    cand = new SearchCandidate
+                    {
+                        Chunk = d.Chunk,
+                        DocumentName = d.DocumentName,
+                    };
+                    merged[d.Chunk.Id] = cand;
+                }
+
+                cand.DenseScore = Math.Round(d.Score, 6);
+                cand.DenseRank = d.Rank;
+            }
+
+            foreach (var s in sparseResults)
+            {
+                if (!merged.TryGetValue(s.Chunk.Id, out var cand))
+                {
+                    cand = new SearchCandidate
+                    {
+                        Chunk = s.Chunk,
+                        DocumentName = s.DocumentName,
+                    };
+                    merged[s.Chunk.Id] = cand;
+                }
+
+                cand.SparseScore = Math.Round(s.Score, 6);
+                cand.SparseRank = s.Rank;
+            }
+
+            foreach (var cand in merged.Values)
+            {
+                double denseTerm = cand.DenseRank.HasValue && wDense > 0.0
+                    ? wDense / (rrfK + cand.DenseRank.Value)
+                    : 0.0;
+                double sparseTerm = cand.SparseRank.HasValue && wSparse > 0.0
+                    ? wSparse / (rrfK + cand.SparseRank.Value)
+                    : 0.0;
+
+                cand.RrfScore = Math.Round(denseTerm + sparseTerm, 8);
+            }
+
+            return merged.Values
+                .Where(c => c.RrfScore > 0.0)
+                .OrderByDescending(c => c.RrfScore)
+                .ThenByDescending(c => Math.Max(c.DenseScore, c.SparseScore))
+                .ThenBy(c => c.Chunk.PageNumber)
+                .ThenBy(c => c.Chunk.ChunkIndex)
+                .Take(effectiveK)
+                .ToList();
+        }
+    }
+
+    public class HybridSearchService : IHybridSearchService
+    {
+        private static readonly Regex AlnumTokenRegex = new("[a-zA-Z0-9]{2,}", RegexOptions.Compiled);
+
+        private readonly VeritasDbContext _context;
+        private readonly IEmbeddingProvider _embeddingProvider;
+
+        public HybridSearchService(
+            VeritasDbContext context,
+            IEmbeddingProvider embeddingProvider)
+        {
+            _context = context;
+            _embeddingProvider = embeddingProvider;
+        }
+
+        public async Task<List<SearchCandidate>> SearchAsync(
+            string query,
+            float[] queryEmbedding,
+            double denseWeight = 0.65,
+            int topK = 40,
+            CancellationToken cancellationToken = default)
+        {
+            var res = await SearchDetailedAsync(
+                query,
+                queryEmbedding,
+                denseWeight,
+                topK,
+                documentId: null,
+                blockTypes: null,
+                cancellationToken);
+            return res.Candidates;
+        }
+
+        public async Task<HybridSearchResponse> SearchDetailedAsync(
+            string query,
+            float[]? queryEmbedding = null,
+            double denseWeight = 0.65,
+            int topK = 40,
+            Guid? documentId = null,
+            IReadOnlyCollection<string>? blockTypes = null,
+            CancellationToken cancellationToken = default)
+        {
+            var sw = Stopwatch.StartNew();
+            var (wDense, wSparse) = RrfFusionEngine.NormalizeWeights(denseWeight);
+            int boundedTopK = Math.Clamp(topK, 1, 200);
+            int poolSize = Math.Clamp(boundedTopK * 2, 40, 250);
+
+            string safeQuery = query?.Trim() ?? string.Empty;
+            float[] effectiveVec = queryEmbedding != null && queryEmbedding.Length == DeterministicEmbeddingService.EmbeddingDimensions
+                ? queryEmbedding
+                : await _embeddingProvider.EmbedTextAsync(safeQuery, cancellationToken);
+
+            var normalizedBlockTypes = blockTypes?
+                .Where(b => !string.IsNullOrWhiteSpace(b))
+                .Select(b => b.Trim().ToLowerInvariant())
+                .Distinct(StringComparer.Ordinal)
+                .ToArray();
+
+            var conn = _context.Database.GetDbConnection();
+            bool shouldClose = conn.State != ConnectionState.Open;
+            if (shouldClose)
+            {
+                await conn.OpenAsync(cancellationToken);
+            }
+
+            var denseResults = new List<RrfFusionEngine.RankedEntry>();
+            var sparseResults = new List<RrfFusionEngine.RankedEntry>();
+
+            try
+            {
+                if (wDense > 0.0)
+                {
+                    denseResults = await QueryDenseHnswAsync(
+                        conn,
+                        effectiveVec,
+                        poolSize,
+                        documentId,
+                        normalizedBlockTypes,
+                        cancellationToken);
+                }
+
+                if (wSparse > 0.0 && !string.IsNullOrWhiteSpace(safeQuery))
+                {
+                    sparseResults = await QuerySparseTsvectorAsync(
+                        conn,
+                        safeQuery,
+                        poolSize,
+                        documentId,
+                        normalizedBlockTypes,
+                        cancellationToken);
+                }
+            }
+            finally
+            {
+                if (shouldClose)
+                {
+                    await conn.CloseAsync();
+                }
+            }
+
+            var fused = RrfFusionEngine.Fuse(
+                denseResults,
+                sparseResults,
+                wDense,
+                boundedTopK,
+                RrfFusionEngine.DefaultRrfK);
+
+            sw.Stop();
+
+            int totalConsidered = denseResults
+                .Select(d => d.Chunk.Id)
+                .Union(sparseResults.Select(s => s.Chunk.Id))
+                .Count();
+
+            return new HybridSearchResponse
+            {
+                Query = safeQuery,
+                EffectiveDenseWeight = wDense,
+                EffectiveSparseWeight = wSparse,
+                RrfK = RrfFusionEngine.DefaultRrfK,
+                TopK = boundedTopK,
+                Engine = $"pgvector-hnsw+tsvector-rrf ({_embeddingProvider.ProviderName})",
+                LookupMs = Math.Round(sw.Elapsed.TotalMilliseconds, 3),
+                TotalCandidatesConsidered = totalConsidered,
+                Candidates = fused,
+            };
+        }
+
+        public static string BuildVectorLiteral(float[] vector) =>
+            "[" + string.Join(",", vector.Select(v => v.ToString("G9", CultureInfo.InvariantCulture))) + "]";
+
+        public static string BuildOrTsQueryText(string rawQuery)
+        {
+            if (string.IsNullOrWhiteSpace(rawQuery)) return string.Empty;
+            var tokens = AlnumTokenRegex.Matches(rawQuery.ToLowerInvariant())
+                .Select(m => m.Value)
+                .Distinct(StringComparer.Ordinal)
+                .Take(16)
+                .ToList();
+            return string.Join(" | ", tokens);
+        }
+
+        private static async Task<List<RrfFusionEngine.RankedEntry>> QueryDenseHnswAsync(
+            System.Data.Common.DbConnection conn,
+            float[] vector,
+            int poolSize,
+            Guid? documentId,
+            string[]? blockTypes,
+            CancellationToken ct)
+        {
+            await using var cmd = conn.CreateCommand();
+            var docClause = documentId.HasValue ? " AND c.document_id = @docId" : string.Empty;
+            var blockClause = blockTypes != null && blockTypes.Length > 0
+                ? " AND LOWER(c.block_type) = ANY(@blockTypes)"
+                : string.Empty;
+
+            cmd.CommandText = $@"
+                SELECT c.id, c.document_id, d.name, c.chunk_index, c.page_number, c.column_index,
+                       c.reading_order, c.char_start_index, c.char_end_index, c.block_type,
+                       c.content, c.bbox::text, c.line_bboxes::text, c.token_count, c.created_at,
+                       GREATEST(0.0, 1.0 - (c.embedding <=> CAST(@qvec AS vector(1536)))) AS dense_score
+                FROM document_chunks c
+                INNER JOIN documents d ON d.id = c.document_id
+                WHERE c.embedding IS NOT NULL
+                  {docClause}
+                  {blockClause}
+                ORDER BY c.embedding <=> CAST(@qvec AS vector(1536)) ASC
+                LIMIT @pool";
+
+            AddParam(cmd, "@qvec", BuildVectorLiteral(vector));
+            AddParam(cmd, "@pool", poolSize);
+            if (documentId.HasValue) AddParam(cmd, "@docId", documentId.Value);
+            if (blockTypes != null && blockTypes.Length > 0) AddParam(cmd, "@blockTypes", blockTypes);
+
+            var list = new List<RrfFusionEngine.RankedEntry>();
+            int rank = 1;
+            await using var reader = await cmd.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+            {
+                var chunk = ReadChunkRow(reader, out string docName);
+                double score = reader.IsDBNull(15) ? 0.0 : reader.GetDouble(15);
+                list.Add(new RrfFusionEngine.RankedEntry(chunk, docName, rank++, score));
+            }
+            return list;
+        }
+
+        private static async Task<List<RrfFusionEngine.RankedEntry>> QuerySparseTsvectorAsync(
+            System.Data.Common.DbConnection conn,
+            string rawQuery,
+            int poolSize,
+            Guid? documentId,
+            string[]? blockTypes,
+            CancellationToken ct)
+        {
+            string orQuery = BuildOrTsQueryText(rawQuery);
+            if (string.IsNullOrEmpty(orQuery))
+            {
+                return new List<RrfFusionEngine.RankedEntry>();
+            }
+
+            await using var cmd = conn.CreateCommand();
+            var docClause = documentId.HasValue ? " AND c.document_id = @docId" : string.Empty;
+            var blockClause = blockTypes != null && blockTypes.Length > 0
+                ? " AND LOWER(c.block_type) = ANY(@blockTypes)"
+                : string.Empty;
+
+            cmd.CommandText = $@"
+                WITH q AS (
+                    SELECT
+                        to_tsquery('english', @orQuery) AS or_tsq,
+                        websearch_to_tsquery('english', @rawQuery) AS exact_tsq
+                )
+                SELECT c.id, c.document_id, d.name, c.chunk_index, c.page_number, c.column_index,
+                       c.reading_order, c.char_start_index, c.char_end_index, c.block_type,
+                       c.content, c.bbox::text, c.line_bboxes::text, c.token_count, c.created_at,
+                       (
+                         ts_rank_cd(COALESCE(c.search_tsv, to_tsvector('english', c.content)), q.or_tsq, 32)
+                         + CASE WHEN numnode(q.exact_tsq) > 0 AND COALESCE(c.search_tsv, to_tsvector('english', c.content)) @@ q.exact_tsq
+                                THEN ts_rank_cd(COALESCE(c.search_tsv, to_tsvector('english', c.content)), q.exact_tsq, 32) * 1.5
+                                ELSE 0.0
+                           END
+                       ) AS sparse_score
+                FROM document_chunks c
+                INNER JOIN documents d ON d.id = c.document_id
+                CROSS JOIN q
+                WHERE numnode(q.or_tsq) > 0
+                  AND COALESCE(c.search_tsv, to_tsvector('english', c.content)) @@ q.or_tsq
+                  {docClause}
+                  {blockClause}
+                ORDER BY sparse_score DESC, c.page_number ASC, c.chunk_index ASC
+                LIMIT @pool";
+
+            AddParam(cmd, "@orQuery", orQuery);
+            AddParam(cmd, "@rawQuery", rawQuery);
+            AddParam(cmd, "@pool", poolSize);
+            if (documentId.HasValue) AddParam(cmd, "@docId", documentId.Value);
+            if (blockTypes != null && blockTypes.Length > 0) AddParam(cmd, "@blockTypes", blockTypes);
+
+            var list = new List<RrfFusionEngine.RankedEntry>();
+            int rank = 1;
+            await using var reader = await cmd.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+            {
+                var chunk = ReadChunkRow(reader, out string docName);
+                double score = reader.IsDBNull(15) ? 0.0 : reader.GetDouble(15);
+                list.Add(new RrfFusionEngine.RankedEntry(chunk, docName, rank++, score));
+            }
+            return list;
+        }
+
+        private static DocumentChunk ReadChunkRow(System.Data.Common.DbDataReader reader, out string docName)
+        {
+            docName = reader.IsDBNull(2) ? string.Empty : reader.GetString(2);
+            string bboxJson = reader.IsDBNull(11) ? "{}" : reader.GetString(11);
+            string lineBboxJson = reader.IsDBNull(12) ? "[]" : reader.GetString(12);
+
+            return new DocumentChunk
+            {
+                Id = reader.GetGuid(0),
+                DocumentId = reader.GetGuid(1),
+                ChunkIndex = reader.GetInt32(3),
+                PageNumber = reader.GetInt32(4),
+                ColumnIndex = reader.GetInt32(5),
+                ReadingOrder = reader.GetInt32(6),
+                CharStartIndex = reader.GetInt32(7),
+                CharEndIndex = reader.GetInt32(8),
+                BlockType = reader.IsDBNull(9) ? "paragraph" : reader.GetString(9),
+                Content = reader.IsDBNull(10) ? string.Empty : reader.GetString(10),
+                Bbox = JsonSerializer.Deserialize<BoundingBox>(bboxJson) ?? new BoundingBox(),
+                LineBboxes = JsonSerializer.Deserialize<List<LineBoundingBox>>(lineBboxJson) ?? new List<LineBoundingBox>(),
+                TokenCount = reader.GetInt32(13),
+                CreatedAt = reader.GetDateTime(14),
+            };
+        }
+
+        private static void AddParam(System.Data.Common.DbCommand cmd, string name, object value)
+        {
+            var p = cmd.CreateParameter();
+            p.ParameterName = name;
+            p.Value = value;
+            cmd.Parameters.Add(p);
+        }
+    }
+}
