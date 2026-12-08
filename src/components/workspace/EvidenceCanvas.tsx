@@ -475,6 +475,8 @@ export const EvidenceCanvas: React.FC<EvidenceCanvasProps> = ({
     return (
       <div
         key={chunk.id}
+        data-chunk-id={chunk.id}
+        data-selected={isSelected ? 'true' : 'false'}
         ref={isSelected ? selectedChunkRef : undefined}
         onClick={() => onSelectChunk?.(chunk.id)}
         className={`relative p-3.5 rounded-[1px] cursor-pointer transition-all duration-150 ${

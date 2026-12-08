@@ -390,6 +390,7 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
               </div>
               <input
                 type="range"
+                data-testid="hybrid-balance-slider"
                 min="0"
                 max="100"
                 value={denseWeight}
@@ -401,6 +402,7 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
             <div className="flex items-center justify-between text-[11px]">
               <span className="text-zinc-400">Candidates (Top-k):</span>
               <select
+                data-testid="topk-select"
                 value={topK}
                 onChange={(e) => onTopKChange(Number(e.target.value))}
                 className="bg-panel border border-panelBorder rounded-[1px] px-1.5 py-0.5 text-zinc-300 font-mono focus:outline-none focus:border-zinc-500 text-xs"

@@ -751,4 +751,114 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
 
     await page.request.delete(`/api/v1/documents/${docId}`);
   });
+
+  test('should run live hybrid RRF search from ResearchStream, update Trace scores, re-weight on slider, and jump Canvas to grounded BBox', async ({ page }) => {
+    const token = `d2-rrf-${Date.now()}`;
+    const p1 = [
+      'BT /F1 13 Tf 1 0 0 1 55 760 Tm (1. Optical Quantum Routing) Tj ET',
+      'BT /F1 10 Tf 1 0 0 1 55 715 Tm (Quantum photonic waveguide entanglement achieves deterministic routing.) Tj ET',
+    ].join('\n');
+    const p2 = [
+      'BT /F1 13 Tf 1 0 0 1 55 760 Tm (2. Shard Quorum Consensus) Tj ET',
+      'BT /F1 10 Tf 1 0 0 1 55 715 Tm (Byzantine consensus ring quorum minimizes tail failover latency cleanly.) Tj ET',
+    ].join('\n');
+
+    const objects = [
+      '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj',
+      '2 0 obj\n<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>\nendobj',
+      '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 5 0 R /Resources << /Font << /F1 7 0 R >> >> >>\nendobj',
+      '4 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 6 0 R /Resources << /Font << /F1 7 0 R >> >> >>\nendobj',
+      `5 0 obj\n<< /Length ${Buffer.byteLength(p1, 'utf8')} >>\nstream\n${p1}\nendstream\nendobj`,
+      `6 0 obj\n<< /Length ${Buffer.byteLength(p2, 'utf8')} >>\nstream\n${p2}\nendstream\nendobj`,
+      '7 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj',
+    ];
+    let pdfRaw = '%PDF-1.4\n';
+    const offsets: number[] = [0];
+    for (const obj of objects) {
+      offsets.push(Buffer.byteLength(pdfRaw, 'utf8'));
+      pdfRaw += obj + '\n';
+    }
+    const xrefOffset = Buffer.byteLength(pdfRaw, 'utf8');
+    pdfRaw += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+    for (let i = 1; i < offsets.length; i++) {
+      pdfRaw += `${String(offsets[i]).padStart(10, '0')} 0000 n \n`;
+    }
+    pdfRaw += `trailer << /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
+
+    await page.goto('/');
+
+    const uploadPromise = page.waitForResponse(
+      (res) => res.url().includes('/api/v1/documents/upload-batch') && res.request().method() === 'POST'
+    );
+    const fileName = `${token}.pdf`;
+    await page.getByRole('complementary').locator('input[type="file"]').setInputFiles({
+      name: fileName,
+      mimeType: 'application/pdf',
+      buffer: Buffer.from(pdfRaw, 'utf8'),
+    });
+    const uploadRes = await uploadPromise;
+    expect(uploadRes.status()).toBe(200);
+    const uploadJson = await uploadRes.json();
+    const docId: string = uploadJson.results?.[0]?.document?.id;
+    expect(docId).toBeTruthy();
+
+    // 1. Query Page 2 content -> EvidenceCanvas should automatically jump to Page 2 and lock BBox
+    const queryInput = page.getByTestId('research-query-input');
+    await queryInput.fill('Byzantine quorum tail failover latency');
+
+    const searchPromise1 = page.waitForResponse(
+      (res) => res.url().includes('/api/v1/hybridsearch') && res.request().method() === 'POST'
+    );
+    await page.getByTestId('run-query-button').click();
+    const searchRes1 = await searchPromise1;
+    expect(searchRes1.status()).toBe(200);
+    const searchJson1 = await searchRes1.json();
+    expect(searchJson1.rrfK).toBe(60);
+    expect(searchJson1.candidates.length).toBeGreaterThan(0);
+
+    const topCand1 = searchJson1.candidates[0];
+    expect(topCand1.chunk.pageNumber).toBe(2);
+    await expect(page.getByTestId('live-grounded-passages')).toContainText('Byzantine consensus');
+    await expect(page.getByTestId('retrieval-trace-drawer')).toContainText('RRF');
+    await expect(page.getByTestId('trace-candidate-0')).toBeVisible();
+    await expect(page.getByTestId('canvas-document-name')).toHaveText(fileName);
+    await expect(page.locator(`[data-chunk-id="${topCand1.chunk.id}"]`)).toHaveAttribute('data-selected', 'true');
+
+    // 2. Toggle scope to THIS DOC & query Page 1 content -> jumps Canvas cleanly back to Page 1
+    await page.getByTestId('search-scope-toggle').click();
+    await expect(page.getByTestId('search-scope-toggle')).toContainText('THIS DOC');
+    await queryInput.fill('Quantum photonic waveguide deterministic');
+    const searchPromise2 = page.waitForResponse(
+      (res) =>
+        res.url().includes('/api/v1/hybridsearch') &&
+        res.request().method() === 'POST' &&
+        String(res.request().postData() || '').includes('Quantum')
+    );
+    await page.getByTestId('run-query-button').click();
+    const searchRes2 = await searchPromise2;
+    const searchJson2 = await searchRes2.json();
+    const topCand2 = searchJson2.candidates[0];
+    expect(topCand2.chunk.pageNumber).toBe(1);
+    await expect(page.locator(`[data-chunk-id="${topCand2.chunk.id}"]`)).toHaveAttribute('data-selected', 'true');
+
+    // 3. Re-weight via slider -> triggers live hybrid re-scoring (100% dense / 0% sparse)
+    const slider = page.getByTestId('hybrid-balance-slider');
+    const reweightPromise = page.waitForResponse(
+      (res) =>
+        res.url().includes('/api/v1/hybridsearch') &&
+        res.request().method() === 'POST' &&
+        String(res.request().postData() || '').includes('"denseWeight":100')
+    );
+    await slider.fill('100');
+    const reweightRes = await reweightPromise;
+    const reweightJson = await reweightRes.json();
+    expect(reweightJson.effectiveDenseWeight).toBe(1);
+    expect(reweightJson.effectiveSparseWeight).toBe(0);
+
+    // 4. Reset session restores baseline view cleanly
+    await page.getByRole('button', { name: 'Reset research session' }).click();
+    await expect(page.getByText('Synthesized Response')).toBeVisible();
+
+    await page.request.delete(`/api/v1/documents/${docId}`);
+  });
 });

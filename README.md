@@ -7,7 +7,7 @@
 [![Framework](https://img.shields.io/badge/.NET-9.0%20(C%23%2013)-blue?style=flat-square)](https://dotnet.microsoft.com)
 [![Frontend](https://img.shields.io/badge/Next.js-14.2%20App%20Router-black?style=flat-square)](https://nextjs.org)
 [![Database](https://img.shields.io/badge/PostgreSQL-16%20%2B%20pgvector-blueviolet?style=flat-square)](https://github.com/pgvector/pgvector)
-[![E2E Tests](https://img.shields.io/badge/Playwright-13%2F13%20Passing-success?style=flat-square)](e2e/veritas-workspace.spec.ts)
+[![E2E Tests](https://img.shields.io/badge/Playwright-14%2F14%20Passing-success?style=flat-square)](e2e/veritas-workspace.spec.ts)
 [![Backend Tests](https://img.shields.io/badge/.NET%20xUnit-25%2F25%20Passing-success?style=flat-square)](backend/tests/Veritas.Core.Tests)
 [![Dual-Engine Parity](https://img.shields.io/badge/Dual--Engine%20Parity-11%2F11%20Verified-success?style=flat-square)](scripts/verify-parity.ts)
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-ocaq.dev-orange?style=flat-square)](https://veritas-7297.ocaq.dev/)
@@ -193,7 +193,7 @@ Everything is routed through the single unified gateway:
 
 ### End-to-End Tests (Playwright)
 ```bash
-# Run headless E2E verification (13/13 Playwright specs across .NET 9 & Cloud Parity)
+# Run headless E2E verification (14/14 Playwright specs across .NET 9 & Cloud Parity)
 npm run test:e2e
 
 # Run with interactive UI
@@ -264,6 +264,7 @@ veritas/
   - [x] Day 5: Cache-eviction `PageMetrics` hardening, persisted `cloud-store.ts` `pageMetricsByDoc` recovery, chunk/line character-offset `boundsVerified` validation, non-zero `CropBox` origin shift parity, mixed 12-page Portrait/Rotate-270/Blank stress benchmark, `CorpusView` Inspector multi-page Coordinate Switcher (`ALL`, `P1..Pn`), & Week 2 milestone freeze (`22/22` xUnit + `10/10` dual parity + `13/13` Playwright E2E on both `.NET 9 + PostgreSQL` & `Node.js pdfjs-dist`).
 - [ ] **Week 3: Hybrid Retrieval & Reciprocal Rank Fusion (RRF)**
   - [x] Day 1: PostgreSQL `search_tsv` trigger + `GIN` index (`idx_chunks_search_tsv`) & backfill (`217/217` chunks), Dual-Mode `1536d` embedding provider (`DeterministicEmbeddingService` FNV-1a unigram/bigram/trigram + optional OpenAI upgrade), SQL `pgvector` HNSW cosine + `ts_rank_cd` BM25 fusion (`RrfFusionEngine k=60`), `POST /api/v1/hybridsearch` + Next.js BFF Cloud Parity (`src/lib/hybrid-search.ts` Okapi BM25 + cosine RRF), Swagger `multipart/form-data` fix, & `25/25` xUnit + `11/11` Dual Parity + `13/13` Playwright + live `ocaq.dev` verification.
+  - [x] Day 2: Live `ResearchStream` hybrid search pipeline (`POST /api/v1/hybridsearch`), global `Cmd/Ctrl+K` focus, `ALL DOCS / THIS DOC` scope toggle, dynamic `Retrieval Trace` (`D#rank`, `S#rank`, `RRF k=60`, `AbortController` sequence guard), live debounced re-scoring on `Hybrid balance` slider / `Top-k` changes, grounded candidate click-to-jump BBox optical reticle lock (`EvidenceCanvas`), & `25/25` xUnit + `11/11` Dual Parity + `14/14` Playwright E2E across `.NET 9 + PostgreSQL` & `Node.js` Cloud Parity.
 - [ ] **Week 4: Grounded Synthesis & Interactive Streaming**
 - [ ] **Week 5: Corpus Management & Visual Coordinate Inspector**
 - [ ] **Week 6: Grounding Benchmarks, Hardening & Production Release**

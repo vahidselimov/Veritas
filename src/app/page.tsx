@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { Folder, MessageSquare, FileText, PanelLeftOpen } from 'lucide-react';
 import { AppChrome, NavTab } from '@/components/workspace/AppChrome';
 import { DocumentSidebar } from '@/components/workspace/DocumentSidebar';
@@ -9,7 +9,13 @@ import { EvidenceCanvas } from '@/components/workspace/EvidenceCanvas';
 import { CorpusView } from '@/components/workspace/CorpusView';
 import { EvalsView } from '@/components/workspace/EvalsView';
 import { ConfigView } from '@/components/workspace/ConfigView';
-import type { CoordinateCacheDto, DocumentChunkDto, PageMetricDto } from '@/types/document';
+import type {
+  CoordinateCacheDto,
+  DocumentChunkDto,
+  HybridSearchResponseDto,
+  PageMetricDto,
+  SearchCandidateDto,
+} from '@/types/document';
 
 export default function Home() {
   const [activeTab, setActiveTab] = useState<NavTab>('WORKSPACE');
@@ -26,6 +32,7 @@ export default function Home() {
   const [pageChunks, setPageChunks] = useState<DocumentChunkDto[]>([]);
   const [pageMetric, setPageMetric] = useState<PageMetricDto | null>(null);
   const [selectedChunkId, setSelectedChunkId] = useState<string | null>(null);
+  const preferredChunkIdRef = useRef<string | null>(null);
   const [cacheTelemetry, setCacheTelemetry] = useState<{
     cacheHit: boolean;
     lookupMs: number;
@@ -34,6 +41,15 @@ export default function Home() {
   const [latencyMs, setLatencyMs] = useState(14);
   const [mobilePane, setMobilePane] = useState<'sources' | 'chat' | 'canvas'>('chat');
   const [isTabletDrawerOpen, setIsTabletDrawerOpen] = useState(false);
+
+  const [searchScope, setSearchScope] = useState<'corpus' | 'document'>('corpus');
+  const [searchResult, setSearchResult] = useState<HybridSearchResponseDto | null>(null);
+  const [isSearching, setIsSearching] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const [activeCandidateIdx, setActiveCandidateIdx] = useState<number | null>(null);
+  const lastSubmittedQueryRef = useRef<string | null>(null);
+  const searchSeqRef = useRef(0);
+  const searchAbortRef = useRef<AbortController | null>(null);
 
   const fetchCoordinates = useCallback(async (docId: string, page: number) => {
     try {
@@ -55,7 +71,12 @@ export default function Home() {
           columnCount: data.columnCount || 1,
         });
         setLatencyMs(Math.max(1, Math.round(data.lookupMs)));
-        if (data.chunks && data.chunks.length > 0) {
+
+        const preferred = preferredChunkIdRef.current;
+        if (preferred && data.chunks?.some((c) => c.id === preferred)) {
+          setSelectedChunkId(preferred);
+          preferredChunkIdRef.current = null;
+        } else if (data.chunks && data.chunks.length > 0) {
           setSelectedChunkId(data.chunks[0].id);
         } else {
           setSelectedChunkId(null);
@@ -73,8 +94,11 @@ export default function Home() {
   }, [selectedDocId, currentPage, fetchCoordinates]);
 
   // Sənəd seçildikdə məlumatları və koordinat keşini dinamik yenilə
-  const handleSelectDoc = async (docId: string, preferredPage?: number) => {
-    setActiveCitation(null);
+  const handleSelectDoc = async (docId: string, preferredPage?: number, preservePreferredChunk = false) => {
+    if (!preservePreferredChunk) {
+      preferredChunkIdRef.current = null;
+      setActiveCitation(null);
+    }
     setMobilePane('canvas');
     setIsTabletDrawerOpen(false);
     try {
@@ -88,7 +112,7 @@ export default function Home() {
         setTotalPages(doc.totalPages || 1);
         setSelectedDocId(docId);
         setCurrentPage(targetPage);
-        if (name === 'cuda_kernel.pdf' && targetPage === 4) {
+        if (!preservePreferredChunk && name === 'cuda_kernel.pdf' && targetPage === 4) {
           setActiveCitation(1);
         }
         return;
@@ -98,6 +122,130 @@ export default function Home() {
     }
     setSelectedDocId(docId);
     setCurrentPage(preferredPage ?? 1);
+  };
+
+  const handleJumpToCandidate = async (candidate: SearchCandidateDto, index: number) => {
+    setActiveCandidateIdx(index);
+    setMobilePane('canvas');
+    preferredChunkIdRef.current = candidate.chunk.id;
+
+    const targetDocId = candidate.chunk.documentId;
+    const targetPage = Math.max(1, candidate.chunk.pageNumber || 1);
+
+    if (candidate.documentName === 'cuda_kernel.pdf' && targetPage === 4) {
+      const citIdx =
+        candidate.chunk.chunkIndex === 112
+          ? 1
+          : candidate.chunk.chunkIndex === 115
+          ? 2
+          : candidate.chunk.chunkIndex === 119
+          ? 3
+          : (index % 3) + 1;
+      setActiveCitation(citIdx);
+    } else {
+      setActiveCitation(null);
+    }
+
+    if (targetDocId === selectedDocId && targetPage === currentPage) {
+      setSelectedChunkId(candidate.chunk.id);
+      preferredChunkIdRef.current = null;
+      return;
+    }
+
+    await handleSelectDoc(targetDocId, targetPage, true);
+  };
+
+  const executeHybridSearch = useCallback(
+    async (
+      query: string,
+      weights: { denseWeight: number; topK: number; scope: 'corpus' | 'document'; docId: string },
+      jumpToFirst: boolean
+    ) => {
+      const trimmed = query.trim();
+      if (!trimmed) return;
+
+      const seq = ++searchSeqRef.current;
+      searchAbortRef.current?.abort();
+      const controller = new AbortController();
+      searchAbortRef.current = controller;
+
+      setIsSearching(true);
+      setSearchError(null);
+      try {
+        const res = await fetch('/api/v1/hybridsearch', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            query: trimmed,
+            denseWeight: weights.denseWeight,
+            topK: weights.topK,
+            documentId: weights.scope === 'document' && weights.docId !== 'cuda_kernel'
+              ? weights.docId
+              : null,
+          }),
+          signal: controller.signal,
+          cache: 'no-store',
+        });
+
+        if (!res.ok) {
+          throw new Error(`Search failed (${res.status})`);
+        }
+
+        const data: HybridSearchResponseDto = await res.json();
+        if (seq !== searchSeqRef.current) return;
+
+        setSearchResult(data);
+        setLatencyMs(Math.max(1, Math.round(data.lookupMs)));
+
+        if (jumpToFirst && data.candidates.length > 0) {
+          await handleJumpToCandidate(data.candidates[0], 0);
+        } else if (data.candidates.length === 0) {
+          setActiveCandidateIdx(null);
+        }
+      } catch (err: unknown) {
+        if (err instanceof Error && err.name === 'AbortError') return;
+        if (seq !== searchSeqRef.current) return;
+        const msg = err instanceof Error ? err.message : 'Hybrid retrieval error';
+        setSearchError(msg);
+      } finally {
+        if (seq === searchSeqRef.current) {
+          setIsSearching(false);
+        }
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [selectedDocId, currentPage]
+  );
+
+  const handleSubmitQuery = async (query: string) => {
+    lastSubmittedQueryRef.current = query;
+    await executeHybridSearch(
+      query,
+      { denseWeight, topK, scope: searchScope, docId: selectedDocId },
+      true
+    );
+  };
+
+  // Live re-score open hybrid query when slider, Top-k, or scope changes
+  useEffect(() => {
+    const activeQuery = lastSubmittedQueryRef.current;
+    if (!activeQuery) return;
+    const timer = setTimeout(() => {
+      executeHybridSearch(
+        activeQuery,
+        { denseWeight, topK, scope: searchScope, docId: selectedDocId },
+        false
+      );
+    }, 180);
+    return () => clearTimeout(timer);
+  }, [denseWeight, topK, searchScope, selectedDocId, executeHybridSearch]);
+
+  const handleClearSession = () => {
+    lastSubmittedQueryRef.current = null;
+    setSearchResult(null);
+    setSearchError(null);
+    setActiveCandidateIdx(null);
+    setActiveCitation(null);
   };
 
   const handleCitationClick = (citationIndex: number) => {
@@ -239,8 +387,18 @@ export default function Home() {
               <ResearchStream
                 activeCitation={activeCitation}
                 onCitationClick={handleCitationClick}
-                onClearSession={() => setActiveCitation(null)}
-                onSubmitQuery={(q) => console.log('Query submitted:', q)}
+                onClearSession={handleClearSession}
+                onSubmitQuery={handleSubmitQuery}
+                searchResult={searchResult}
+                isSearching={isSearching}
+                searchError={searchError}
+                searchScope={searchScope}
+                onSearchScopeChange={setSearchScope}
+                activeDocumentName={documentName}
+                denseWeight={denseWeight}
+                topK={topK}
+                activeCandidateIdx={activeCandidateIdx}
+                onSelectCandidate={handleJumpToCandidate}
                 className={mobilePane === 'chat' ? 'flex' : 'hidden md:flex'}
               />
 
