@@ -50,6 +50,14 @@ export default function Home() {
   const lastSubmittedQueryRef = useRef<string | null>(null);
   const searchSeqRef = useRef(0);
   const searchAbortRef = useRef<AbortController | null>(null);
+  const reweightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const selectedDocIdRef = useRef(selectedDocId);
+  const currentPageRef = useRef(currentPage);
+
+  useEffect(() => {
+    selectedDocIdRef.current = selectedDocId;
+    currentPageRef.current = currentPage;
+  }, [selectedDocId, currentPage]);
 
   const fetchCoordinates = useCallback(async (docId: string, page: number) => {
     try {
@@ -146,7 +154,7 @@ export default function Home() {
       setActiveCitation(null);
     }
 
-    if (targetDocId === selectedDocId && targetPage === currentPage) {
+    if (targetDocId === selectedDocIdRef.current && targetPage === currentPageRef.current) {
       setSelectedChunkId(candidate.chunk.id);
       preferredChunkIdRef.current = null;
       return;
@@ -154,6 +162,9 @@ export default function Home() {
 
     await handleSelectDoc(targetDocId, targetPage, true);
   };
+
+  const handleJumpToCandidateRef = useRef(handleJumpToCandidate);
+  handleJumpToCandidateRef.current = handleJumpToCandidate;
 
   const executeHybridSearch = useCallback(
     async (
@@ -198,7 +209,7 @@ export default function Home() {
         setLatencyMs(Math.max(1, Math.round(data.lookupMs)));
 
         if (jumpToFirst && data.candidates.length > 0) {
-          await handleJumpToCandidate(data.candidates[0], 0);
+          await handleJumpToCandidateRef.current(data.candidates[0], 0);
         } else if (data.candidates.length === 0) {
           setActiveCandidateIdx(null);
         }
@@ -213,11 +224,18 @@ export default function Home() {
         }
       }
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [selectedDocId, currentPage]
+    []
   );
 
+  const clearPendingReweightTimer = () => {
+    if (reweightTimerRef.current) {
+      clearTimeout(reweightTimerRef.current);
+      reweightTimerRef.current = null;
+    }
+  };
+
   const handleSubmitQuery = async (query: string) => {
+    clearPendingReweightTimer();
     lastSubmittedQueryRef.current = query;
     await executeHybridSearch(
       query,
@@ -226,22 +244,37 @@ export default function Home() {
     );
   };
 
+  // Scope changes re-trigger search only when narrowed to THIS DOC
+  const scopedDocKey = searchScope === 'document' ? selectedDocId : null;
+
   // Live re-score open hybrid query when slider, Top-k, or scope changes
   useEffect(() => {
-    const activeQuery = lastSubmittedQueryRef.current;
-    if (!activeQuery) return;
-    const timer = setTimeout(() => {
+    if (!lastSubmittedQueryRef.current) return;
+    clearPendingReweightTimer();
+    reweightTimerRef.current = setTimeout(() => {
+      reweightTimerRef.current = null;
+      const latestQuery = lastSubmittedQueryRef.current;
+      if (!latestQuery) return;
       executeHybridSearch(
-        activeQuery,
-        { denseWeight, topK, scope: searchScope, docId: selectedDocId },
+        latestQuery,
+        {
+          denseWeight,
+          topK,
+          scope: searchScope,
+          docId: scopedDocKey ?? 'cuda_kernel',
+        },
         false
       );
     }, 180);
-    return () => clearTimeout(timer);
-  }, [denseWeight, topK, searchScope, selectedDocId, executeHybridSearch]);
+    return clearPendingReweightTimer;
+  }, [denseWeight, topK, searchScope, scopedDocKey, executeHybridSearch]);
 
   const handleClearSession = () => {
+    clearPendingReweightTimer();
+    searchSeqRef.current++;
+    searchAbortRef.current?.abort();
     lastSubmittedQueryRef.current = null;
+    setIsSearching(false);
     setSearchResult(null);
     setSearchError(null);
     setActiveCandidateIdx(null);

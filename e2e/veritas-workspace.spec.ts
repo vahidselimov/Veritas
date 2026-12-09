@@ -802,6 +802,19 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
     const docId: string = uploadJson.results?.[0]?.document?.id;
     expect(docId).toBeTruthy();
 
+    const hybridRequests: string[] = [];
+    const failedHybridRequests: string[] = [];
+    page.on('request', (req) => {
+      if (req.url().includes('/api/v1/hybridsearch') && req.method() === 'POST') {
+        hybridRequests.push(String(req.postData() || ''));
+      }
+    });
+    page.on('requestfailed', (req) => {
+      if (req.url().includes('/api/v1/hybridsearch')) {
+        failedHybridRequests.push(`${req.failure()?.errorText ?? 'failed'}:${req.postData() || ''}`);
+      }
+    });
+
     // 1. Query Page 2 content -> EvidenceCanvas should automatically jump to Page 2 and lock BBox
     const queryInput = page.getByTestId('research-query-input');
     await queryInput.fill('Byzantine quorum tail failover latency');
@@ -823,8 +836,12 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
     await expect(page.getByTestId('trace-candidate-0')).toBeVisible();
     await expect(page.getByTestId('canvas-document-name')).toHaveText(fileName);
     await expect(page.locator(`[data-chunk-id="${topCand1.chunk.id}"]`)).toHaveAttribute('data-selected', 'true');
+    // Confirm page transition (p.1 -> p.2) does not fire a spurious duplicate hybrid search
+    await page.waitForTimeout(260);
+    expect(hybridRequests).toHaveLength(1);
+    await expect(page.getByTestId('run-query-button')).toBeEnabled();
 
-    // 2. Toggle scope to THIS DOC & query Page 1 content -> jumps Canvas cleanly back to Page 1
+    // 2. Toggle scope to THIS DOC & immediately query Page 1 -> pending debounce must not abort new query
     await page.getByTestId('search-scope-toggle').click();
     await expect(page.getByTestId('search-scope-toggle')).toContainText('THIS DOC');
     await queryInput.fill('Quantum photonic waveguide deterministic');
@@ -840,6 +857,9 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
     const topCand2 = searchJson2.candidates[0];
     expect(topCand2.chunk.pageNumber).toBe(1);
     await expect(page.locator(`[data-chunk-id="${topCand2.chunk.id}"]`)).toHaveAttribute('data-selected', 'true');
+    await page.waitForTimeout(260);
+    expect(failedHybridRequests).toHaveLength(0);
+    expect(hybridRequests).toHaveLength(2);
 
     // 3. Re-weight via slider -> triggers live hybrid re-scoring (100% dense / 0% sparse)
     const slider = page.getByTestId('hybrid-balance-slider');
