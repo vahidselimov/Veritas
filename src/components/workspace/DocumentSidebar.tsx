@@ -31,9 +31,20 @@ interface DocumentSidebarProps {
   onDenseWeightChange: (weight: number) => void;
   topK: number;
   onTopKChange: (k: number) => void;
+  selectedBlockTypes?: string[];
+  onBlockTypesChange?: (types: string[]) => void;
+  enableRerank?: boolean;
+  onEnableRerankChange?: (enabled: boolean) => void;
   className?: string;
   onCloseDrawer?: () => void;
 }
+
+const BLOCK_FILTER_CHIPS: ReadonlyArray<{ id: string; label: string }> = [
+  { id: 'heading', label: 'HEAD' },
+  { id: 'equation', label: 'EQ' },
+  { id: 'table', label: 'TBL' },
+  { id: 'code', label: 'CODE' },
+];
 
 export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
   selectedDocId,
@@ -42,6 +53,10 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
   onDenseWeightChange,
   topK,
   onTopKChange,
+  selectedBlockTypes = [],
+  onBlockTypesChange,
+  enableRerank = true,
+  onEnableRerankChange,
   className = '',
   onCloseDrawer,
 }) => {
@@ -413,11 +428,69 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
               </select>
             </div>
 
+            {onBlockTypesChange && (
+              <div className="space-y-1">
+                <span className="text-[11px] text-zinc-400 block">Block filter:</span>
+                <div className="flex flex-wrap gap-1 font-mono text-[10px]">
+                  <button
+                    type="button"
+                    data-testid="block-filter-all"
+                    onClick={() => onBlockTypesChange([])}
+                    className={`px-1.5 py-0.5 rounded-[1px] border transition ${
+                      selectedBlockTypes.length === 0
+                        ? 'bg-zinc-200 text-black border-zinc-200 font-semibold'
+                        : 'bg-panel text-zinc-400 border-panelBorder hover:border-zinc-500'
+                    }`}
+                  >
+                    ALL
+                  </button>
+                  {BLOCK_FILTER_CHIPS.map((chip) => {
+                    const active = selectedBlockTypes.includes(chip.id);
+                    return (
+                      <button
+                        key={chip.id}
+                        type="button"
+                        data-testid={`block-filter-${chip.id}`}
+                        onClick={() => {
+                          if (active) {
+                            onBlockTypesChange(
+                              selectedBlockTypes.filter((t) => t !== chip.id)
+                            );
+                          } else {
+                            onBlockTypesChange([...selectedBlockTypes, chip.id]);
+                          }
+                        }}
+                        className={`px-1.5 py-0.5 rounded-[1px] border transition ${
+                          active
+                            ? 'bg-accent/20 text-amber-200 border-accent font-semibold'
+                            : 'bg-panel text-zinc-400 border-panelBorder hover:border-zinc-500'
+                        }`}
+                      >
+                        {chip.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             <div className="flex items-center justify-between text-[11px]">
               <span className="text-zinc-400">Reranker:</span>
-              <span className="text-zinc-300 font-mono text-[10px]">
-                bge-reranker-large
-              </span>
+              {onEnableRerankChange ? (
+                <select
+                  data-testid="reranker-select"
+                  value={enableRerank ? 'on' : 'off'}
+                  onChange={(e) => onEnableRerankChange(e.target.value === 'on')}
+                  className="bg-panel border border-panelBorder rounded-[1px] px-1.5 py-0.5 text-zinc-300 font-mono focus:outline-none focus:border-zinc-500 text-[10px]"
+                >
+                  <option value="on">cross-proximity-v1</option>
+                  <option value="off">OFF (RRF k=60 only)</option>
+                </select>
+              ) : (
+                <span className="text-zinc-300 font-mono text-[10px]">
+                  cross-proximity-v1
+                </span>
+              )}
             </div>
           </div>
         )}

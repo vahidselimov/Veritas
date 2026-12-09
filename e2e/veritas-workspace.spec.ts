@@ -881,4 +881,95 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
 
     await page.request.delete(`/api/v1/documents/${docId}`);
   });
+
+  test('should filter hybrid search by blockTypes, toggle second-stage reranker, and highlight query hits on Canvas', async ({ page }) => {
+    const token = `d3-rerank-${Date.now()}`;
+    const p1 = [
+      'BT /F1 13 Tf 1 0 0 1 55 760 Tm (1. Kernel Memory Topology) Tj ET',
+      'BT /F1 10 Tf 1 0 0 1 55 715 Tm (Standard drivers allocate memory with page faults under load.) Tj ET',
+      'BT /F1 10 Tf 1 0 0 1 55 670 Tm (return cudaHostAllocRing(&ringPtr, bytes, cudaHostAllocMapped);) Tj ET',
+    ].join('\n');
+
+    const objects = [
+      '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj',
+      '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj',
+      '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>\nendobj',
+      `4 0 obj\n<< /Length ${Buffer.byteLength(p1, 'utf8')} >>\nstream\n${p1}\nendstream\nendobj`,
+      '5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj',
+    ];
+    let pdfRaw = '%PDF-1.4\n';
+    const offsets: number[] = [0];
+    for (const obj of objects) {
+      offsets.push(Buffer.byteLength(pdfRaw, 'utf8'));
+      pdfRaw += obj + '\n';
+    }
+    const xrefOffset = Buffer.byteLength(pdfRaw, 'utf8');
+    pdfRaw += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+    for (let i = 1; i < offsets.length; i++) {
+      pdfRaw += `${String(offsets[i]).padStart(10, '0')} 0000 n \n`;
+    }
+    pdfRaw += `trailer << /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
+
+    await page.goto('/');
+
+    const uploadPromise = page.waitForResponse(
+      (res) => res.url().includes('/api/v1/documents/upload-batch') && res.request().method() === 'POST'
+    );
+    await page.getByRole('complementary').locator('input[type="file"]').setInputFiles({
+      name: `${token}.pdf`,
+      mimeType: 'application/pdf',
+      buffer: Buffer.from(pdfRaw, 'utf8'),
+    });
+    const uploadRes = await uploadPromise;
+    expect(uploadRes.status()).toBe(200);
+    const uploadJson = await uploadRes.json();
+    const docId: string = uploadJson.results?.[0]?.document?.id;
+    expect(docId).toBeTruthy();
+
+    // 1. Run live query -> verify reranker active & query-hit highlight on EvidenceCanvas
+    await page.getByTestId('search-scope-toggle').click();
+    const queryInput = page.getByTestId('research-query-input');
+    await queryInput.fill('cudaHostAllocRing cudaHostAllocMapped');
+    const searchPromise1 = page.waitForResponse(
+      (res) => res.url().includes('/api/v1/hybridsearch') && res.request().method() === 'POST'
+    );
+    await page.getByTestId('run-query-button').click();
+    const res1 = await searchPromise1;
+    expect(res1.status()).toBe(200);
+    const json1 = await res1.json();
+    expect(json1.reranked).toBe(true);
+    expect(json1.rerankerModel).toBe('veritas-cross-proximity-v1');
+    await expect(page.getByTestId('rerank-status-badge')).toHaveText('RERANK: ON');
+    await expect(page.getByTestId('query-hit-highlight').first()).toBeVisible();
+
+    // 2. Narrow to CODE blocks via block-filter-code
+    const filterPromise = page.waitForResponse(
+      (res) =>
+        res.url().includes('/api/v1/hybridsearch') &&
+        res.request().method() === 'POST' &&
+        String(res.request().postData() || '').includes('"code"')
+    );
+    await page.getByTestId('block-filter-code').click();
+    const filterRes = await filterPromise;
+    expect(filterRes.status()).toBe(200);
+    const filterJson = await filterRes.json();
+    expect(filterJson.candidates.length).toBeGreaterThan(0);
+    expect(filterJson.candidates.every((c: { chunk: { blockType: string } }) => c.chunk.blockType.toLowerCase() === 'code')).toBe(true);
+
+    // 3. Toggle Reranker OFF -> confirms enableRerank: false & RERANK: OFF badge
+    const offPromise = page.waitForResponse(
+      (res) =>
+        res.url().includes('/api/v1/hybridsearch') &&
+        res.request().method() === 'POST' &&
+        String(res.request().postData() || '').includes('"enableRerank":false')
+    );
+    await page.getByTestId('reranker-select').selectOption('off');
+    const offRes = await offPromise;
+    expect(offRes.status()).toBe(200);
+    const offJson = await offRes.json();
+    expect(offJson.reranked).toBe(false);
+    await expect(page.getByTestId('rerank-status-badge')).toHaveText('RERANK: OFF');
+
+    await page.request.delete(`/api/v1/documents/${docId}`);
+  });
 });

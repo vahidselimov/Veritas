@@ -34,6 +34,7 @@ interface EvidenceCanvasProps {
   } | null;
   selectedChunkId?: string | null;
   onSelectChunk?: (chunkId: string) => void;
+  queryHitTerms?: string[];
   className?: string;
 }
 
@@ -161,6 +162,38 @@ function partitionFlowSegments(
   return segments;
 }
 
+function renderTextWithQueryHits(
+  text: string,
+  terms: string[]
+): React.ReactNode {
+  if (!terms || terms.length === 0) return text;
+  const escaped = terms
+    .map((t) => t.trim())
+    .filter((t) => t.length >= 2)
+    .map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  if (escaped.length === 0) return text;
+
+  const regex = new RegExp(`\\b(${escaped.join('|')})\\b`, 'gi');
+  const parts = text.split(regex);
+  if (parts.length <= 1) return text;
+
+  const termSet = new Set(terms.map((t) => t.toLowerCase()));
+  return parts.map((part, idx) =>
+    termSet.has(part.toLowerCase()) ? (
+      <mark
+        key={`qhit-${idx}`}
+        data-testid="query-hit-highlight"
+        data-query-hit="true"
+        className="bg-accent/35 text-zinc-950 border-b-[1.5px] border-accent px-0.5 rounded-[1px]"
+      >
+        {part}
+      </mark>
+    ) : (
+      <React.Fragment key={`qhit-${idx}`}>{part}</React.Fragment>
+    )
+  );
+}
+
 function renderTextWithHighlightedSpans(
   text: string,
   textGlobalStart: number,
@@ -222,6 +255,7 @@ export const EvidenceCanvas: React.FC<EvidenceCanvasProps> = ({
   cacheTelemetry = null,
   selectedChunkId = null,
   onSelectChunk,
+  queryHitTerms = [],
   className = '',
 }) => {
   const canvasScrollRef = useRef<HTMLDivElement>(null);
@@ -392,6 +426,18 @@ export const EvidenceCanvas: React.FC<EvidenceCanvasProps> = ({
     const chunkSpanCount = getChunkSpans(chunk).length;
 
     const renderBodyContent = () => {
+      const renderChunkInline = (text: string, globalStart: number) =>
+        normalizedSpanQuery
+          ? renderTextWithHighlightedSpans(
+              text,
+              globalStart,
+              matchedSpans,
+              normalizedSpanQuery
+            )
+          : isSelected && queryHitTerms.length > 0
+          ? renderTextWithQueryHits(text, queryHitTerms)
+          : text;
+
       if (
         normalizedType === 'table' &&
         chunk.lineBboxes &&
@@ -409,12 +455,7 @@ export const EvidenceCanvas: React.FC<EvidenceCanvasProps> = ({
               if (!rowText) return null;
               return (
                 <div key={`${chunk.id}-row-${rIdx}`} className="py-0.5 whitespace-pre-wrap">
-                  {renderTextWithHighlightedSpans(
-                    rowText,
-                    lb.charStart,
-                    matchedSpans,
-                    normalizedSpanQuery
-                  )}
+                  {renderChunkInline(rowText, lb.charStart)}
                 </div>
               );
             })}
@@ -422,12 +463,7 @@ export const EvidenceCanvas: React.FC<EvidenceCanvasProps> = ({
         );
       }
 
-      const inlineBody = renderTextWithHighlightedSpans(
-        chunk.content,
-        chunk.charStartIndex,
-        matchedSpans,
-        normalizedSpanQuery
-      );
+      const inlineBody = renderChunkInline(chunk.content, chunk.charStartIndex);
 
       if (normalizedType === 'equation') {
         return (

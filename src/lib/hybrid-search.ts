@@ -170,6 +170,7 @@ export function fuseRrfResults(
     const sparseTerm =
       cand.sparseRank != null && wSparse > 0 ? wSparse / (rrfK + cand.sparseRank) : 0;
     cand.rrfScore = Number((denseTerm + sparseTerm).toFixed(8));
+    cand.finalScore = cand.rrfScore;
   }
 
   return Array.from(merged.values())
@@ -187,6 +188,122 @@ export function fuseRrfResults(
     .slice(0, effectiveK);
 }
 
+/**
+ * Deterministic second-stage reranker synced with .NET RrfFusionEngine.ApplySecondStageRerank.
+ */
+export function applySecondStageRerank(
+  candidates: SearchCandidateDto[],
+  query: string,
+  enableRerank = true
+): SearchCandidateDto[] {
+  if (candidates.length === 0) return candidates;
+
+  const safeLower = (query || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const queryTerms = Array.from(new Set(safeLower.match(LEXICAL_TOKEN_REGEX) ?? []));
+
+  let maxRrf = 0;
+  for (const c of candidates) {
+    if (c.rrfScore > maxRrf) maxRrf = c.rrfScore;
+  }
+  if (maxRrf <= 0) maxRrf = 1.0;
+
+  for (const cand of candidates) {
+    const contentLower = (cand.chunk.content || '').toLowerCase().replace(/\s+/g, ' ');
+    const docTokens = contentLower.match(LEXICAL_TOKEN_REGEX) ?? [];
+    const docSet = new Set(docTokens);
+
+    const matched = queryTerms.filter((t) => docSet.has(t));
+    cand.matchedTerms = matched;
+
+    const coverageScore =
+      queryTerms.length > 0 ? 0.25 * (matched.length / queryTerms.length) : 0;
+
+    let phraseScore = 0;
+    if (queryTerms.length > 1 && safeLower) {
+      if (contentLower.includes(safeLower)) {
+        phraseScore = 0.35;
+      } else {
+        let bigramHits = 0;
+        const totalBigrams = queryTerms.length - 1;
+        for (let i = 0; i < totalBigrams; i++) {
+          if (contentLower.includes(`${queryTerms[i]} ${queryTerms[i + 1]}`)) {
+            bigramHits++;
+          }
+        }
+        if (totalBigrams > 0) {
+          phraseScore = 0.25 * (bigramHits / totalBigrams);
+        }
+      }
+    } else if (matched.length === 1) {
+      phraseScore = 0.15;
+    }
+
+    let proximityScore = 0;
+    if (matched.length >= 2) {
+      const matchedSet = new Set(matched);
+      const positions = new Map<string, number>();
+      let minSpan = Number.POSITIVE_INFINITY;
+      for (let idx = 0; idx < docTokens.length; idx++) {
+        const tok = docTokens[idx];
+        if (!matchedSet.has(tok)) continue;
+        positions.set(tok, idx);
+        if (positions.size === matchedSet.size) {
+          let minPos = idx;
+          for (const p of positions.values()) {
+            if (p < minPos) minPos = p;
+          }
+          const span = idx - minPos + 1;
+          if (span < minSpan) minSpan = span;
+        }
+      }
+      if (Number.isFinite(minSpan)) {
+        const extraGap = Math.max(0, minSpan - matched.length);
+        proximityScore = 0.3 / (1.0 + extraGap * 0.2);
+      }
+    } else if (matched.length === 1) {
+      proximityScore = 0.1;
+    }
+
+    const blockType = (cand.chunk.blockType || 'paragraph').trim().toLowerCase();
+    const structuralPrior =
+      blockType === 'heading'
+        ? 0.1
+        : blockType === 'equation' ||
+          blockType === 'table' ||
+          blockType === 'code' ||
+          blockType === 'caption'
+        ? 0.09
+        : blockType === 'header_footer'
+        ? 0.0
+        : 0.06;
+
+    const rawRerank = Math.max(
+      0,
+      Math.min(1, coverageScore + phraseScore + proximityScore + structuralPrior)
+    );
+    cand.rerankScore = Number(rawRerank.toFixed(6));
+
+    const normalizedRrf = cand.rrfScore / maxRrf;
+    cand.finalScore = enableRerank
+      ? Number((0.6 * normalizedRrf + 0.4 * cand.rerankScore).toFixed(6))
+      : Number(normalizedRrf.toFixed(6));
+  }
+
+  if (!enableRerank) {
+    return candidates;
+  }
+
+  return [...candidates].sort((a, b) => {
+    const finDiff = (b.finalScore ?? 0) - (a.finalScore ?? 0);
+    if (finDiff !== 0) return finDiff;
+    if (b.rrfScore !== a.rrfScore) return b.rrfScore - a.rrfScore;
+    if (a.chunk.pageNumber !== b.chunk.pageNumber) {
+      return a.chunk.pageNumber - b.chunk.pageNumber;
+    }
+    return a.chunk.chunkIndex - b.chunk.chunkIndex;
+  });
+}
+
 export function searchHybridInMemoryCorpus(
   corpus: Array<{ chunk: DocumentChunkDto; documentName: string }>,
   options: {
@@ -196,6 +313,8 @@ export function searchHybridInMemoryCorpus(
     topK?: number;
     documentId?: string | null;
     blockTypes?: string[] | null;
+    enableRerank?: boolean;
+    rrfK?: number;
   }
 ): HybridSearchResponseDto {
   const startMs = performance.now();
@@ -204,6 +323,8 @@ export function searchHybridInMemoryCorpus(
     options.denseWeight ?? 0.65
   );
   const boundedTopK = Math.max(1, Math.min(200, Math.round(options.topK ?? 40)));
+  const boundedRrfK = Math.max(10, Math.min(200, Math.round(options.rrfK ?? DEFAULT_RRF_K)));
+  const enableRerank = options.enableRerank !== false;
   const poolSize = Math.max(40, Math.min(250, boundedTopK * 2));
 
   const blockFilter =
@@ -310,7 +431,8 @@ export function searchHybridInMemoryCorpus(
     }
   }
 
-  const candidates = fuseRrfResults(denseRanked, sparseRanked, wDense, boundedTopK, DEFAULT_RRF_K);
+  const fused = fuseRrfResults(denseRanked, sparseRanked, wDense, boundedTopK, boundedRrfK);
+  const candidates = applySecondStageRerank(fused, safeQuery, enableRerank);
   const consideredIds = new Set<string>();
   for (const d of denseRanked) consideredIds.add(d.chunk.id);
   for (const s of sparseRanked) consideredIds.add(s.chunk.id);
@@ -320,9 +442,11 @@ export function searchHybridInMemoryCorpus(
     query: safeQuery,
     effectiveDenseWeight: wDense,
     effectiveSparseWeight: wSparse,
-    rrfK: DEFAULT_RRF_K,
+    rrfK: boundedRrfK,
     topK: boundedTopK,
     engine: 'node-cosine+bm25-rrf (deterministic-fnv1a-1536d)',
+    reranked: enableRerank,
+    rerankerModel: enableRerank ? 'veritas-cross-proximity-v1' : 'disabled',
     lookupMs,
     totalCandidatesConsidered: consideredIds.size,
     candidates,
@@ -336,6 +460,8 @@ export function searchCloudCorpusHybrid(options: {
   topK?: number;
   documentId?: string | null;
   blockTypes?: string[] | null;
+  enableRerank?: boolean;
+  rrfK?: number;
 }): HybridSearchResponseDto {
   return searchHybridInMemoryCorpus(getCloudCorpusChunks(), options);
 }

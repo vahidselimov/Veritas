@@ -92,5 +92,59 @@ namespace Veritas.Core.Tests
             Assert.EndsWith("]", literal);
             Assert.Equal(1536, literal.Split(',').Length);
         }
+
+        [Fact]
+        public void SecondStageRerankerBoostsExactPhraseAndProximityOverScatter()
+        {
+            var scattered = new DocumentChunk
+            {
+                Id = Guid.NewGuid(),
+                ChunkIndex = 0,
+                PageNumber = 1,
+                BlockType = "paragraph",
+                Content = "Ring structures exist in many algebraic fields whereas pinned memory happens separately.",
+            };
+            var exactPhrase = new DocumentChunk
+            {
+                Id = Guid.NewGuid(),
+                ChunkIndex = 1,
+                PageNumber = 2,
+                BlockType = "heading",
+                Content = "Custom Pinned Memory Ring Buffer Allocation",
+            };
+
+            // Give scattered slightly higher initial RRF rank (Rank 1 vs Rank 2)
+            var candidates = RrfFusionEngine.Fuse(
+                new List<RrfFusionEngine.RankedEntry>
+                {
+                    new(scattered, "doc.pdf", Rank: 1, Score: 0.90),
+                    new(exactPhrase, "doc.pdf", Rank: 2, Score: 0.88),
+                },
+                new List<RrfFusionEngine.RankedEntry>
+                {
+                    new(scattered, "doc.pdf", Rank: 1, Score: 12.0),
+                    new(exactPhrase, "doc.pdf", Rank: 2, Score: 11.8),
+                },
+                rawDenseWeight: 65,
+                topK: 10);
+
+            var reranked = RrfFusionEngine.ApplySecondStageRerank(
+                candidates,
+                "pinned memory ring buffer",
+                enableRerank: true);
+
+            Assert.Equal(2, reranked.Count);
+            Assert.Equal(exactPhrase.Id, reranked[0].Chunk.Id);
+            Assert.True(reranked[0].RerankScore > reranked[1].RerankScore);
+            Assert.Contains("pinned", reranked[0].MatchedTerms);
+            Assert.Contains("buffer", reranked[0].MatchedTerms);
+
+            // Disabling rerank preserves raw RRF order (scattered stays #1)
+            var rawOrder = RrfFusionEngine.ApplySecondStageRerank(
+                candidates,
+                "pinned memory ring buffer",
+                enableRerank: false);
+            Assert.Equal(scattered.Id, rawOrder[0].Chunk.Id);
+        }
     }
 }

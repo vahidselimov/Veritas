@@ -7,9 +7,9 @@
 [![Framework](https://img.shields.io/badge/.NET-9.0%20(C%23%2013)-blue?style=flat-square)](https://dotnet.microsoft.com)
 [![Frontend](https://img.shields.io/badge/Next.js-14.2%20App%20Router-black?style=flat-square)](https://nextjs.org)
 [![Database](https://img.shields.io/badge/PostgreSQL-16%20%2B%20pgvector-blueviolet?style=flat-square)](https://github.com/pgvector/pgvector)
-[![E2E Tests](https://img.shields.io/badge/Playwright-14%2F14%20Passing-success?style=flat-square)](e2e/veritas-workspace.spec.ts)
-[![Backend Tests](https://img.shields.io/badge/.NET%20xUnit-25%2F25%20Passing-success?style=flat-square)](backend/tests/Veritas.Core.Tests)
-[![Dual-Engine Parity](https://img.shields.io/badge/Dual--Engine%20Parity-11%2F11%20Verified-success?style=flat-square)](scripts/verify-parity.ts)
+[![E2E Tests](https://img.shields.io/badge/Playwright-15%2F15%20Passing-success?style=flat-square)](e2e/veritas-workspace.spec.ts)
+[![Backend Tests](https://img.shields.io/badge/.NET%20xUnit-26%2F26%20Passing-success?style=flat-square)](backend/tests/Veritas.Core.Tests)
+[![Dual-Engine Parity](https://img.shields.io/badge/Dual--Engine%20Parity-12%2F12%20Verified-success?style=flat-square)](scripts/verify-parity.ts)
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-ocaq.dev-orange?style=flat-square)](https://veritas-7297.ocaq.dev/)
 [![Architecture](https://img.shields.io/badge/UI%20Design-Swiss%20Grid%20Obsidian-orange?style=flat-square)]()
 [![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
@@ -100,6 +100,7 @@ flowchart LR
   $$Score_{RRF}(d) = w_{dense} \cdot \frac{1}{60 + R_{dense}(d)} + w_{sparse} \cdot \frac{1}{60 + R_{sparse}(d)}$$
 - **Dual-Mode `IEmbeddingProvider`:** Deterministic FNV-1a signed feature-hashing (`1536d` unigrams, bigrams & char 3-grams, bit-identical across `.NET 9` & `Node.js`) works zero-key out of the box, with automatic upgrade to OpenAI `text-embedding-3-small` when `OPENAI_API_KEY` is configured.
 - **Cloud-Parity Okapi BM25 + Cosine (`POST /api/v1/hybridsearch`):** Runs real `pgvector + tsvector` SQL locally and mirrors exact Okapi BM25 (`k1=1.2, b=0.75`) + `1536d` cosine RRF via [hybrid-search.ts](src/lib/hybrid-search.ts) in cloud standby mode (`ocaq.dev`), honoring dynamic `Dense % / BM25 %` weighting, `Top-k` caps, and optional `documentId`/`blockTypes` filters.
+- **Interactive Workspace Retrieval & Trace Jump (`ResearchStream` <-> `EvidenceCanvas`):** Supports `Cmd/Ctrl+K` focus, `ALL DOCS / THIS DOC` scope toggling, auto-expanding `Retrieval Trace` cards (`D#rank`, `S#rank`, `RRF` score), `[1]..[3]` click-to-jump `#F59E0B` BBox reticle locking, and debounced live re-scoring with sequence/abort race-condition protection.
 
 ### 3. Strict Anti-AI Engineering Design (Swiss Grid)
 - **Zero generic AI tropes:** No neon purple/pink gradients, no glassmorphism backdrop blur, no whimsical pulse animations, and no bubbly rounded corners.
@@ -177,7 +178,7 @@ Everything is routed through the single unified gateway:
 | Target Surface | URL | Description |
 | :--- | :--- | :--- |
 | **Workspace UI** | [http://localhost:3000](http://localhost:3000) | 3-Pane Swiss Grid Deep Research Canvas |
-| **API Swagger UI** | [http://localhost:3000/swagger](http://localhost:3000/swagger) | Interactive OpenAPI / Swagger Documentation |
+| **API Swagger UI** | [http://localhost:3000/swagger](http://localhost:3000/swagger) | Interactive OpenAPI / Swagger Documentation (local `.NET 9` core; standby on Cloud Preview) |
 | **Documents API** | [http://localhost:3000/api/v1/documents](http://localhost:3000/api/v1/documents) | Document collection, lookup & deletion (`DELETE /{id}`) |
 | **Batch Ingestion API** | `POST /api/v1/documents/upload-batch` | Multi-file upload, SHA-256 dedup, security & OCR checks |
 | **Document Summary** | [http://localhost:3000/api/v1/documents/summary](http://localhost:3000/api/v1/documents/summary) | Corpus stats (chunks, XY-Cut columns, char spans) |
@@ -193,7 +194,7 @@ Everything is routed through the single unified gateway:
 
 ### End-to-End Tests (Playwright)
 ```bash
-# Run headless E2E verification (14/14 Playwright specs across .NET 9 & Cloud Parity)
+# Run headless E2E verification (15/15 Playwright specs across .NET 9 & Cloud Parity)
 npm run test:e2e
 
 # Run with interactive UI
@@ -205,10 +206,10 @@ npx playwright test --ui
 # Verify .NET solution compiles cleanly
 dotnet build backend/Veritas.slnx
 
-# Run .NET 9 xUnit regression suite (25/25 tests)
+# Run .NET 9 xUnit regression suite (26/26 tests)
 npm run test:backend
 
-# Verify Node.js pdfjs-dist & RRF <-> .NET 9 PdfPig & pgvector parity (11/11 fixtures)
+# Verify Node.js pdfjs-dist & RRF <-> .NET 9 PdfPig & pgvector parity (12/12 fixtures)
 npm run test:parity
 
 # Query health probe
@@ -264,7 +265,8 @@ veritas/
   - [x] Day 5: Cache-eviction `PageMetrics` hardening, persisted `cloud-store.ts` `pageMetricsByDoc` recovery, chunk/line character-offset `boundsVerified` validation, non-zero `CropBox` origin shift parity, mixed 12-page Portrait/Rotate-270/Blank stress benchmark, `CorpusView` Inspector multi-page Coordinate Switcher (`ALL`, `P1..Pn`), & Week 2 milestone freeze (`22/22` xUnit + `10/10` dual parity + `13/13` Playwright E2E on both `.NET 9 + PostgreSQL` & `Node.js pdfjs-dist`).
 - [ ] **Week 3: Hybrid Retrieval & Reciprocal Rank Fusion (RRF)**
   - [x] Day 1: PostgreSQL `search_tsv` trigger + `GIN` index (`idx_chunks_search_tsv`) & backfill (`217/217` chunks), Dual-Mode `1536d` embedding provider (`DeterministicEmbeddingService` FNV-1a unigram/bigram/trigram + optional OpenAI upgrade), SQL `pgvector` HNSW cosine + `ts_rank_cd` BM25 fusion (`RrfFusionEngine k=60`), `POST /api/v1/hybridsearch` + Next.js BFF Cloud Parity (`src/lib/hybrid-search.ts` Okapi BM25 + cosine RRF), Swagger `multipart/form-data` fix, & `25/25` xUnit + `11/11` Dual Parity + `13/13` Playwright + live `ocaq.dev` verification.
-  - [x] Day 2: Live `ResearchStream` hybrid search pipeline (`POST /api/v1/hybridsearch`), global `Cmd/Ctrl+K` focus, `ALL DOCS / THIS DOC` scope toggle, dynamic `Retrieval Trace` (`D#rank`, `S#rank`, `RRF k=60`, `AbortController` sequence guard), live debounced re-scoring on `Hybrid balance` slider / `Top-k` changes, grounded candidate click-to-jump BBox optical reticle lock (`EvidenceCanvas`), & `25/25` xUnit + `11/11` Dual Parity + `14/14` Playwright E2E across `.NET 9 + PostgreSQL` & `Node.js` Cloud Parity.
+  - [x] Day 2: Live `ResearchStream` hybrid search pipeline (`POST /api/v1/hybridsearch`), global `Cmd/Ctrl+K` focus, `ALL DOCS / THIS DOC` scope toggle, dynamic `Retrieval Trace` (`D#rank`, `S#rank`, `RRF k=60`, `AbortController` sequence guard + debounce cancellation hardening), live debounced re-scoring on `Hybrid balance` slider / `Top-k` changes, grounded candidate click-to-jump BBox optical reticle lock (`EvidenceCanvas`), & `25/25` xUnit + `11/11` Dual Parity + `14/14` Playwright E2E + live `ocaq.dev` verification.
+  - [x] Day 3: Deterministic Second-Stage Cross-Proximity Reranker (`veritas-cross-proximity-v1` across `.NET 9 RrfFusionEngine.ApplySecondStageRerank` & `Node.js applySecondStageRerank` with `enableRerank` + configurable `rrfK`), Workspace `Block filter` chips (`ALL | HEAD | EQ | TBL | CODE`), `Reranker` toggle (`RERANK: ON/OFF`), `ResearchStream` excerpt + `EvidenceCanvas` `#F59E0B` `query-hit-highlight` sub-line highlighting, & `26/26` xUnit + `12/12` Parity + `15/15` Playwright E2E passing.
 - [ ] **Week 4: Grounded Synthesis & Interactive Streaming**
 - [ ] **Week 5: Corpus Management & Visual Coordinate Inspector**
 - [ ] **Week 6: Grounding Benchmarks, Hardening & Production Release**

@@ -10,6 +10,8 @@ interface HybridSearchPayload {
   topK?: number;
   documentId?: string | null;
   blockTypes?: string[] | null;
+  enableRerank?: boolean;
+  rrfK?: number;
 }
 
 export async function POST(req: NextRequest) {
@@ -50,6 +52,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(data, {
         headers: {
           'X-Veritas-RRF-K': res.headers.get('X-Veritas-RRF-K') || '60',
+          'X-Veritas-Reranked': res.headers.get('X-Veritas-Reranked') || 'true',
           'X-Veritas-Search-Engine': 'dotnet-pgvector',
         },
       });
@@ -65,11 +68,14 @@ export async function POST(req: NextRequest) {
     topK: body.topK,
     documentId: body.documentId ?? null,
     blockTypes: body.blockTypes ?? null,
+    enableRerank: body.enableRerank,
+    rrfK: body.rrfK,
   });
 
   return NextResponse.json(cloudResult, {
     headers: {
       'X-Veritas-RRF-K': String(cloudResult.rrfK),
+      'X-Veritas-Reranked': cloudResult.reranked ? 'true' : 'false',
       'X-Veritas-Search-Engine': 'node-cloud-parity',
     },
   });

@@ -92,6 +92,7 @@ namespace Veritas.Core.Infrastructure.Services
                     : 0.0;
 
                 cand.RrfScore = Math.Round(denseTerm + sparseTerm, 8);
+                cand.FinalScore = cand.RrfScore;
             }
 
             return merged.Values
@@ -101,6 +102,126 @@ namespace Veritas.Core.Infrastructure.Services
                 .ThenBy(c => c.Chunk.PageNumber)
                 .ThenBy(c => c.Chunk.ChunkIndex)
                 .Take(effectiveK)
+                .ToList();
+        }
+
+        private static readonly Regex RerankTokenRegex = new("[a-z0-9]{2,}", RegexOptions.Compiled);
+
+        public static List<SearchCandidate> ApplySecondStageRerank(
+            List<SearchCandidate> candidates,
+            string query,
+            bool enableRerank = true)
+        {
+            if (candidates.Count == 0) return candidates;
+
+            string safeLower = Regex.Replace((query ?? string.Empty).Trim().ToLowerInvariant(), @"\s+", " ");
+            var queryTerms = RerankTokenRegex.Matches(safeLower)
+                .Select(m => m.Value)
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+
+            double maxRrf = candidates.Max(c => c.RrfScore);
+            if (maxRrf <= 0.0) maxRrf = 1.0;
+
+            foreach (var cand in candidates)
+            {
+                string contentLower = Regex.Replace((cand.Chunk.Content ?? string.Empty).ToLowerInvariant(), @"\s+", " ");
+                var docTokens = RerankTokenRegex.Matches(contentLower).Select(m => m.Value).ToList();
+                var docSet = new HashSet<string>(docTokens, StringComparer.Ordinal);
+
+                var matched = queryTerms.Where(t => docSet.Contains(t)).ToList();
+                cand.MatchedTerms = matched;
+
+                double coverageScore = queryTerms.Count > 0
+                    ? 0.25 * ((double)matched.Count / queryTerms.Count)
+                    : 0.0;
+
+                double phraseScore = 0.0;
+                if (queryTerms.Count > 1 && !string.IsNullOrEmpty(safeLower))
+                {
+                    if (contentLower.Contains(safeLower, StringComparison.Ordinal))
+                    {
+                        phraseScore = 0.35;
+                    }
+                    else
+                    {
+                        int bigramHits = 0;
+                        int totalBigrams = queryTerms.Count - 1;
+                        for (int i = 0; i < totalBigrams; i++)
+                        {
+                            if (contentLower.Contains($"{queryTerms[i]} {queryTerms[i + 1]}", StringComparison.Ordinal))
+                            {
+                                bigramHits++;
+                            }
+                        }
+                        if (totalBigrams > 0)
+                        {
+                            phraseScore = 0.25 * ((double)bigramHits / totalBigrams);
+                        }
+                    }
+                }
+                else if (matched.Count == 1)
+                {
+                    phraseScore = 0.15;
+                }
+
+                double proximityScore = 0.0;
+                if (matched.Count >= 2)
+                {
+                    var matchedSet = new HashSet<string>(matched, StringComparer.Ordinal);
+                    var positions = new Dictionary<string, int>(StringComparer.Ordinal);
+                    int minSpan = int.MaxValue;
+                    for (int idx = 0; idx < docTokens.Count; idx++)
+                    {
+                        string tok = docTokens[idx];
+                        if (!matchedSet.Contains(tok)) continue;
+                        positions[tok] = idx;
+                        if (positions.Count == matchedSet.Count)
+                        {
+                            int span = idx - positions.Values.Min() + 1;
+                            if (span < minSpan) minSpan = span;
+                        }
+                    }
+                    if (minSpan < int.MaxValue)
+                    {
+                        int extraGap = Math.Max(0, minSpan - matched.Count);
+                        proximityScore = 0.30 / (1.0 + extraGap * 0.20);
+                    }
+                }
+                else if (matched.Count == 1)
+                {
+                    proximityScore = 0.10;
+                }
+
+                string blockType = (cand.Chunk.BlockType ?? "paragraph").Trim().ToLowerInvariant();
+                double structuralPrior = blockType switch
+                {
+                    "heading" => 0.10,
+                    "equation" or "table" or "code" or "caption" => 0.09,
+                    "header_footer" => 0.0,
+                    _ => 0.06,
+                };
+
+                cand.RerankScore = Math.Round(
+                    Math.Clamp(coverageScore + phraseScore + proximityScore + structuralPrior, 0.0, 1.0),
+                    6);
+
+                double normalizedRrf = cand.RrfScore / maxRrf;
+                cand.FinalScore = enableRerank
+                    ? Math.Round(0.60 * normalizedRrf + 0.40 * cand.RerankScore, 6)
+                    : Math.Round(normalizedRrf, 6);
+            }
+
+            if (!enableRerank)
+            {
+                return candidates;
+            }
+
+            return candidates
+                .OrderByDescending(c => c.FinalScore)
+                .ThenByDescending(c => c.RrfScore)
+                .ThenBy(c => c.Chunk.PageNumber)
+                .ThenBy(c => c.Chunk.ChunkIndex)
                 .ToList();
         }
     }
@@ -134,7 +255,9 @@ namespace Veritas.Core.Infrastructure.Services
                 topK,
                 documentId: null,
                 blockTypes: null,
-                cancellationToken);
+                enableRerank: true,
+                rrfK: RrfFusionEngine.DefaultRrfK,
+                cancellationToken: cancellationToken);
             return res.Candidates;
         }
 
@@ -145,11 +268,14 @@ namespace Veritas.Core.Infrastructure.Services
             int topK = 40,
             Guid? documentId = null,
             IReadOnlyCollection<string>? blockTypes = null,
+            bool enableRerank = true,
+            int rrfK = RrfFusionEngine.DefaultRrfK,
             CancellationToken cancellationToken = default)
         {
             var sw = Stopwatch.StartNew();
             var (wDense, wSparse) = RrfFusionEngine.NormalizeWeights(denseWeight);
             int boundedTopK = Math.Clamp(topK, 1, 200);
+            int boundedRrfK = Math.Clamp(rrfK, 10, 200);
             int poolSize = Math.Clamp(boundedTopK * 2, 40, 250);
 
             string safeQuery = query?.Trim() ?? string.Empty;
@@ -210,7 +336,9 @@ namespace Veritas.Core.Infrastructure.Services
                 sparseResults,
                 wDense,
                 boundedTopK,
-                RrfFusionEngine.DefaultRrfK);
+                boundedRrfK);
+
+            var ranked = RrfFusionEngine.ApplySecondStageRerank(fused, safeQuery, enableRerank);
 
             sw.Stop();
 
@@ -224,12 +352,14 @@ namespace Veritas.Core.Infrastructure.Services
                 Query = safeQuery,
                 EffectiveDenseWeight = wDense,
                 EffectiveSparseWeight = wSparse,
-                RrfK = RrfFusionEngine.DefaultRrfK,
+                RrfK = boundedRrfK,
                 TopK = boundedTopK,
                 Engine = $"pgvector-hnsw+tsvector-rrf ({_embeddingProvider.ProviderName})",
+                Reranked = enableRerank,
+                RerankerModel = enableRerank ? "veritas-cross-proximity-v1" : "disabled",
                 LookupMs = Math.Round(sw.Elapsed.TotalMilliseconds, 3),
                 TotalCandidatesConsidered = totalConsidered,
-                Candidates = fused,
+                Candidates = ranked,
             };
         }
 

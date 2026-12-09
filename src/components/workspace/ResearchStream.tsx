@@ -31,6 +31,37 @@ interface ResearchStreamProps {
   className?: string;
 }
 
+function renderHighlightedExcerpt(
+  text: string,
+  matchedTerms?: string[]
+): React.ReactNode {
+  if (!matchedTerms || matchedTerms.length === 0) return text;
+  const escaped = matchedTerms
+    .map((t) => t.trim())
+    .filter((t) => t.length >= 2)
+    .map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  if (escaped.length === 0) return text;
+
+  const regex = new RegExp(`\\b(${escaped.join('|')})\\b`, 'gi');
+  const parts = text.split(regex);
+  if (parts.length <= 1) return text;
+
+  const termSet = new Set(matchedTerms.map((t) => t.toLowerCase()));
+  return parts.map((part, idx) =>
+    termSet.has(part.toLowerCase()) ? (
+      <mark
+        key={`ex-${idx}`}
+        data-testid="excerpt-hit-highlight"
+        className="bg-accent/25 text-amber-200 px-0.5 rounded-[1px]"
+      >
+        {part}
+      </mark>
+    ) : (
+      <React.Fragment key={`ex-${idx}`}>{part}</React.Fragment>
+    )
+  );
+}
+
 export const ResearchStream: React.FC<ResearchStreamProps> = ({
   activeCitation,
   onCitationClick,
@@ -102,6 +133,18 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
           </span>
         </div>
         <div className="flex items-center gap-3 text-xs font-mono shrink-0">
+          {searchResult && (
+            <span
+              data-testid="rerank-status-badge"
+              className={`text-[10px] px-1.5 py-0.5 border rounded-[1px] ${
+                searchResult.reranked !== false
+                  ? 'border-accent/50 text-amber-200 bg-accent/10'
+                  : 'border-panelBorder text-zinc-400 bg-obsidian'
+              }`}
+            >
+              {searchResult.reranked !== false ? 'RERANK: ON' : 'RERANK: OFF'}
+            </span>
+          )}
           <span className="text-zinc-500 text-[11px]">
             {searchResult ? (
               <>
@@ -238,7 +281,7 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
                         </span>
                       </div>
                       <p className="text-[13px] text-zinc-200 leading-relaxed select-text">
-                        {excerpt}
+                        {renderHighlightedExcerpt(excerpt, cand.matchedTerms)}
                         <button
                           type="button"
                           data-testid={`search-citation-${idx + 1}`}
@@ -406,8 +449,13 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
                                     }`}
                                   />
                                 </div>
-                                <div className="text-zinc-200 font-semibold mt-0.5">
-                                  RRF {cand.rrfScore.toFixed(5)}
+                                <div className="text-zinc-200 font-semibold mt-0.5 flex items-center justify-between gap-1">
+                                  <span>RRF {cand.rrfScore.toFixed(5)}</span>
+                                  {typeof cand.rerankScore === 'number' && (
+                                    <span className="text-[10px] text-amber-300 font-normal">
+                                      RR {cand.rerankScore.toFixed(2)}
+                                    </span>
+                                  )}
                                 </div>
                                 <div className="text-[10px] text-zinc-400 mt-0.5">
                                   D#{cand.denseRank ?? '-'} ({cand.denseScore.toFixed(2)}) • S#

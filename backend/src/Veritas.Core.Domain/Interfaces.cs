@@ -96,6 +96,9 @@ namespace Veritas.Core.Domain.Interfaces
         public double DenseScore { get; set; }
         public double SparseScore { get; set; }
         public double RrfScore { get; set; }
+        public double RerankScore { get; set; }
+        public double FinalScore { get; set; }
+        public List<string> MatchedTerms { get; set; } = new();
         public int? DenseRank { get; set; }
         public int? SparseRank { get; set; }
     }
@@ -108,6 +111,8 @@ namespace Veritas.Core.Domain.Interfaces
         public int RrfK { get; set; } = 60;
         public int TopK { get; set; }
         public string Engine { get; set; } = "pgvector-hnsw+tsvector-rrf";
+        public bool Reranked { get; set; } = true;
+        public string RerankerModel { get; set; } = "veritas-cross-proximity-v1";
         public double LookupMs { get; set; }
         public int TotalCandidatesConsidered { get; set; }
         public List<SearchCandidate> Candidates { get; set; } = new();
@@ -138,6 +143,8 @@ namespace Veritas.Core.Domain.Interfaces
             int topK = 40,
             Guid? documentId = null,
             IReadOnlyCollection<string>? blockTypes = null,
+            bool enableRerank = true,
+            int rrfK = 60,
             CancellationToken cancellationToken = default
         );
     }

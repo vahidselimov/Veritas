@@ -43,6 +43,8 @@ export default function Home() {
   const [isTabletDrawerOpen, setIsTabletDrawerOpen] = useState(false);
 
   const [searchScope, setSearchScope] = useState<'corpus' | 'document'>('corpus');
+  const [selectedBlockTypes, setSelectedBlockTypes] = useState<string[]>([]);
+  const [enableRerank, setEnableRerank] = useState<boolean>(true);
   const [searchResult, setSearchResult] = useState<HybridSearchResponseDto | null>(null);
   const [isSearching, setIsSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
@@ -169,7 +171,14 @@ export default function Home() {
   const executeHybridSearch = useCallback(
     async (
       query: string,
-      weights: { denseWeight: number; topK: number; scope: 'corpus' | 'document'; docId: string },
+      weights: {
+        denseWeight: number;
+        topK: number;
+        scope: 'corpus' | 'document';
+        docId: string;
+        blockTypes: string[];
+        enableRerank: boolean;
+      },
       jumpToFirst: boolean
     ) => {
       const trimmed = query.trim();
@@ -193,6 +202,8 @@ export default function Home() {
             documentId: weights.scope === 'document' && weights.docId !== 'cuda_kernel'
               ? weights.docId
               : null,
+            blockTypes: weights.blockTypes.length > 0 ? weights.blockTypes : null,
+            enableRerank: weights.enableRerank,
           }),
           signal: controller.signal,
           cache: 'no-store',
@@ -239,15 +250,23 @@ export default function Home() {
     lastSubmittedQueryRef.current = query;
     await executeHybridSearch(
       query,
-      { denseWeight, topK, scope: searchScope, docId: selectedDocId },
+      {
+        denseWeight,
+        topK,
+        scope: searchScope,
+        docId: selectedDocId,
+        blockTypes: selectedBlockTypes,
+        enableRerank,
+      },
       true
     );
   };
 
   // Scope changes re-trigger search only when narrowed to THIS DOC
   const scopedDocKey = searchScope === 'document' ? selectedDocId : null;
+  const blockTypesKey = selectedBlockTypes.join(',');
 
-  // Live re-score open hybrid query when slider, Top-k, or scope changes
+  // Live re-score open hybrid query when slider, Top-k, block filter, reranker, or scope changes
   useEffect(() => {
     if (!lastSubmittedQueryRef.current) return;
     clearPendingReweightTimer();
@@ -262,12 +281,14 @@ export default function Home() {
           topK,
           scope: searchScope,
           docId: scopedDocKey ?? 'cuda_kernel',
+          blockTypes: blockTypesKey ? blockTypesKey.split(',') : [],
+          enableRerank,
         },
         false
       );
     }, 180);
     return clearPendingReweightTimer;
-  }, [denseWeight, topK, searchScope, scopedDocKey, executeHybridSearch]);
+  }, [denseWeight, topK, searchScope, scopedDocKey, blockTypesKey, enableRerank, executeHybridSearch]);
 
   const handleClearSession = () => {
     clearPendingReweightTimer();
@@ -408,6 +429,10 @@ export default function Home() {
                 onDenseWeightChange={setDenseWeight}
                 topK={topK}
                 onTopKChange={setTopK}
+                selectedBlockTypes={selectedBlockTypes}
+                onBlockTypesChange={setSelectedBlockTypes}
+                enableRerank={enableRerank}
+                onEnableRerankChange={setEnableRerank}
                 onCloseDrawer={() => setIsTabletDrawerOpen(false)}
                 className={
                   isTabletDrawerOpen
@@ -452,6 +477,12 @@ export default function Home() {
                 cacheTelemetry={cacheTelemetry}
                 selectedChunkId={selectedChunkId}
                 onSelectChunk={setSelectedChunkId}
+                queryHitTerms={
+                  searchResult
+                    ? searchResult.candidates[activeCandidateIdx ?? 0]?.matchedTerms ??
+                      (searchResult.query.toLowerCase().match(/[a-z0-9]{2,}/g) ?? [])
+                    : []
+                }
                 className={mobilePane === 'canvas' ? 'flex' : 'hidden md:flex'}
               />
             </div>

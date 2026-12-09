@@ -110,6 +110,9 @@ export interface SearchCandidateDto {
   denseScore: number;
   sparseScore: number;
   rrfScore: number;
+  rerankScore?: number;
+  finalScore?: number;
+  matchedTerms?: string[];
   denseRank?: number | null;
   sparseRank?: number | null;
 }
@@ -121,6 +124,8 @@ export interface HybridSearchResponseDto {
   rrfK: number;
   topK: number;
   engine: string;
+  reranked?: boolean;
+  rerankerModel?: string;
   lookupMs: number;
   totalCandidatesConsidered: number;
   candidates: SearchCandidateDto[];

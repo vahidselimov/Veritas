@@ -15,6 +15,8 @@ namespace Veritas.Core.Api.Controllers
         public int TopK { get; set; } = 40;
         public Guid? DocumentId { get; set; }
         public List<string>? BlockTypes { get; set; }
+        public bool EnableRerank { get; set; } = true;
+        public int RrfK { get; set; } = 60;
     }
 
     [ApiController]
@@ -45,9 +47,12 @@ namespace Veritas.Core.Api.Controllers
                 request.TopK,
                 request.DocumentId,
                 request.BlockTypes,
+                request.EnableRerank,
+                request.RrfK,
                 cancellationToken);
 
             Response.Headers["X-Veritas-RRF-K"] = result.RrfK.ToString();
+            Response.Headers["X-Veritas-Reranked"] = result.Reranked ? "true" : "false";
             Response.Headers["X-Veritas-Search-Ms"] = result.LookupMs.ToString("F3", System.Globalization.CultureInfo.InvariantCulture);
 
             return Ok(result);

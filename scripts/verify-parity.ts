@@ -620,10 +620,97 @@ async function main() {
           scoreDelta < 1e-4,
           `Expected C#/TS deterministic 1536d vector parity, delta=${scoreDelta}`
         );
+
+        // 3) Reranker & blockTypes filter parity check
+        const rerankedRes = await fetch(`${coreApiUrl}/api/v1/hybridsearch`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            query: queryText,
+            denseWeight: 0.65,
+            topK: 10,
+            documentId: uploadedId,
+            blockTypes: ['paragraph'],
+            enableRerank: true,
+          }),
+        });
+        assert.equal(rerankedRes.status, 200);
+        const dotnetReranked = (await rerankedRes.json()) as HybridSearchResponseDto;
+        assert.equal(dotnetReranked.reranked, true);
+        assert.ok(dotnetReranked.candidates.length >= 1);
+        assert.ok(
+          dotnetReranked.candidates.every((c) => c.chunk.blockType.toLowerCase() === 'paragraph'),
+          'Expected blockTypes=paragraph filter on .NET 9'
+        );
+        assert.ok((dotnetReranked.candidates[0].rerankScore ?? 0) > 0);
       } finally {
         await fetch(`${coreApiUrl}/api/v1/documents/${uploadedId}`, { method: 'DELETE' });
       }
     }
+    passedCases++;
+  }
+
+  // 12. Node.js Second-Stage Reranker & blockTypes deterministic parity check
+  {
+    const { searchHybridInMemoryCorpus } = await import('../src/lib/hybrid-search');
+    const corpusChunks = [
+      {
+        documentName: 'rerank.pdf',
+        chunk: {
+          id: 'c-scatter',
+          documentId: 'doc-r',
+          chunkIndex: 0,
+          pageNumber: 1,
+          content: 'Many fields exist while pinned hardware and ring components operate separately.',
+          bbox: { x: 0.1, y: 0.2, w: 0.5, h: 0.05 },
+          tokenCount: 11,
+          charStartIndex: 0,
+          charEndIndex: 79,
+          readingOrder: 0,
+          columnIndex: 0,
+          blockType: 'paragraph',
+        },
+      },
+      {
+        documentName: 'rerank.pdf',
+        chunk: {
+          id: 'c-phrase',
+          documentId: 'doc-r',
+          chunkIndex: 1,
+          pageNumber: 2,
+          content: 'Pinned memory ring buffer transfers avoid kernel page faults.',
+          bbox: { x: 0.1, y: 0.3, w: 0.5, h: 0.05 },
+          tokenCount: 9,
+          charStartIndex: 80,
+          charEndIndex: 140,
+          readingOrder: 1,
+          columnIndex: 0,
+          blockType: 'code',
+        },
+      },
+    ];
+    const rerankOn = searchHybridInMemoryCorpus(corpusChunks, {
+      query: 'pinned memory ring buffer',
+      denseWeight: 65,
+      topK: 10,
+      enableRerank: true,
+    });
+    assert.equal(rerankOn.reranked, true);
+    assert.equal(rerankOn.rerankerModel, 'veritas-cross-proximity-v1');
+    assert.equal(rerankOn.candidates[0].chunk.id, 'c-phrase');
+    assert.ok((rerankOn.candidates[0].rerankScore ?? 0) > (rerankOn.candidates[1].rerankScore ?? 0));
+    assert.ok(rerankOn.candidates[0].matchedTerms?.includes('buffer'));
+
+    const codeFiltered = searchHybridInMemoryCorpus(corpusChunks, {
+      query: 'pinned memory ring buffer',
+      denseWeight: 65,
+      topK: 10,
+      blockTypes: ['code'],
+      enableRerank: false,
+    });
+    assert.equal(codeFiltered.reranked, false);
+    assert.equal(codeFiltered.candidates.length, 1);
+    assert.equal(codeFiltered.candidates[0].chunk.id, 'c-phrase');
     passedCases++;
   }
 
