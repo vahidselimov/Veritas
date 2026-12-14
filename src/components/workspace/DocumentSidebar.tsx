@@ -91,8 +91,8 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
       const res = await fetch('/api/v1/documents', { cache: 'no-store' });
       if (res.ok) {
         const data: UploadedDocumentDto[] = await res.json();
-        if (Array.isArray(data) && data.length > 0) {
-          setLiveDocs(data.map(mapDocToItem));
+        if (Array.isArray(data)) {
+          if (data.length > 0) setLiveDocs(data.map(mapDocToItem));
           // A deleted document must not stay in the search selection.
           onIncludedDocIdsChange((ids) => {
             const kept = ids.filter((id) => data.some((d) => d.id === id));

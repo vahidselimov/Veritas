@@ -11,7 +11,7 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
     await expect(banner).toContainText('VERITAS');
     await expect(banner).toContainText('CORPUS');
     await expect(banner).toContainText('Coordinates synced');
-    await expect(banner).toContainText('1,480');
+    await expect(page.getByTestId('header-chunk-count')).toHaveText(/^[\d,]+$/);
     await expect(page.locator('body')).toHaveCSS('font-family', /^"IBM Plex Sans"/);
 
     // 2. Sol Sənəd Paneli
@@ -63,7 +63,7 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
     // Corpus tabına keçid
     await page.getByRole('button', { name: 'Corpus' }).click();
     await expect(page.getByText('CORPUS MANAGEMENT & CHUNK COORDINATE INSPECTOR')).toBeVisible();
-    await expect(page.getByText('TOTAL STORAGE: 9.94 MB')).toBeVisible();
+    await expect(page.getByTestId('corpus-total-storage')).toBeVisible();
 
     // Benchmarks tabına keçid
     await page.getByRole('button', { name: 'Benchmarks' }).click();
@@ -1196,6 +1196,82 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
       await page.getByTestId('search-scope-toggle').click();
       await expect(page.getByTestId(`doc-include-${ids[0]}`)).not.toBeChecked();
       await expect(page.getByTestId('search-scope-toggle')).toHaveText('SCOPE: ALL DOCS');
+    } finally {
+      for (const id of ids) await page.request.delete(`/api/v1/documents/${id}`);
+    }
+  });
+
+  const uploadNotes = async (page: import('@playwright/test').Page, names: string[]) => {
+    const stamp = `corpus${Date.now()}`;
+    const ids: string[] = [];
+    for (const name of names) {
+      const res = await page.request.post('/api/v1/documents/upload-batch', {
+        multipart: {
+          files: {
+            name: `${stamp}-${name}.md`,
+            mimeType: 'text/markdown',
+            buffer: Buffer.from(`# Note\n\nThe ${stamp} ${name} note describes a lease renewal.`),
+          },
+        },
+      });
+      ids.push((await res.json()).results[0].document.id);
+    }
+    return ids;
+  };
+
+  const summaries = async (page: import('@playwright/test').Page) =>
+    (await (await page.request.get('/api/v1/documents/summary')).json()) as Array<{
+      id: string;
+      chunkCount: number;
+      fileSizeBytes: number;
+    }>;
+
+  test('should delete the selected documents only after confirmation', async ({ page }) => {
+    const ids = await uploadNotes(page, ['one', 'two']);
+    try {
+      await page.goto('/');
+      await page.getByRole('button', { name: 'Corpus' }).click();
+      for (const id of ids) await page.getByTestId(`corpus-select-${id}`).check();
+
+      await page.getByTestId('corpus-delete-selected').click();
+      await page.getByTestId('corpus-delete-cancel').click();
+      expect((await summaries(page)).filter((d) => ids.includes(d.id))).toHaveLength(2);
+
+      await page.getByTestId('corpus-delete-selected').click();
+      await page.getByTestId('corpus-delete-confirm').click();
+      for (const id of ids) await expect(page.getByTestId(`corpus-select-${id}`)).toHaveCount(0);
+      expect((await summaries(page)).filter((d) => ids.includes(d.id))).toHaveLength(0);
+    } finally {
+      for (const id of ids) await page.request.delete(`/api/v1/documents/${id}`);
+    }
+  });
+
+  test('should search the documents selected in the Corpus screen', async ({ page }) => {
+    const ids = await uploadNotes(page, ['picked']);
+    try {
+      await page.goto('/');
+      await page.getByRole('button', { name: 'Corpus' }).click();
+      await page.getByTestId(`corpus-select-${ids[0]}`).check();
+      await page.getByTestId('corpus-search-selected').click();
+
+      await expect(page.getByTestId('search-scope-toggle')).toHaveText('SCOPE: 1 DOC');
+      await expect(page.getByTestId(`doc-include-${ids[0]}`)).toBeChecked();
+    } finally {
+      for (const id of ids) await page.request.delete(`/api/v1/documents/${id}`);
+    }
+  });
+
+  test('should show the real corpus size in the header and Corpus screen', async ({ page }) => {
+    const ids = await uploadNotes(page, ['counted']);
+    try {
+      const docs = await summaries(page);
+      const chunks = docs.reduce((sum, d) => sum + d.chunkCount, 0);
+      const megabytes = docs.reduce((sum, d) => sum + d.fileSizeBytes, 0) / (1024 * 1024);
+      await page.goto('/');
+      await expect(page.getByTestId('header-chunk-count')).toHaveText(chunks.toLocaleString('en-US'));
+      await expect(page.getByTestId('corpus-tab-count')).toHaveText(String(docs.length));
+      await page.getByRole('button', { name: 'Corpus' }).click();
+      await expect(page.getByTestId('corpus-total-storage')).toHaveText(`TOTAL STORAGE: ${megabytes.toFixed(2)} MB`);
     } finally {
       for (const id of ids) await page.request.delete(`/api/v1/documents/${id}`);
     }

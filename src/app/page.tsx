@@ -13,6 +13,7 @@ import { ConfigView } from '@/components/workspace/ConfigView';
 import type {
   CoordinateCacheDto,
   DocumentChunkDto,
+  DocumentSummaryDto,
   HybridSearchResponseDto,
   PageMetricDto,
   SearchCandidateDto,
@@ -51,6 +52,7 @@ export default function Home() {
   const [searchError, setSearchError] = useState<string | null>(null);
   const [activeCandidateId, setActiveCandidateId] = useState<string | null>(null);
   const [includedDocIds, setIncludedDocIds] = useState<string[]>([]);
+  const [summaries, setSummaries] = useState<DocumentSummaryDto[] | null>(null);
   const chat = useGroundedChat(
     searchResult,
     includedDocIds.length > 0 ? includedDocIds : searchScope === 'document' ? [selectedDocId] : null
@@ -104,6 +106,20 @@ export default function Home() {
       setCacheTelemetry(null);
     }
   }, []);
+
+  const refreshSummaries = useCallback(async () => {
+    try {
+      const res = await fetch('/api/v1/documents/summary', { cache: 'no-store' });
+      if (res.ok) setSummaries(await res.json());
+    } catch {
+      // The header shows "-" until the corpus can be read
+    }
+  }, []);
+
+  // Uploads happen on other screens, so the totals are re-read on every tab change
+  useEffect(() => {
+    refreshSummaries();
+  }, [activeTab, selectedDocId, refreshSummaries]);
 
   useEffect(() => {
     fetchCoordinates(selectedDocId, currentPage);
@@ -337,6 +353,25 @@ export default function Home() {
     setZoomPercent(100);
   }, []);
 
+  const handleSearchFromCorpus = (docIds: string[]) => {
+    setIncludedDocIds(docIds);
+    setActiveTab('WORKSPACE');
+    setMobilePane('chat');
+  };
+
+  // Answers and highlights may quote a deleted document, so the session starts over
+  const handleDocumentsDeleted = (docIds: string[]) => {
+    setIncludedDocIds((ids) => ids.filter((id) => !docIds.includes(id)));
+    handleClearSession();
+    if (docIds.includes(selectedDocId)) {
+      setSelectedDocId('cuda_kernel');
+      setDocumentName('cuda_kernel.pdf');
+      setCurrentPage(4);
+      setTotalPages(18);
+    }
+    refreshSummaries();
+  };
+
   const handleInspectFromCorpus = (docId: string, pageNumber = 1) => {
     setActiveTab('WORKSPACE');
     handleSelectDoc(docId, pageNumber);
@@ -348,7 +383,8 @@ export default function Home() {
       <AppChrome
         activeTab={activeTab}
         onTabChange={setActiveTab}
-        chunksCount={1480}
+        chunksCount={summaries?.reduce((sum, d) => sum + d.chunkCount, 0) ?? null}
+        documentsCount={summaries?.length ?? null}
         latencyMs={latencyMs}
       />
 
@@ -511,7 +547,11 @@ export default function Home() {
 
         {/* VIEW 2: CORPUS & CHUNK COORDINATE INSPECTOR */}
         {activeTab === 'CORPUS' && (
-          <CorpusView onInspectInWorkspace={handleInspectFromCorpus} />
+          <CorpusView
+            onInspectInWorkspace={handleInspectFromCorpus}
+            onSearchDocuments={handleSearchFromCorpus}
+            onDocumentsDeleted={handleDocumentsDeleted}
+          />
         )}
 
         {/* VIEW 3: GROUNDING BENCHMARKS & EVALS */}

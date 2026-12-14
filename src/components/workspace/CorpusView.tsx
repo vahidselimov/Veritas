@@ -23,9 +23,19 @@ import { uploadDocumentsBatch } from '@/lib/batch-upload-client';
 
 interface CorpusViewProps {
   onInspectInWorkspace?: (docId: string, pageNumber?: number) => void;
+  onSearchDocuments?: (docIds: string[]) => void;
+  onDocumentsDeleted?: (docIds: string[]) => void;
 }
 
-export const CorpusView: React.FC<CorpusViewProps> = ({ onInspectInWorkspace }) => {
+export const CorpusView: React.FC<CorpusViewProps> = ({
+  onInspectInWorkspace,
+  onSearchDocuments,
+  onDocumentsDeleted,
+}) => {
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [filterText, setFilterText] = useState('');
   const [liveDocs, setLiveDocs] = useState<DocumentSummaryDto[]>([]);
   const [inspectedCache, setInspectedCache] = useState<CoordinateCacheDto | null>(null);
@@ -70,7 +80,7 @@ export const CorpusView: React.FC<CorpusViewProps> = ({ onInspectInWorkspace }) 
       const res = await fetch('/api/v1/documents/summary', { cache: 'no-store' });
       if (res.ok) {
         const data: DocumentSummaryDto[] = await res.json();
-        if (Array.isArray(data) && data.length > 0) {
+        if (Array.isArray(data)) {
           setLiveDocs(data);
         }
       }
@@ -150,6 +160,43 @@ export const CorpusView: React.FC<CorpusViewProps> = ({ onInspectInWorkspace }) 
     } finally {
       setIsReparsing(null);
     }
+  };
+
+  // Only real documents can be selected, never the sample rows
+  const selected = selectedIds.filter((id) => liveDocs.some((d) => d.id === id));
+
+  const toggleSelected = (ids: string[], on: boolean) => {
+    setConfirmingDelete(false);
+    setSelectedIds((current) =>
+      on ? [...new Set([...current, ...ids])] : current.filter((id) => !ids.includes(id))
+    );
+  };
+
+  const handleDeleteSelected = async () => {
+    setIsDeleting(true);
+    setDeleteError(null);
+    const results = await Promise.all(
+      selected.map(async (id) => {
+        try {
+          const res = await fetch(`/api/v1/documents/${id}`, { method: 'DELETE' });
+          return { id, ok: res.ok };
+        } catch {
+          return { id, ok: false };
+        }
+      })
+    );
+    const deleted = results.filter((r) => r.ok).map((r) => r.id);
+    const failed = results.length - deleted.length;
+    if (failed > 0) setDeleteError(`${failed} of ${results.length} documents could not be deleted.`);
+    setSelectedIds((current) => current.filter((id) => !deleted.includes(id)));
+    if (deleted.includes(inspectedDocId)) {
+      setInspectedCache(null);
+      setInspectedDocId('');
+    }
+    await loadSummaries();
+    setConfirmingDelete(false);
+    setIsDeleting(false);
+    if (deleted.length > 0) onDocumentsDeleted?.(deleted);
   };
 
   const fallbackRows: DocumentSummaryDto[] = [
@@ -233,10 +280,12 @@ export const CorpusView: React.FC<CorpusViewProps> = ({ onInspectInWorkspace }) 
             CORPUS MANAGEMENT &amp; CHUNK COORDINATE INSPECTOR
           </span>
           <span className="text-panelBorder hidden sm:inline">|</span>
-          <span className="text-textMuted whitespace-nowrap">TOTAL STORAGE: 9.94 MB</span>
+          <span data-testid="corpus-total-storage" className="text-textMuted whitespace-nowrap">
+            TOTAL STORAGE: {liveStorageMb} MB
+          </span>
           <span className="text-panelBorder hidden xl:inline">|</span>
           <span className="text-zinc-400 hidden xl:inline whitespace-nowrap">
-            ACTIVE INDEX: {liveStorageMb} MB ({rows.length} sources)
+            {rows.length} sources{liveDocs.length === 0 && ' (sample)'}
           </span>
         </div>
 
@@ -318,10 +367,72 @@ export const CorpusView: React.FC<CorpusViewProps> = ({ onInspectInWorkspace }) 
             </div>
           </div>
         )}
+        {selected.length > 0 && (
+          <div className="border border-panelBorder bg-panel rounded-[2px] px-3 py-2 flex flex-wrap items-center gap-2 font-mono text-xs">
+            <span className="text-textSecondary mr-auto">{selected.length} selected</span>
+            {confirmingDelete ? (
+              <>
+                <span className="text-status-fail">Delete the files and their passages? This cannot be undone.</span>
+                <button
+                  type="button"
+                  data-testid="corpus-delete-confirm"
+                  onClick={handleDeleteSelected}
+                  disabled={isDeleting}
+                  className="px-2 py-0.5 border border-status-fail text-status-fail rounded-[2px] hover:bg-status-fail/10"
+                >
+                  {isDeleting ? 'DELETING...' : `DELETE ${selected.length}`}
+                </button>
+                <button
+                  type="button"
+                  data-testid="corpus-delete-cancel"
+                  onClick={() => setConfirmingDelete(false)}
+                  disabled={isDeleting}
+                  className="px-2 py-0.5 border border-panelBorder text-textSecondary rounded-[2px] hover:text-textPrimary"
+                >
+                  CANCEL
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  data-testid="corpus-search-selected"
+                  onClick={() => onSearchDocuments?.(selected)}
+                  className="px-2 py-0.5 border border-panelBorder text-textPrimary rounded-[2px] hover:border-zinc-500"
+                >
+                  SEARCH THESE
+                </button>
+                <button
+                  type="button"
+                  data-testid="corpus-delete-selected"
+                  onClick={() => setConfirmingDelete(true)}
+                  className="px-2 py-0.5 border border-panelBorder text-textSecondary rounded-[2px] hover:text-status-fail hover:border-status-fail"
+                >
+                  DELETE
+                </button>
+              </>
+            )}
+          </div>
+        )}
+        {deleteError && (
+          <div className="border border-status-fail/50 bg-panel px-3 py-2 text-xs font-mono text-status-fail rounded-[2px]">
+            {deleteError}
+          </div>
+        )}
         <div className="border border-panelBorder bg-panel rounded-[2px] overflow-x-auto">
           <table className="w-full min-w-[780px] text-left font-mono text-xs">
             <thead className="bg-obsidian border-b border-panelBorder text-textMuted text-[11px]">
               <tr>
+                <th className="py-3 pl-4 w-6 font-normal">
+                  <input
+                    type="checkbox"
+                    aria-label="Select all listed documents"
+                    disabled={liveDocs.length === 0}
+                    checked={filteredRows.length > 0 && filteredRows.every((d) => selected.includes(d.id))}
+                    onChange={(e) => toggleSelected(filteredRows.map((d) => d.id), e.target.checked)}
+                    className="w-3 h-3 accent-zinc-400 cursor-pointer"
+                  />
+                </th>
                 <th className="py-3 px-4 font-normal">DOCUMENT NAME</th>
                 <th className="py-3 px-4 font-normal">PAGES</th>
                 <th className="py-3 px-4 font-normal">CHUNKS / LAYOUT</th>
@@ -337,7 +448,18 @@ export const CorpusView: React.FC<CorpusViewProps> = ({ onInspectInWorkspace }) 
                   key={doc.id}
                   className="hover:bg-panelHover transition bg-panel/50"
                 >
-                  <td className="py-3.5 px-4 font-semibold text-accent flex items-center gap-2">
+                  <td className="py-3.5 pl-4">
+                    <input
+                      type="checkbox"
+                      data-testid={`corpus-select-${doc.id}`}
+                      aria-label={`Select ${doc.name}`}
+                      disabled={liveDocs.length === 0}
+                      checked={selected.includes(doc.id)}
+                      onChange={(e) => toggleSelected([doc.id], e.target.checked)}
+                      className="w-3 h-3 accent-zinc-400 cursor-pointer"
+                    />
+                  </td>
+                  <td className="py-3.5 px-4 font-semibold text-textPrimary flex items-center gap-2">
                     <FileText className="w-3.5 h-3.5 shrink-0" />
                     <span>{doc.name}</span>
                   </td>
