@@ -10,6 +10,11 @@ export default defineConfig({
   use: {
     baseURL: 'http://localhost:3000',
     trace: 'on-first-retry',
+    // The onboarding tour opens on a first visit; tests start as a returning visitor
+    storageState: {
+      cookies: [],
+      origins: [{ origin: 'http://localhost:3000', localStorage: [{ name: 'veritas.tour.seen', value: '1' }] }],
+    },
   },
   projects: [
     {

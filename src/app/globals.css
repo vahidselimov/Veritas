@@ -87,3 +87,41 @@
   color: var(--paper-text);
   box-shadow: 0 0 0 1px #D4D2CA, 0 16px 36px -8px rgba(0, 0, 0, 0.65);
 }
+
+/* Onboarding tour: the driver.js popover in the Swiss grid style */
+.driver-popover.veritas-tour {
+  background: #111113;
+  color: #ededed;
+  border: 1px solid #3f3f46;
+  border-radius: 2px;
+  box-shadow: none;
+  font-family: 'IBM Plex Sans', sans-serif;
+}
+
+.veritas-tour .driver-popover-title {
+  font-family: inherit;
+  font-size: 14px;
+}
+
+.veritas-tour .driver-popover-description,
+.veritas-tour .driver-popover-progress-text {
+  font-size: 12px;
+  color: #a1a1aa;
+}
+
+.veritas-tour .driver-popover-footer button {
+  background: #09090b;
+  color: #ededed;
+  text-shadow: none;
+  border: 1px solid #3f3f46;
+  border-radius: 2px;
+}
+
+.veritas-tour .driver-popover-footer button:hover,
+.veritas-tour .driver-popover-footer button:focus-visible {
+  border-color: #a1a1aa;
+}
+
+.veritas-tour .driver-popover-arrow {
+  display: none;
+}

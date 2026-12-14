@@ -18,6 +18,7 @@ interface AppChromeProps {
   chunksCount?: number | null;
   documentsCount?: number | null;
   latencyMs?: number;
+  onStartTour?: () => void;
 }
 
 export const AppChrome: React.FC<AppChromeProps> = ({
@@ -26,6 +27,7 @@ export const AppChrome: React.FC<AppChromeProps> = ({
   chunksCount = null,
   documentsCount = null,
   latencyMs = 14,
+  onStartTour,
 }) => {
   const [engineStatus, setEngineStatus] = React.useState<'online' | 'standby' | 'checking'>('checking');
 
@@ -176,6 +178,15 @@ export const AppChrome: React.FC<AppChromeProps> = ({
           <span className="w-1.5 h-1.5 rounded-full bg-status-pass shrink-0" />
           <span className="text-zinc-300">Coordinates synced</span>
         </div>
+
+        <button
+          type="button"
+          data-testid="start-tour"
+          onClick={onStartTour}
+          className="hidden xl:inline-block px-2 py-0.5 border border-panelBorder rounded-[2px] text-xs text-zinc-400 hover:text-textPrimary hover:border-zinc-500 transition font-sans"
+        >
+          Tour
+        </button>
 
         <div className="w-6 h-6 rounded-[2px] bg-[#222731] flex items-center justify-center text-zinc-300 text-xs font-mono border border-panelBorder shrink-0">
           VK

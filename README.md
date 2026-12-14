@@ -7,7 +7,7 @@
 [![Framework](https://img.shields.io/badge/.NET-9.0%20(C%23%2013)-blue?style=flat-square)](https://dotnet.microsoft.com)
 [![Frontend](https://img.shields.io/badge/Next.js-14.2%20App%20Router-black?style=flat-square)](https://nextjs.org)
 [![Database](https://img.shields.io/badge/PostgreSQL-16%20%2B%20pgvector-blueviolet?style=flat-square)](https://github.com/pgvector/pgvector)
-[![E2E Tests](https://img.shields.io/badge/Playwright-30%2F30%20Passing-success?style=flat-square)](e2e/veritas-workspace.spec.ts)
+[![E2E Tests](https://img.shields.io/badge/Playwright-34%2F34%20Passing-success?style=flat-square)](e2e/veritas-workspace.spec.ts)
 [![Backend Tests](https://img.shields.io/badge/.NET%20xUnit-33%2F33%20Passing-success?style=flat-square)](backend/tests/Veritas.Core.Tests)
 [![Dual-Engine Parity](https://img.shields.io/badge/Dual--Engine%20Parity-13%2F13%20Verified-success?style=flat-square)](scripts/verify-parity.ts)
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-ocaq.dev-orange?style=flat-square)](https://veritas-7297.ocaq.dev/)
@@ -236,7 +236,7 @@ These runs use the default deterministic embeddings, which match word forms and 
 
 ### End-to-End Tests (Playwright)
 ```bash
-# Run headless E2E verification (30/30 Playwright specs across .NET 9 & Cloud Parity)
+# Run headless E2E verification (34/34 Playwright specs across .NET 9 & Cloud Parity)
 npm run test:e2e
 
 # Run with interactive UI
@@ -329,7 +329,7 @@ veritas/
 - [ ] **Week 5: Corpus Management & Visual Coordinate Inspector**
   - [x] Day 1: Tick documents in the sidebar to search only those (`documentIds` in `POST /api/v1/hybridsearch`, both engines). `33/33` xUnit + `14/14` dual parity + `27/27` Playwright E2E.
   - [x] Day 2: Select documents in the Corpus screen to delete them (with confirmation) or search only them; the header and Corpus totals now show real numbers. `14/14` dual parity + `30/30` Playwright E2E.
-  - [ ] Day 3: 4-step `driver.js` onboarding tour.
+  - [x] Day 3: 4-step `driver.js` tour on the first desktop visit, replayable with the header `Tour` button; its third step follows citation `[1]` to the reticle on the page. `34/34` Playwright E2E.
   - [ ] Day 4: Bounding box accuracy (IoU) over 120 cases.
   - [ ] Day 5: Hallucination rate measurement.
 - [ ] **Week 6: Grounding Benchmarks, Hardening & Production Release**

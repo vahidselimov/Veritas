@@ -6,6 +6,7 @@ import { AppChrome, NavTab } from '@/components/workspace/AppChrome';
 import { DocumentSidebar } from '@/components/workspace/DocumentSidebar';
 import { ResearchStream } from '@/components/workspace/ResearchStream';
 import { useGroundedChat } from '@/components/workspace/useGroundedChat';
+import { shouldOfferTour, startOnboardingTour } from '@/lib/onboarding-tour';
 import { EvidenceCanvas } from '@/components/workspace/EvidenceCanvas';
 import { CorpusView } from '@/components/workspace/CorpusView';
 import { EvalsView } from '@/components/workspace/EvalsView';
@@ -106,6 +107,34 @@ export default function Home() {
       setCacheTelemetry(null);
     }
   }, []);
+
+  const [tourRequest, setTourRequest] = useState(0);
+
+  useEffect(() => {
+    if (shouldOfferTour()) setTourRequest((n) => n + 1);
+  }, []);
+
+  const handleStartTour = () => {
+    setActiveTab('WORKSPACE');
+    setTourRequest((n) => n + 1);
+  };
+
+  // Runs after the Workspace has rendered, so every step finds its panel
+  useEffect(() => {
+    if (tourRequest === 0) return;
+    let cancelled = false;
+    let destroy: (() => void) | undefined;
+    const timer = setTimeout(async () => {
+      const stop = await startOnboardingTour();
+      if (cancelled) stop();
+      else destroy = stop;
+    }, 300);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      destroy?.();
+    };
+  }, [tourRequest]);
 
   const refreshSummaries = useCallback(async () => {
     try {
@@ -386,6 +415,7 @@ export default function Home() {
         chunksCount={summaries?.reduce((sum, d) => sum + d.chunkCount, 0) ?? null}
         documentsCount={summaries?.length ?? null}
         latencyMs={latencyMs}
+        onStartTour={handleStartTour}
       />
 
       {/* 2. Əsas Dinamik Ekran */}

@@ -196,6 +196,7 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
 
   return (
     <aside
+      data-tour="sources"
       className={`bg-panel border-r border-panelBorder flex flex-col shrink-0 select-none ${
         className || 'w-full xl:w-[260px]'
       }`}

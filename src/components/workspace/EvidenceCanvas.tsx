@@ -560,6 +560,7 @@ export const EvidenceCanvas: React.FC<EvidenceCanvasProps> = ({
 
   return (
     <section
+data-tour="evidence"
       tabIndex={-1}
       onKeyDown={handleKeyDown}
       className={`flex-1 min-w-0 bg-[#151518] flex flex-col overflow-hidden relative select-none focus:outline-none ${className}`}

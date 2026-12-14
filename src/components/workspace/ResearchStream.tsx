@@ -253,7 +253,7 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
         )}
 
         {/* AI Vizual İstinadlı Sintezi / Live RRF Grounded Passages */}
-        <div className="border border-panelBorder bg-panel/40 rounded-[2px] p-4 relative">
+        <div data-tour="citations" className="border border-panelBorder bg-panel/40 rounded-[2px] p-4 relative">
           <div className="flex items-center justify-between text-xs mb-3 pb-2 border-b border-panelBorder font-sans">
             <span className="flex items-center gap-1.5 text-textPrimary font-medium">
               <Sparkles className="w-3.5 h-3.5 text-zinc-400" />
@@ -321,6 +321,7 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
                         <button
                           type="button"
                           data-testid={`search-citation-${idx + 1}`}
+                          data-tour-citation={idx === 0 ? '' : undefined}
                           onClick={() => onSelectCandidate?.(cand, Math.max(0, index))}
                           className={`inline-flex items-center justify-center px-1.5 py-0.5 mx-1 text-xs font-mono font-bold rounded-[2px] transition duration-75 active:scale-[0.98] ${
                             isActive
@@ -343,6 +344,7 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
                 By bypassing the standard runtime pinned memory allocations through
                 unified virtual memory addressing and custom ring-buffer pools
                 <button
+                  data-tour-citation=""
                   onClick={() => onCitationClick(1)}
                   className={`inline-flex items-center justify-center px-1.5 py-0.5 mx-1 text-xs font-mono font-bold rounded-[2px] transition duration-75 active:scale-[0.98] ${
                     activeCitation === 1
@@ -585,7 +587,7 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
 
       {/* Tədqiqat Sorğusu Daxiletmə Sahəsi */}
       <div className="p-2.5 sm:p-3 border-t border-panelBorder bg-panel shrink-0">
-        <form onSubmit={handleSubmit} className="relative font-sans">
+        <form data-tour="query" onSubmit={handleSubmit} className="relative font-sans">
           <div className="flex flex-wrap lg:flex-nowrap items-center gap-2 bg-obsidian border border-panelBorder rounded-[2px] px-2.5 sm:px-3 py-1.5 focus-within:border-zinc-500 transition">
             <Search className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
             <input
