@@ -7,8 +7,8 @@
 [![Framework](https://img.shields.io/badge/.NET-9.0%20(C%23%2013)-blue?style=flat-square)](https://dotnet.microsoft.com)
 [![Frontend](https://img.shields.io/badge/Next.js-14.2%20App%20Router-black?style=flat-square)](https://nextjs.org)
 [![Database](https://img.shields.io/badge/PostgreSQL-16%20%2B%20pgvector-blueviolet?style=flat-square)](https://github.com/pgvector/pgvector)
-[![E2E Tests](https://img.shields.io/badge/Playwright-22%2F22%20Passing-success?style=flat-square)](e2e/veritas-workspace.spec.ts)
-[![Backend Tests](https://img.shields.io/badge/.NET%20xUnit-32%2F32%20Passing-success?style=flat-square)](backend/tests/Veritas.Core.Tests)
+[![E2E Tests](https://img.shields.io/badge/Playwright-26%2F26%20Passing-success?style=flat-square)](e2e/veritas-workspace.spec.ts)
+[![Backend Tests](https://img.shields.io/badge/.NET%20xUnit-33%2F33%20Passing-success?style=flat-square)](backend/tests/Veritas.Core.Tests)
 [![Dual-Engine Parity](https://img.shields.io/badge/Dual--Engine%20Parity-13%2F13%20Verified-success?style=flat-square)](scripts/verify-parity.ts)
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-ocaq.dev-orange?style=flat-square)](https://veritas-7297.ocaq.dev/)
 [![Architecture](https://img.shields.io/badge/UI%20Design-Swiss%20Grid%20Obsidian-orange?style=flat-square)]()
@@ -201,6 +201,22 @@ ollama pull qwen2.5:7b
 
 To use another server, set `LLM_BASE_URL`, `LLM_MODEL` and `LLM_API_KEY`. Without a reachable model, search and passages keep working and the answer block says so.
 
+Follow-up questions send the last three turns and keep the passages the previous answer cited. Retrieval itself uses only the new question, so ask it with enough words to search for.
+
+### Citation accuracy (measured 2026-12-14, `qwen2.5:7b`)
+
+24 questions whose answer is in the sources and 12 whose answer is not, each with a fixed set of passages (`npm run eval:answers`, raw answers in `evals/answer-results.json`).
+
+| Measure | Result |
+| :--- | ---: |
+| Cited the correct passage | 95.8% |
+| Cited only the correct passage | 95.8% |
+| Citations pointing at no source | 0 |
+| No citation when the sources lack the answer | 83.3% |
+| Median answer time (development machine) | 13.0 s |
+
+This checks which passage is cited, not whether every sentence is true.
+
 `/api/v1/answer` has no authentication or rate limit. Do not set a paid `LLM_API_KEY` on a public deployment.
 
 ---
@@ -220,7 +236,7 @@ These runs use the default deterministic embeddings, which match word forms and 
 
 ### End-to-End Tests (Playwright)
 ```bash
-# Run headless E2E verification (22/22 Playwright specs across .NET 9 & Cloud Parity)
+# Run headless E2E verification (26/26 Playwright specs across .NET 9 & Cloud Parity)
 npm run test:e2e
 
 # Run with interactive UI
@@ -232,10 +248,10 @@ npx playwright test --ui
 # Verify .NET solution compiles cleanly
 dotnet build backend/Veritas.slnx
 
-# Unit tests for prompt building and citation parsing (4/4)
+# Unit tests for prompt building and citation parsing (7/7)
 npm run test:unit
 
-# Run .NET 9 xUnit regression suite (32/32 tests)
+# Run .NET 9 xUnit regression suite (33/33 tests)
 npm run test:backend
 
 # Verify Node.js pdfjs-dist & RRF <-> .NET 9 PdfPig & pgvector parity (13/13 fixtures)
@@ -243,6 +259,9 @@ npm run test:parity
 
 # Measure Recall@5, MRR and latency, and refresh the Benchmarks screen (needs the .NET API)
 npm run eval:retrieval
+
+# Measure how answers cite their sources (needs the app on :3000 and a model)
+npm run eval:answers
 
 # Query health probe
 curl http://localhost:3000/health
@@ -301,8 +320,12 @@ veritas/
   - [x] Day 3: Deterministic Second-Stage Cross-Proximity Reranker (`veritas-cross-proximity-v1` across `.NET 9 RrfFusionEngine.ApplySecondStageRerank` & `Node.js applySecondStageRerank` with `enableRerank` + configurable `rrfK`), Workspace `Block filter` chips (`ALL | HEAD | EQ | TBL | CODE`), `Reranker` toggle (`RERANK: ON/OFF`), `ResearchStream` excerpt + `EvidenceCanvas` `#F59E0B` `query-hit-highlight` sub-line highlighting, & `26/26` xUnit + `12/12` Parity + `15/15` Playwright E2E passing.
   - [x] Day 4: Final source selection in both engines (`sourceLimit`, `sourceChunkIds`: best 5 passages, no repeated text or page headers), reranking before the `Top-k` cut, stop-word filtering in the reranker and the Node.js BM25, golden question set (`evals/golden-set.json`, 80 questions), and `npm run eval:retrieval`. The Benchmarks screen now shows these measurements instead of placeholder numbers.
   - [x] Day 5: Lexical search uses the `GIN` index, `hnsw.ef_search` follows the candidate pool size, IBM Plex fonts load again, & Week 3 milestone freeze (`32/32` xUnit + `13/13` dual parity + `19/19` Playwright E2E with the `.NET 9` engine and with the `Node.js` fallback).
-- [ ] **Week 4: Grounded Synthesis & Interactive Streaming**
-  - [x] Day 1: `POST /api/v1/answer` (Vercel AI SDK v7 `streamText`) streams an answer built only from the selected passages, with `[n]` citations that jump to the source in the PDF. `4/4` unit + `22/22` Playwright E2E.
+- [x] **Week 4: Grounded Synthesis & Interactive Streaming**
+  - [x] Day 1: `POST /api/v1/answer` (Vercel AI SDK v7 `streamText`) streams an answer built only from the selected passages, with `[n]` citations that jump to the source in the PDF. 
+  - [x] Day 2: Conversation history in the Workspace and follow-up questions.
+  - [x] Day 3: Stop and Retry, answer time, and a model picker listing what the model server offers.
+  - [x] Day 4: 150ms reticle lock on the cited passage, citation ranges such as `[2-4]`, and equal retrieval scores now rank in document order in the `.NET 9` engine.
+  - [x] Day 5: `npm run eval:answers` citation measurement & Week 4 milestone freeze (`33/33` xUnit + `13/13` dual parity + `7/7` unit + `26/26` Playwright E2E).
 - [ ] **Week 5: Corpus Management & Visual Coordinate Inspector**
 - [ ] **Week 6: Grounding Benchmarks, Hardening & Production Release**
 

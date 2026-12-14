@@ -12,7 +12,8 @@ import {
   Crosshair,
 } from 'lucide-react';
 import type { HybridSearchResponseDto, SearchCandidateDto } from '@/types/document';
-import { GroundedAnswer } from './GroundedAnswer';
+import { GroundedAnswer, PastTurn } from './GroundedAnswer';
+import type { GroundedChat } from './useGroundedChat';
 
 interface ResearchStreamProps {
   activeCitation: number | null;
@@ -28,6 +29,7 @@ interface ResearchStreamProps {
   denseWeight?: number;
   topK?: number;
   activeCandidateId?: string | null;
+  chat: GroundedChat;
   onSelectCandidate?: (candidate: SearchCandidateDto, index: number) => void;
   className?: string;
 }
@@ -76,6 +78,7 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
   activeDocumentName = 'cuda_kernel.pdf',
   denseWeight = 65,
   topK = 40,
+  chat,
   activeCandidateId = null,
   onSelectCandidate,
   className = '',
@@ -106,6 +109,13 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
     }
   }, [searchResult]);
 
+  // With earlier turns above it, a new question would otherwise start below the fold.
+  const queryCardRef = useRef<HTMLDivElement>(null);
+  const turnCount = chat.turns.length;
+  useEffect(() => {
+    if (turnCount > 0) queryCardRef.current?.scrollIntoView({ block: 'start' });
+  }, [turnCount]);
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (queryInput.trim()) {
@@ -114,11 +124,8 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
   };
 
   const candidates = searchResult?.candidates ?? [];
-  // Cited passages keep their candidate index, because the Trace and the Canvas select by that index.
-  const sources = (searchResult?.sourceChunkIds ?? []).flatMap((id) => {
-    const index = candidates.findIndex((c) => c.chunk.id === id);
-    return index === -1 ? [] : [{ cand: candidates[index], index }];
-  });
+  // The answer's sources: this search's passages, plus ones cited in the previous turn.
+  const sources = chat.current?.sources ?? [];
   const topDenseScore =
     candidates.length > 0 ? Math.max(...candidates.map((c) => c.denseScore)) : 0;
   const topSparseScore =
@@ -178,8 +185,17 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
 
       {/* Söhbət və Tədqiqat Məzmunu */}
       <div className="flex-1 overflow-y-auto p-4 md:p-6 space-y-6">
+        {chat.turns.map((turn, i) => (
+          <PastTurn
+            key={`${i}-${turn.question}`}
+            turn={turn}
+            activeCandidateId={activeCandidateId}
+            onSelect={onSelectCandidate}
+          />
+        ))}
+
         {/* İstifadəçinin Araşdırma Sorğusu Kartı */}
-        <div className="border border-panelBorder bg-panel rounded-[2px] p-4">
+        <div ref={queryCardRef} className="border border-panelBorder bg-panel rounded-[2px] p-4">
           <div className="flex items-center justify-between text-xs mb-2">
             <span className="text-zinc-400 font-medium font-sans flex items-center gap-1.5">
               <User className="w-3.5 h-3.5 text-zinc-400" />
@@ -244,7 +260,7 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
                 ? 'Searching HNSW + BM25...'
                 : searchResult
                 ? `${sources.length} sources / ${searchResult.totalCandidatesConsidered} scanned`
-                : '182 tok/s'}
+                : 'sample'}
             </span>
           </div>
 
@@ -261,12 +277,13 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
                 data-testid="live-grounded-passages"
                 className="text-sm text-zinc-200 leading-relaxed space-y-3.5 font-sans font-normal"
               >
-                {sources.length > 0 && (
+                {chat.current && (
                   <GroundedAnswer
-                    question={searchResult.query}
-                    sources={sources}
+                    current={chat.current}
                     activeCandidateId={activeCandidateId}
                     onSelect={onSelectCandidate}
+                    onStop={chat.stop}
+                    onRetry={chat.retry}
                   />
                 )}
                 {sources.map(({ cand, index }, idx) => {
@@ -300,7 +317,7 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
                         <button
                           type="button"
                           data-testid={`search-citation-${idx + 1}`}
-                          onClick={() => onSelectCandidate?.(cand, index)}
+                          onClick={() => onSelectCandidate?.(cand, Math.max(0, index))}
                           className={`inline-flex items-center justify-center px-1.5 py-0.5 mx-1 text-xs font-mono font-bold rounded-[2px] transition duration-75 active:scale-[0.98] ${
                             isActive
                               ? 'bg-accent text-obsidian shadow-sm'
@@ -590,10 +607,17 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
                   {searchScope === 'corpus' ? 'SCOPE: ALL DOCS' : 'SCOPE: THIS DOC'}
                 </button>
               )}
-              <select className="bg-panel border border-panelBorder text-zinc-400 text-[11px] font-mono rounded-[2px] px-2 py-1 focus:outline-none">
-                <option>corpus-4.8 (hybrid)</option>
-                <option>claude-3.5-sonnet</option>
-                <option>local-vllm</option>
+              <select
+                data-testid="model-select"
+                aria-label="Answer model"
+                value={chat.model}
+                onChange={(e) => chat.setModel(e.target.value)}
+                className="bg-panel border border-panelBorder text-zinc-400 text-[11px] font-mono rounded-[2px] px-2 py-1 focus:outline-none focus-visible:border-zinc-500"
+              >
+                {chat.models.length === 0 && <option value="">no model</option>}
+                {chat.models.map((name) => (
+                  <option key={name}>{name}</option>
+                ))}
               </select>
               <span className="hidden lg:inline-block text-[10px] font-mono text-zinc-500 border border-panelBorder px-1.5 py-0.5 rounded-[1px] bg-panel">
                 ⌘K
@@ -609,7 +633,7 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
             </div>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2 mt-1.5 px-1 text-[11px] font-sans text-zinc-500">
-            <span>Model: corpus-engine • 128k context</span>
+            <span>Model: {chat.model || 'none reachable'}</span>
             <span className="font-mono text-[10px]">
               RRF k=60 deterministic trace
             </span>

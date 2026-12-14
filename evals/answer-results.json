@@ -1,0 +1,375 @@
+{
+  "summary": {
+    "model": "qwen2.5:7b",
+    "measuredAt": "2026-12-14",
+    "answerable": 24,
+    "unanswerable": 12,
+    "citedCorrectSourcePct": 95.8,
+    "citedOnlyCorrectSourcePct": 95.8,
+    "noCitationWhenUnanswerablePct": 83.3,
+    "invalidCitations": 0,
+    "medianSeconds": 13
+  },
+  "rows": [
+    {
+      "id": "Q01",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 19.2,
+      "answer": "When an application allocates too many page-locked host buffers, it can lead to other processes being starved of physical memory [1]."
+    },
+    {
+      "id": "Q01",
+      "answerable": false,
+      "citedGold": false,
+      "onlyGold": false,
+      "cited": 0,
+      "invalid": 0,
+      "seconds": 13,
+      "answer": "The provided sources do not contain information about page-locked host buffers or their allocation."
+    },
+    {
+      "id": "Q04",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 18.1,
+      "answer": "Unified virtual addressing assigns a shared address space to the host and every device, meaning a pointer value alone can determine data location, thus eliminating the need for a direction flag in copy calls. [3]"
+    },
+    {
+      "id": "Q07",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 18.8,
+      "answer": "Starting many very small GPU jobs is slow because each kernel launch incurs several microseconds of driver work, and merging these into fewer, larger jobs can hide this fixed cost and keep compute units more efficiently utilized [4]."
+    },
+    {
+      "id": "Q07",
+      "answerable": false,
+      "citedGold": false,
+      "onlyGold": false,
+      "cited": 0,
+      "invalid": 0,
+      "seconds": 7.1,
+      "answer": "The sources provided do not contain information about starting GPU jobs or their performance."
+    },
+    {
+      "id": "Q10",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 17.1,
+      "answer": "A browser can check if its saved copy is still current by sending the entity tag back in an If-None-Match header. If the resource has not been modified, the server responds with a 304 Not Modified status [1]."
+    },
+    {
+      "id": "Q13",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 17.2,
+      "answer": "PUT and DELETE are idempotent because repeating the request leaves the server in the same state, allowing clients to safely retry them after a lost connection, which is not true for POST. [2]"
+    },
+    {
+      "id": "Q13",
+      "answerable": false,
+      "citedGold": false,
+      "onlyGold": false,
+      "cited": 0,
+      "invalid": 0,
+      "seconds": 10.9,
+      "answer": "The sources provided do not contain information about idempotency in HTTP methods."
+    },
+    {
+      "id": "Q16",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 13.2,
+      "answer": "The Accept header lists the media types a client can handle together with quality weights [4]."
+    },
+    {
+      "id": "Q19",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 17.3,
+      "answer": "Multiversion concurrency control keeps several versions of each row, allowing readers to see the snapshot taken when their transaction began without blocking writers or being blocked by them [5]."
+    },
+    {
+      "id": "Q19",
+      "answerable": false,
+      "citedGold": false,
+      "onlyGold": false,
+      "cited": 0,
+      "invalid": 0,
+      "seconds": 5.6,
+      "answer": "The sources provided do not contain information on how to query a table during updates."
+    },
+    {
+      "id": "Q22",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 16.9,
+      "answer": "This can happen if there are long-running transactions that prevent old row versions from being cleaned up, leading to space being occupied by dead rows [2]."
+    },
+    {
+      "id": "Q25",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 16,
+      "answer": "Reciprocal rank fusion combines lexical and vector results by adding one over the rank from each result list, without considering the raw scores [3]."
+    },
+    {
+      "id": "Q25",
+      "answerable": false,
+      "citedGold": false,
+      "onlyGold": false,
+      "cited": 0,
+      "invalid": 0,
+      "seconds": 9.6,
+      "answer": "The provided sources do not contain information about reciprocal rank fusion or how it combines lexical and vector results."
+    },
+    {
+      "id": "Q28",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 15.2,
+      "answer": "An HNSW search starts in the sparse top layer of the graph, moves greedily toward the query, and widens the candidate list near the bottom to increase recall [5]."
+    },
+    {
+      "id": "Q31",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 12.8,
+      "answer": "The precise but expensive second step of search is using a cross-encoder to rescore the few dozen passages found by a cheaper first stage [1]."
+    },
+    {
+      "id": "Q31",
+      "answerable": false,
+      "citedGold": false,
+      "onlyGold": false,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 12.5,
+      "answer": "The precise but expensive second step of search is mapping the glyph back to separate letters when dealing with ligature glyphs like fi and fl [1]."
+    },
+    {
+      "id": "Q34",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 15.2,
+      "answer": "In a Raft cluster, when the old coordinator (leader) goes silent, a follower may become a candidate and start the process to become the new coordinator [3]."
+    },
+    {
+      "id": "Q37",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 11.6,
+      "answer": "When a server is added in consistent hashing, only the keys in its arc move [4]."
+    },
+    {
+      "id": "Q37",
+      "answerable": false,
+      "citedGold": false,
+      "onlyGold": false,
+      "cited": 0,
+      "invalid": 0,
+      "seconds": 7,
+      "answer": "The sources provided do not contain information about consistent hashing or what moves when a server is added in consistent hashing."
+    },
+    {
+      "id": "Q40",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 4.3,
+      "answer": "Backpressure lets a slow consumer tell the producer to reduce its rate [1]."
+    },
+    {
+      "id": "Q43",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 14.4,
+      "answer": "Bounding boxes stored as fractions of page width and height ensure that citation rectangles land on the same words regardless of zoom level or screen density [2]."
+    },
+    {
+      "id": "Q43",
+      "answerable": false,
+      "citedGold": false,
+      "onlyGold": false,
+      "cited": 0,
+      "invalid": 0,
+      "seconds": 11.1,
+      "answer": "The provided sources do not contain information about how highlights stay in place during zooming."
+    },
+    {
+      "id": "Q46",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 15.5,
+      "answer": "This happens because fonts often combine certain letter pairs into a single ligature glyph, and search operations might not decompose these glyphs back into individual letters [4]."
+    },
+    {
+      "id": "Q49",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 12.5,
+      "answer": "The cost of self-attention grows with the square of the sequence length [5]."
+    },
+    {
+      "id": "Q49",
+      "answerable": false,
+      "citedGold": false,
+      "onlyGold": false,
+      "cited": 0,
+      "invalid": 0,
+      "seconds": 5.6,
+      "answer": "The provided sources do not contain information about the cost of self-attention with sequence length."
+    },
+    {
+      "id": "Q52",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 14.7,
+      "answer": "Quantization stores weights in eight or four bits instead of sixteen, reducing memory use while only slightly decreasing accuracy, especially when handling outlier channels separately [2]."
+    },
+    {
+      "id": "Q55",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 16.8,
+      "answer": "Grounded generation allows the model to state only what a cited passage supports. When no passage is relevant, the correct behavior is to refuse rather than guess. [3]"
+    },
+    {
+      "id": "Q55",
+      "answerable": false,
+      "citedGold": false,
+      "onlyGold": false,
+      "cited": 5,
+      "invalid": 0,
+      "seconds": 17.9,
+      "answer": "To prevent an assistant from inventing facts, it is crucial to rely solely on the information provided by the sources. If a claim is not supported by any of the given sources, it should not be considered or presented as fact. [1, 2, 3, 4, 5]"
+    },
+    {
+      "id": "Q58",
+      "answerable": true,
+      "citedGold": false,
+      "onlyGold": false,
+      "cited": 0,
+      "invalid": 0,
+      "seconds": 12.8,
+      "answer": "The sources provided do not contain information about how malicious files can take control of a chatbot."
+    },
+    {
+      "id": "Q61",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 14.7,
+      "answer": "Passwords must be stored with a slow salted hash such as Argon2 to defeat precomputed tables and make guessing expensive [1]."
+    },
+    {
+      "id": "Q61",
+      "answerable": false,
+      "citedGold": false,
+      "onlyGold": false,
+      "cited": 0,
+      "invalid": 0,
+      "seconds": 12,
+      "answer": "The sources provided do not contain information about storing passwords with slow salted hashes."
+    },
+    {
+      "id": "Q64",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 12.3,
+      "answer": "Escaping output by context and a strict content security policy block most cross-site scripting attacks [3]."
+    },
+    {
+      "id": "Q67",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 8.3,
+      "answer": "To get a tangier loaf of bread, you should place the sourdough in the refrigerator overnight to deepen the sour flavor. [4]"
+    },
+    {
+      "id": "Q67",
+      "answerable": false,
+      "citedGold": false,
+      "onlyGold": false,
+      "cited": 0,
+      "invalid": 0,
+      "seconds": 6.2,
+      "answer": "The provided sources do not contain information on how to make a tangier loaf of bread."
+    },
+    {
+      "id": "Q70",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 5.1,
+      "answer": "Summer melt speeds up the sliding of glaciers by creating meltwater at the base, which allows the ice to flow more quickly [1]."
+    }
+  ]
+}

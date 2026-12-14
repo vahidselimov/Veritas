@@ -1078,5 +1078,83 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
     const res = await request.post('/api/v1/answer', { data: { question: 'anything', sources: [] } });
     expect(res.status()).toBe(400);
   });
+
+  const ask = async (page: import('@playwright/test').Page, question: string) => {
+    await page.getByTestId('research-query-input').fill(question);
+    await page.getByTestId('run-query-button').click();
+  };
+
+  test('should keep the conversation and send it with a follow-up question', async ({ page }) => {
+    const sent: Array<{ question: string; history: Array<{ question: string; answer: string }>; sources: Array<{ content: string }> }> = [];
+    await page.route('**/api/v1/answer', async (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      sent.push(route.request().postDataJSON());
+      await route.fulfill({ contentType: 'text/plain', body: `Answer ${sent.length} [1].` });
+    });
+    await page.goto('/');
+    await ask(page, 'memory buffer allocation cache');
+    await expect(page.getByTestId('grounded-answer')).toHaveAttribute('data-status', 'done');
+    await ask(page, 'coordinate bounding box parsing');
+
+    await expect(page.getByTestId('chat-turn')).toHaveCount(1);
+    await expect(page.getByTestId('chat-turn')).toContainText('memory buffer allocation cache');
+    await expect(page.getByTestId('chat-turn')).toContainText('Answer 1');
+    await expect(page.getByTestId('grounded-answer')).toContainText('Answer 2');
+    const followUp = sent[sent.length - 1];
+    expect(followUp.history).toEqual([{ question: 'memory buffer allocation cache', answer: 'Answer 1 [1].' }]);
+    expect(followUp.sources.map((s) => s.content)).toContain(sent[0].sources[0].content);
+
+    // Switching tabs must not lose the conversation or regenerate the answer.
+    const requests = sent.length;
+    await page.getByRole('button', { name: /Benchmarks/ }).first().click();
+    await page.getByRole('button', { name: /Workspace/ }).first().click();
+    await expect(page.getByTestId('chat-turn')).toHaveCount(1);
+    await expect(page.getByTestId('grounded-answer')).toContainText('Answer 2');
+    expect(sent.length).toBe(requests);
+
+    await page.getByRole('button', { name: 'Reset research session' }).click();
+    await expect(page.getByTestId('chat-turn')).toHaveCount(0);
+  });
+
+  test('should stop a running answer and generate it again on retry', async ({ page }) => {
+    let calls = 0;
+    await page.route('**/api/v1/answer', async (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      if (++calls === 1) return; // never answers, like a slow model
+      await route.fulfill({ contentType: 'text/plain', body: 'Second try [1].' });
+    });
+    await page.goto('/');
+    await ask(page, 'memory buffer allocation cache');
+    await expect.poll(() => calls).toBe(1);
+    await page.getByTestId('answer-stop').click();
+    await expect(page.getByTestId('grounded-answer')).toHaveAttribute('data-status', 'stopped');
+    await page.getByTestId('answer-retry').click();
+    await expect(page.getByTestId('grounded-answer')).toContainText('Second try');
+  });
+
+  test('should offer only the models the server reports and send the chosen one', async ({ page }) => {
+    let model = '';
+    await page.route('**/api/v1/answer', async (route) => {
+      if (route.request().method() !== 'POST') {
+        return route.fulfill({ json: { available: true, model: 'alpha:7b', models: ['alpha:7b', 'beta:3b'] } });
+      }
+      model = route.request().postDataJSON().model;
+      await route.fulfill({ contentType: 'text/plain', body: 'Ok [1].' });
+    });
+    await page.goto('/');
+    await expect(page.getByTestId('model-select').locator('option')).toHaveText(['alpha:7b', 'beta:3b']);
+    await page.getByTestId('model-select').selectOption('beta:3b');
+    await ask(page, 'memory buffer allocation cache');
+    await expect(page.getByTestId('grounded-answer')).toHaveAttribute('data-status', 'done');
+    expect(model).toBe('beta:3b');
+  });
+
+  test('should replay the optical lock on the cited passage', async ({ page }) => {
+    await page.route('**/api/v1/answer', (route) => route.fulfill({ contentType: 'text/plain', body: 'Ok [1].' }));
+    await page.goto('/');
+    await ask(page, 'memory buffer allocation cache');
+    await page.getByTestId('answer-citation-1').click();
+    await expect(page.getByTestId('optical-reticle').first()).toHaveClass(/animate-reticle-lock/);
+  });
 });
 

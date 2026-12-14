@@ -32,6 +32,14 @@ namespace Veritas.Core.Infrastructure.Services
             int Rank,
             double Score);
 
+            /// <summary>Numbers entries by score; ties follow document order, so a ranking never depends on row order.</summary>
+            public static List<RankedEntry> RankByScore(IEnumerable<RankedEntry> entries) => entries
+                .OrderByDescending(e => e.Score)
+                .ThenBy(e => e.Chunk.PageNumber)
+                .ThenBy(e => e.Chunk.ChunkIndex)
+                .Select((e, i) => e with { Rank = i + 1 })
+                .ToList();
+
         public static (double DenseWeight, double SparseWeight) NormalizeWeights(double rawDenseWeight)
         {
             double normalized = rawDenseWeight > 1.0 ? rawDenseWeight / 100.0 : rawDenseWeight;
@@ -485,7 +493,7 @@ namespace Veritas.Core.Infrastructure.Services
                 double score = reader.IsDBNull(15) ? 0.0 : reader.GetDouble(15);
                 list.Add(new RrfFusionEngine.RankedEntry(chunk, docName, rank++, score));
             }
-            return list;
+            return RrfFusionEngine.RankByScore(list);
         }
 
         private static async Task<List<RrfFusionEngine.RankedEntry>> QuerySparseTsvectorAsync(

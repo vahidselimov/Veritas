@@ -41,6 +41,18 @@ namespace Veritas.Core.Tests
         }
 
         [Fact]
+        public void EqualScoresRankInDocumentOrder()
+        {
+            RrfFusionEngine.RankedEntry Entry(int index, double score) =>
+                new(new DocumentChunk { Id = Guid.NewGuid(), ChunkIndex = index, PageNumber = 1 }, "doc.pdf", Rank: 0, Score: score);
+
+            var ranked = RrfFusionEngine.RankByScore(new[] { Entry(3, 0.5), Entry(2, 0.5), Entry(1, 0.9), Entry(0, 0.5) });
+
+            Assert.Equal(new[] { 1, 0, 2, 3 }, ranked.Select(r => r.Chunk.ChunkIndex));
+            Assert.Equal(new[] { 1, 2, 3, 4 }, ranked.Select(r => r.Rank));
+        }
+
+        [Fact]
         public void RrfFusionEngineRespectsWeightsConsensusBoostAndTopK()
         {
             var chunkA = new DocumentChunk { Id = Guid.NewGuid(), ChunkIndex = 0, PageNumber = 1, Content = "Consensus hit" };

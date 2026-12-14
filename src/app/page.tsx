@@ -5,6 +5,7 @@ import { Folder, MessageSquare, FileText, PanelLeftOpen } from 'lucide-react';
 import { AppChrome, NavTab } from '@/components/workspace/AppChrome';
 import { DocumentSidebar } from '@/components/workspace/DocumentSidebar';
 import { ResearchStream } from '@/components/workspace/ResearchStream';
+import { useGroundedChat } from '@/components/workspace/useGroundedChat';
 import { EvidenceCanvas } from '@/components/workspace/EvidenceCanvas';
 import { CorpusView } from '@/components/workspace/CorpusView';
 import { EvalsView } from '@/components/workspace/EvalsView';
@@ -49,6 +50,7 @@ export default function Home() {
   const [isSearching, setIsSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [activeCandidateId, setActiveCandidateId] = useState<string | null>(null);
+  const chat = useGroundedChat(searchResult);
   const lastSubmittedQueryRef = useRef<string | null>(null);
   const searchSeqRef = useRef(0);
   const searchAbortRef = useRef<AbortController | null>(null);
@@ -460,6 +462,7 @@ export default function Home() {
                 denseWeight={denseWeight}
                 topK={topK}
                 activeCandidateId={activeCandidateId}
+                chat={chat}
                 onSelectCandidate={handleJumpToCandidate}
                 className={mobilePane === 'chat' ? 'flex' : 'hidden md:flex'}
               />
