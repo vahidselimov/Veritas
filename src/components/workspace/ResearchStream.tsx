@@ -12,6 +12,7 @@ import {
   Crosshair,
 } from 'lucide-react';
 import type { HybridSearchResponseDto, SearchCandidateDto } from '@/types/document';
+import { GroundedAnswer } from './GroundedAnswer';
 
 interface ResearchStreamProps {
   activeCitation: number | null;
@@ -260,6 +261,14 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
                 data-testid="live-grounded-passages"
                 className="text-sm text-zinc-200 leading-relaxed space-y-3.5 font-sans font-normal"
               >
+                {sources.length > 0 && (
+                  <GroundedAnswer
+                    question={searchResult.query}
+                    sources={sources}
+                    activeCandidateId={activeCandidateId}
+                    onSelect={onSelectCandidate}
+                  />
+                )}
                 {sources.map(({ cand, index }, idx) => {
                   const isActive = activeCandidateId === cand.chunk.id;
                   const excerpt =

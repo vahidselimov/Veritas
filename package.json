@@ -10,6 +10,7 @@
     "start": "next start",
     "lint": "next lint",
     "test:backend": "dotnet test backend/Veritas.slnx --nologo",
+    "test:unit": "tsx --test scripts/tests/grounded-answer.test.ts",
     "test:parity": "tsx scripts/verify-parity.ts",
     "eval:retrieval": "tsx scripts/eval-retrieval.ts",
     "test:e2e": "playwright test",
@@ -18,9 +19,10 @@
     "db:seed": "tsx src/db/seed.ts"
   },
   "dependencies": {
+    "@ai-sdk/openai-compatible": "^3.0.105",
     "@radix-ui/react-icons": "^1.3.2",
     "@radix-ui/react-slot": "^1.1.2",
-    "ai": "^3.4.33",
+    "ai": "^7.1.5",
     "clsx": "^2.1.1",
     "drizzle-orm": "^0.36.4",
     "lucide-react": "^0.460.0",

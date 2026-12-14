@@ -1042,5 +1042,41 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
     if (stillCited) await expect(selected).toHaveAttribute('data-source-id', chosen);
     else await expect(selected).toHaveCount(0);
   });
+
+  test('should stream an answer whose citations jump to the cited passage', async ({ page }) => {
+    let sent: { question: string; sources: Array<{ content: string }> } | undefined;
+    await page.route('**/api/v1/answer', async (route) => {
+      sent = route.request().postDataJSON();
+      await route.fulfill({ contentType: 'text/plain', body: 'Pinned buffers avoid page faults [2]. Unknown [9].' });
+    });
+    await page.goto('/');
+    await page.getByTestId('research-query-input').fill('memory buffer allocation cache');
+    await page.getByTestId('run-query-button').click();
+
+    await expect(page.getByTestId('grounded-answer')).toHaveAttribute('data-status', 'done');
+    await expect(page.getByTestId('grounded-answer')).toContainText('Unknown [9].');
+    expect(sent?.question).toBe('memory buffer allocation cache');
+    expect(sent?.sources.length).toBeGreaterThan(1);
+
+    await page.getByTestId('answer-citation-2').click();
+    await expect(page.locator('[data-testid="live-grounded-passages"] [data-selected="true"]')).toContainText(
+      sent!.sources[1].content.slice(0, 40)
+    );
+  });
+
+  test('should keep the passages usable when no model is reachable', async ({ page }) => {
+    await page.route('**/api/v1/answer', (route) => route.fulfill({ status: 503, json: { code: 'MODEL_UNAVAILABLE' } }));
+    await page.goto('/');
+    await page.getByTestId('research-query-input').fill('memory buffer allocation cache');
+    await page.getByTestId('run-query-button').click();
+
+    await expect(page.getByTestId('grounded-answer')).toHaveAttribute('data-status', 'unavailable');
+    await expect(page.getByTestId('search-citation-1')).toBeVisible();
+  });
+
+  test('should reject an answer request without sources', async ({ request }) => {
+    const res = await request.post('/api/v1/answer', { data: { question: 'anything', sources: [] } });
+    expect(res.status()).toBe(400);
+  });
 });
 

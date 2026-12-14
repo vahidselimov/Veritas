@@ -7,7 +7,7 @@
 [![Framework](https://img.shields.io/badge/.NET-9.0%20(C%23%2013)-blue?style=flat-square)](https://dotnet.microsoft.com)
 [![Frontend](https://img.shields.io/badge/Next.js-14.2%20App%20Router-black?style=flat-square)](https://nextjs.org)
 [![Database](https://img.shields.io/badge/PostgreSQL-16%20%2B%20pgvector-blueviolet?style=flat-square)](https://github.com/pgvector/pgvector)
-[![E2E Tests](https://img.shields.io/badge/Playwright-19%2F19%20Passing-success?style=flat-square)](e2e/veritas-workspace.spec.ts)
+[![E2E Tests](https://img.shields.io/badge/Playwright-22%2F22%20Passing-success?style=flat-square)](e2e/veritas-workspace.spec.ts)
 [![Backend Tests](https://img.shields.io/badge/.NET%20xUnit-32%2F32%20Passing-success?style=flat-square)](backend/tests/Veritas.Core.Tests)
 [![Dual-Engine Parity](https://img.shields.io/badge/Dual--Engine%20Parity-13%2F13%20Verified-success?style=flat-square)](scripts/verify-parity.ts)
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-ocaq.dev-orange?style=flat-square)](https://veritas-7297.ocaq.dev/)
@@ -186,7 +186,22 @@ Everything is routed through the single unified gateway:
 | **Chunks API** | [http://localhost:3000/api/v1/documents/{id}/chunks](http://localhost:3000/api/v1/documents/{id}/chunks) | Spatial bounding box chunks & text offsets |
 | **Reparse API** | `POST /api/v1/documents/{id}/reparse` | Re-run XY-Cut layout parsing & warm coordinate cache |
 | **Hybrid Search RRF API** | `POST /api/v1/hybridsearch` | Dual-engine `pgvector` HNSW + BM25 `tsvector` RRF (`k=60`) with weight & doc filters |
+| **Grounded Answer API** | `POST /api/v1/answer` | Streams an answer with numbered citations from the retrieved passages |
 | **Health Check** | [http://localhost:3000/health](http://localhost:3000/health) | .NET 9 runtime & database telemetry |
+
+---
+
+## 💬 Grounded Answers
+
+Answers need a language model behind any OpenAI-compatible API. The default is a local [Ollama](https://ollama.com):
+
+```bash
+ollama pull qwen2.5:7b
+```
+
+To use another server, set `LLM_BASE_URL`, `LLM_MODEL` and `LLM_API_KEY`. Without a reachable model, search and passages keep working and the answer block says so.
+
+`/api/v1/answer` has no authentication or rate limit. Do not set a paid `LLM_API_KEY` on a public deployment.
 
 ---
 
@@ -205,7 +220,7 @@ These runs use the default deterministic embeddings, which match word forms and 
 
 ### End-to-End Tests (Playwright)
 ```bash
-# Run headless E2E verification (19/19 Playwright specs across .NET 9 & Cloud Parity)
+# Run headless E2E verification (22/22 Playwright specs across .NET 9 & Cloud Parity)
 npm run test:e2e
 
 # Run with interactive UI
@@ -216,6 +231,9 @@ npx playwright test --ui
 ```bash
 # Verify .NET solution compiles cleanly
 dotnet build backend/Veritas.slnx
+
+# Unit tests for prompt building and citation parsing (4/4)
+npm run test:unit
 
 # Run .NET 9 xUnit regression suite (32/32 tests)
 npm run test:backend
@@ -284,6 +302,7 @@ veritas/
   - [x] Day 4: Final source selection in both engines (`sourceLimit`, `sourceChunkIds`: best 5 passages, no repeated text or page headers), reranking before the `Top-k` cut, stop-word filtering in the reranker and the Node.js BM25, golden question set (`evals/golden-set.json`, 80 questions), and `npm run eval:retrieval`. The Benchmarks screen now shows these measurements instead of placeholder numbers.
   - [x] Day 5: Lexical search uses the `GIN` index, `hnsw.ef_search` follows the candidate pool size, IBM Plex fonts load again, & Week 3 milestone freeze (`32/32` xUnit + `13/13` dual parity + `19/19` Playwright E2E with the `.NET 9` engine and with the `Node.js` fallback).
 - [ ] **Week 4: Grounded Synthesis & Interactive Streaming**
+  - [x] Day 1: `POST /api/v1/answer` (Vercel AI SDK v7 `streamText`) streams an answer built only from the selected passages, with `[n]` citations that jump to the source in the PDF. `4/4` unit + `22/22` Playwright E2E.
 - [ ] **Week 5: Corpus Management & Visual Coordinate Inspector**
 - [ ] **Week 6: Grounding Benchmarks, Hardening & Production Release**
 
