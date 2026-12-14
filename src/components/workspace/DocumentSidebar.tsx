@@ -27,6 +27,8 @@ export interface DocItem {
 interface DocumentSidebarProps {
   selectedDocId: string;
   onSelectDoc: (id: string) => void;
+  includedDocIds: string[];
+  onIncludedDocIdsChange: React.Dispatch<React.SetStateAction<string[]>>;
   denseWeight: number;
   onDenseWeightChange: (weight: number) => void;
   topK: number;
@@ -49,6 +51,8 @@ const BLOCK_FILTER_CHIPS: ReadonlyArray<{ id: string; label: string }> = [
 export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
   selectedDocId,
   onSelectDoc,
+  includedDocIds,
+  onIncludedDocIdsChange,
   denseWeight,
   onDenseWeightChange,
   topK,
@@ -89,6 +93,11 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
         const data: UploadedDocumentDto[] = await res.json();
         if (Array.isArray(data) && data.length > 0) {
           setLiveDocs(data.map(mapDocToItem));
+          // A deleted document must not stay in the search selection.
+          onIncludedDocIdsChange((ids) => {
+            const kept = ids.filter((id) => data.some((d) => d.id === id));
+            return kept.length === ids.length ? ids : kept;
+          });
         }
       }
     } catch {
@@ -321,6 +330,21 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
             >
               <div className="flex items-center justify-between mb-1">
                 <span className="font-medium text-textPrimary flex items-center gap-1.5 truncate">
+                  <input
+                    type="checkbox"
+                    data-testid={`doc-include-${doc.id}`}
+                    aria-label={`Search in ${doc.name}`}
+                    title="Limit search to ticked documents"
+                    checked={includedDocIds.includes(doc.id)}
+                    onClick={(e) => e.stopPropagation()}
+                    onChange={(e) => {
+                      const { checked } = e.target;
+                      onIncludedDocIdsChange((ids) =>
+                        checked ? [...ids, doc.id] : ids.filter((id) => id !== doc.id)
+                      );
+                    }}
+                    className="w-3 h-3 shrink-0 accent-zinc-400 cursor-pointer"
+                  />
                   {doc.icon === 'text' && (
                     <FileText className="w-3.5 h-3.5 text-zinc-300 shrink-0" />
                   )}

@@ -329,6 +329,7 @@ namespace Veritas.Core.Infrastructure.Services
             bool enableRerank = true,
             int rrfK = RrfFusionEngine.DefaultRrfK,
             int sourceLimit = RrfFusionEngine.DefaultSourceLimit,
+            IReadOnlyCollection<Guid>? documentIds = null,
             CancellationToken cancellationToken = default)
         {
             var sw = Stopwatch.StartNew();
@@ -348,6 +349,11 @@ namespace Veritas.Core.Infrastructure.Services
                 .Distinct(StringComparer.Ordinal)
                 .ToArray();
 
+            // A chosen set of documents wins over the single-document scope.
+            Guid[]? documentFilter = documentIds is { Count: > 0 }
+                ? documentIds.Distinct().ToArray()
+                : documentId.HasValue ? new[] { documentId.Value } : null;
+
             var conn = _context.Database.GetDbConnection();
             bool shouldClose = conn.State != ConnectionState.Open;
             if (shouldClose)
@@ -366,7 +372,7 @@ namespace Veritas.Core.Infrastructure.Services
                         conn,
                         effectiveVec,
                         poolSize,
-                        documentId,
+                        documentFilter,
                         normalizedBlockTypes,
                         cancellationToken);
                 }
@@ -377,7 +383,7 @@ namespace Veritas.Core.Infrastructure.Services
                         conn,
                         safeQuery,
                         poolSize,
-                        documentId,
+                        documentFilter,
                         normalizedBlockTypes,
                         cancellationToken);
                 }
@@ -442,12 +448,12 @@ namespace Veritas.Core.Infrastructure.Services
             System.Data.Common.DbConnection conn,
             float[] vector,
             int poolSize,
-            Guid? documentId,
+            Guid[]? documentIds,
             string[]? blockTypes,
             CancellationToken ct)
         {
             await using var cmd = conn.CreateCommand();
-            var docClause = documentId.HasValue ? " AND c.document_id = @docId" : string.Empty;
+            var docClause = documentIds != null ? " AND c.document_id = ANY(@docIds)" : string.Empty;
             var blockClause = blockTypes != null && blockTypes.Length > 0
                 ? " AND LOWER(c.block_type) = ANY(@blockTypes)"
                 : string.Empty;
@@ -481,7 +487,7 @@ namespace Veritas.Core.Infrastructure.Services
 
             AddParam(cmd, "@qvec", BuildVectorLiteral(vector));
             AddParam(cmd, "@pool", poolSize);
-            if (documentId.HasValue) AddParam(cmd, "@docId", documentId.Value);
+            if (documentIds != null) AddParam(cmd, "@docIds", documentIds);
             if (blockTypes != null && blockTypes.Length > 0) AddParam(cmd, "@blockTypes", blockTypes);
 
             var list = new List<RrfFusionEngine.RankedEntry>();
@@ -500,7 +506,7 @@ namespace Veritas.Core.Infrastructure.Services
             System.Data.Common.DbConnection conn,
             string rawQuery,
             int poolSize,
-            Guid? documentId,
+            Guid[]? documentIds,
             string[]? blockTypes,
             CancellationToken ct)
         {
@@ -511,7 +517,7 @@ namespace Veritas.Core.Infrastructure.Services
             }
 
             await using var cmd = conn.CreateCommand();
-            var docClause = documentId.HasValue ? " AND c.document_id = @docId" : string.Empty;
+            var docClause = documentIds != null ? " AND c.document_id = ANY(@docIds)" : string.Empty;
             var blockClause = blockTypes != null && blockTypes.Length > 0
                 ? " AND LOWER(c.block_type) = ANY(@blockTypes)"
                 : string.Empty;
@@ -545,7 +551,7 @@ namespace Veritas.Core.Infrastructure.Services
             AddParam(cmd, "@orQuery", orQuery);
             AddParam(cmd, "@rawQuery", rawQuery);
             AddParam(cmd, "@pool", poolSize);
-            if (documentId.HasValue) AddParam(cmd, "@docId", documentId.Value);
+            if (documentIds != null) AddParam(cmd, "@docIds", documentIds);
             if (blockTypes != null && blockTypes.Length > 0) AddParam(cmd, "@blockTypes", blockTypes);
 
             var list = new List<RrfFusionEngine.RankedEntry>();

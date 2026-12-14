@@ -14,6 +14,7 @@ namespace Veritas.Core.Api.Controllers
         public double DenseWeight { get; set; } = 0.65;
         public int TopK { get; set; } = 40;
         public Guid? DocumentId { get; set; }
+        public List<Guid>? DocumentIds { get; set; }
         public List<string>? BlockTypes { get; set; }
         public bool EnableRerank { get; set; } = true;
         public int RrfK { get; set; } = 60;
@@ -51,6 +52,7 @@ namespace Veritas.Core.Api.Controllers
                 request.EnableRerank,
                 request.RrfK,
                 request.SourceLimit,
+                request.DocumentIds,
                 cancellationToken);
 
             Response.Headers["X-Veritas-RRF-K"] = result.RrfK.ToString();

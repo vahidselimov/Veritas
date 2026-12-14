@@ -148,6 +148,7 @@ namespace Veritas.Core.Domain.Interfaces
             bool enableRerank = true,
             int rrfK = 60,
             int sourceLimit = 5,
+            IReadOnlyCollection<Guid>? documentIds = null,
             CancellationToken cancellationToken = default
         );
     }

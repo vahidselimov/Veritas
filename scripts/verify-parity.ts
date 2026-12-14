@@ -694,6 +694,63 @@ async function main() {
     passedCases++;
   }
 
+  // 14. A search can be limited to a chosen set of documents
+  {
+    const stamp = Date.now();
+    const texts = ['alpha', 'beta', 'gamma'].map(
+      (name) => `The shared quorum protocol is described in the ${name} report of run ${stamp}.`
+    );
+    const corpus = texts.map((content, i) => ({
+      documentName: `${i}.pdf`,
+      chunk: {
+        id: `m-${i}`,
+        documentId: `doc-${i}`,
+        chunkIndex: 0,
+        pageNumber: 1,
+        content,
+        bbox: { x: 0.1, y: 0.2, w: 0.5, h: 0.05 },
+        tokenCount: 10,
+        charStartIndex: 0,
+        charEndIndex: content.length,
+        readingOrder: 0,
+        columnIndex: 0,
+        blockType: 'paragraph',
+      },
+    }));
+    const found = (documentIds: string[] | null) =>
+      searchHybridInMemoryCorpus(corpus, { query: 'shared quorum protocol', documentIds })
+        .candidates.map((c) => c.chunk.documentId)
+        .sort();
+    assert.deepEqual(found(['doc-0', 'doc-2']), ['doc-0', 'doc-2']);
+    assert.deepEqual(found([]), ['doc-0', 'doc-1', 'doc-2']);
+
+    if (dotnetAvailable) {
+      const form = new FormData();
+      texts.forEach((text, i) =>
+        form.append('files', new Blob([`# Report\n\n${text}`], { type: 'text/markdown' }), `parity-${stamp}-${i}.md`)
+      );
+      const upRes = await fetch(`${coreApiUrl}/api/v1/documents/upload-batch`, { method: 'POST', body: form });
+      const batch = (await upRes.json()) as { results?: Array<{ document?: { id: string } }> };
+      const ids = (batch.results ?? []).map((r) => r.document?.id ?? '');
+      assert.equal(ids.filter(Boolean).length, 3);
+      try {
+        const res = await fetch(`${coreApiUrl}/api/v1/hybridsearch`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ query: 'shared quorum protocol', documentIds: [ids[0], ids[2]] }),
+        });
+        const data = (await res.json()) as HybridSearchResponseDto;
+        assert.deepEqual(
+          [...new Set(data.candidates.map((c) => c.chunk.documentId))].sort(),
+          [ids[0], ids[2]].sort()
+        );
+      } finally {
+        await Promise.all(ids.map((id) => fetch(`${coreApiUrl}/api/v1/documents/${id}`, { method: 'DELETE' })));
+      }
+    }
+    passedCases++;
+  }
+
   console.log(
     JSON.stringify({
       status: 'PARITY_PASSED',

@@ -36,7 +36,8 @@ function citedSources(turn: ChatTurn): ChatSource[] {
 }
 
 /** Owns the conversation, so it survives the Workspace being unmounted by a tab switch. */
-export function useGroundedChat(searchResult: HybridSearchResponseDto | null) {
+/** `scope` lists the documents a search may use, or null for the whole corpus. */
+export function useGroundedChat(searchResult: HybridSearchResponseDto | null, scope: string[] | null = null) {
   const [turns, setTurns] = useState<ChatTurn[]>([]);
   const [current, setCurrent] = useState<CurrentAnswer | null>(null);
   const [models, setModels] = useState<string[]>([]);
@@ -47,6 +48,8 @@ export function useGroundedChat(searchResult: HybridSearchResponseDto | null) {
   const controllerRef = useRef<AbortController | null>(null);
   const resultRef = useRef(searchResult);
   const modelRef = useRef(model);
+  const scopeRef = useRef(scope);
+  scopeRef.current = scope;
   resultRef.current = searchResult;
   modelRef.current = model;
 
@@ -104,7 +107,12 @@ export function useGroundedChat(searchResult: HybridSearchResponseDto | null) {
       return;
     }
     const last = turnsRef.current[turnsRef.current.length - 1];
-    const sources = mergeSources(own, last ? citedSources(last) : [], (s) => s.cand.chunk.id, MAX_SOURCES);
+    // Earlier citations outside the current scope must not reach the next answer.
+    const allowed = scopeRef.current;
+    const carried = (last ? citedSources(last) : []).filter(
+      (s) => !allowed || allowed.includes(s.cand.chunk.documentId)
+    );
+    const sources = mergeSources(own, carried, (s) => s.cand.chunk.id, MAX_SOURCES);
 
     const controller = new AbortController();
     controllerRef.current = controller;

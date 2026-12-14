@@ -26,6 +26,8 @@ interface ResearchStreamProps {
   searchScope?: 'corpus' | 'document';
   onSearchScopeChange?: (scope: 'corpus' | 'document') => void;
   activeDocumentName?: string;
+  includedCount?: number;
+  onClearIncluded?: () => void;
   denseWeight?: number;
   topK?: number;
   activeCandidateId?: string | null;
@@ -76,6 +78,8 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
   searchScope = 'corpus',
   onSearchScopeChange,
   activeDocumentName = 'cuda_kernel.pdf',
+  includedCount = 0,
+  onClearIncluded,
   denseWeight = 65,
   topK = 40,
   chat,
@@ -223,7 +227,7 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
                   {searchResult.engine}
                 </span>
                 <span className="px-2 py-0.5 bg-obsidian border border-panelBorder rounded-[1px] text-zinc-500">
-                  scope:{searchScope === 'document' ? activeDocumentName : 'ALL_CORPUS'}
+                  scope:{includedCount > 0 ? `${includedCount}_SELECTED` : searchScope === 'document' ? activeDocumentName : 'ALL_CORPUS'}
                 </span>
               </>
             ) : (
@@ -599,12 +603,18 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
                   type="button"
                   data-testid="search-scope-toggle"
                   onClick={() =>
-                    onSearchScopeChange(searchScope === 'corpus' ? 'document' : 'corpus')
+                    includedCount > 0
+                      ? onClearIncluded?.()
+                      : onSearchScopeChange(searchScope === 'corpus' ? 'document' : 'corpus')
                   }
                   className="bg-panel border border-panelBorder hover:border-zinc-500 text-zinc-300 text-[10px] font-mono rounded-[2px] px-2 py-1 transition whitespace-nowrap"
                   title="Toggle search across all corpus docs or active document only"
                 >
-                  {searchScope === 'corpus' ? 'SCOPE: ALL DOCS' : 'SCOPE: THIS DOC'}
+                  {includedCount > 0
+                    ? `SCOPE: ${includedCount} ${includedCount === 1 ? 'DOC' : 'DOCS'}`
+                    : searchScope === 'corpus'
+                    ? 'SCOPE: ALL DOCS'
+                    : 'SCOPE: THIS DOC'}
                 </button>
               )}
               <select

@@ -377,6 +377,7 @@ export function searchHybridInMemoryCorpus(
     denseWeight?: number;
     topK?: number;
     documentId?: string | null;
+    documentIds?: string[] | null;
     blockTypes?: string[] | null;
     enableRerank?: boolean;
     rrfK?: number;
@@ -398,8 +399,12 @@ export function searchHybridInMemoryCorpus(
       ? new Set(options.blockTypes.map((b) => b.trim().toLowerCase()).filter(Boolean))
       : null;
 
+  // A chosen set of documents wins over the single-document scope.
+  const chosen = options.documentIds?.length ? options.documentIds : options.documentId ? [options.documentId] : null;
+  const documentFilter = chosen ? new Set(chosen) : null;
+
   const eligible = corpus.filter(({ chunk }) => {
-    if (options.documentId && chunk.documentId !== options.documentId) return false;
+    if (documentFilter && !documentFilter.has(chunk.documentId)) return false;
     if (blockFilter && !blockFilter.has((chunk.blockType || 'paragraph').toLowerCase())) {
       return false;
     }
@@ -531,6 +536,7 @@ export function searchCloudCorpusHybrid(options: {
   denseWeight?: number;
   topK?: number;
   documentId?: string | null;
+  documentIds?: string[] | null;
   blockTypes?: string[] | null;
   enableRerank?: boolean;
   rrfK?: number;

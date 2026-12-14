@@ -50,7 +50,11 @@ export default function Home() {
   const [isSearching, setIsSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [activeCandidateId, setActiveCandidateId] = useState<string | null>(null);
-  const chat = useGroundedChat(searchResult);
+  const [includedDocIds, setIncludedDocIds] = useState<string[]>([]);
+  const chat = useGroundedChat(
+    searchResult,
+    includedDocIds.length > 0 ? includedDocIds : searchScope === 'document' ? [selectedDocId] : null
+  );
   const lastSubmittedQueryRef = useRef<string | null>(null);
   const searchSeqRef = useRef(0);
   const searchAbortRef = useRef<AbortController | null>(null);
@@ -178,6 +182,7 @@ export default function Home() {
         topK: number;
         scope: 'corpus' | 'document';
         docId: string;
+        documentIds: string[];
         blockTypes: string[];
         enableRerank: boolean;
       },
@@ -204,6 +209,7 @@ export default function Home() {
             documentId: weights.scope === 'document' && weights.docId !== 'cuda_kernel'
               ? weights.docId
               : null,
+            documentIds: weights.documentIds.length > 0 ? weights.documentIds : null,
             blockTypes: weights.blockTypes.length > 0 ? weights.blockTypes : null,
             enableRerank: weights.enableRerank,
           }),
@@ -261,6 +267,7 @@ export default function Home() {
         topK,
         scope: searchScope,
         docId: selectedDocId,
+        documentIds: includedDocIds,
         blockTypes: selectedBlockTypes,
         enableRerank,
       },
@@ -271,6 +278,7 @@ export default function Home() {
   // Scope changes re-trigger search only when narrowed to THIS DOC
   const scopedDocKey = searchScope === 'document' ? selectedDocId : null;
   const blockTypesKey = selectedBlockTypes.join(',');
+  const includedKey = includedDocIds.join(',');
 
   // Live re-score open hybrid query when slider, Top-k, block filter, reranker, or scope changes
   useEffect(() => {
@@ -287,6 +295,7 @@ export default function Home() {
           topK,
           scope: searchScope,
           docId: scopedDocKey ?? 'cuda_kernel',
+          documentIds: includedKey ? includedKey.split(',') : [],
           blockTypes: blockTypesKey ? blockTypesKey.split(',') : [],
           enableRerank,
         },
@@ -294,7 +303,7 @@ export default function Home() {
       );
     }, 180);
     return clearPendingReweightTimer;
-  }, [denseWeight, topK, searchScope, scopedDocKey, blockTypesKey, enableRerank, executeHybridSearch]);
+  }, [denseWeight, topK, searchScope, scopedDocKey, blockTypesKey, includedKey, enableRerank, executeHybridSearch]);
 
   const handleClearSession = () => {
     clearPendingReweightTimer();
@@ -431,6 +440,8 @@ export default function Home() {
               <DocumentSidebar
                 selectedDocId={selectedDocId}
                 onSelectDoc={handleSelectDoc}
+                includedDocIds={includedDocIds}
+                onIncludedDocIdsChange={setIncludedDocIds}
                 denseWeight={denseWeight}
                 onDenseWeightChange={setDenseWeight}
                 topK={topK}
@@ -458,6 +469,8 @@ export default function Home() {
                 searchError={searchError}
                 searchScope={searchScope}
                 onSearchScopeChange={setSearchScope}
+                includedCount={includedDocIds.length}
+                onClearIncluded={() => setIncludedDocIds([])}
                 activeDocumentName={documentName}
                 denseWeight={denseWeight}
                 topK={topK}

@@ -9,6 +9,7 @@ interface HybridSearchPayload {
   denseWeight?: number;
   topK?: number;
   documentId?: string | null;
+  documentIds?: string[] | null;
   blockTypes?: string[] | null;
   enableRerank?: boolean;
   rrfK?: number;
@@ -68,6 +69,7 @@ export async function POST(req: NextRequest) {
     denseWeight: body.denseWeight,
     topK: body.topK,
     documentId: body.documentId ?? null,
+    documentIds: Array.isArray(body.documentIds) ? body.documentIds : null,
     blockTypes: body.blockTypes ?? null,
     enableRerank: body.enableRerank,
     rrfK: body.rrfK,

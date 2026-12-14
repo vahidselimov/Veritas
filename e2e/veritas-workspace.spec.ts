@@ -1156,5 +1156,49 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
     await page.getByTestId('answer-citation-1').click();
     await expect(page.getByTestId('optical-reticle').first()).toHaveClass(/animate-reticle-lock/);
   });
+
+  test('should search only the ticked documents', async ({ page }) => {
+    await page.route('**/api/v1/answer', (route) => route.fulfill({ status: 503, json: {} }));
+    const stamp = `scope${Date.now()}`;
+    const ids: string[] = [];
+    for (const name of ['first', 'second']) {
+      const res = await page.request.post('/api/v1/documents/upload-batch', {
+        multipart: {
+          files: {
+            name: `${stamp}-${name}.md`,
+            mimeType: 'text/markdown',
+            buffer: Buffer.from(`# Note\n\nThe ${stamp} heartbeat interval is described in the ${name} note.`),
+          },
+        },
+      });
+      ids.push((await res.json()).results[0].document.id);
+    }
+
+    try {
+      await page.goto('/');
+      await page.getByTestId(`doc-include-${ids[0]}`).check();
+      await expect(page.getByTestId('search-scope-toggle')).toHaveText('SCOPE: 1 DOC');
+
+      const search = () => page.waitForResponse((r) => r.url().includes('/api/v1/hybridsearch'));
+      let response = search();
+      await page.getByTestId('research-query-input').fill(`${stamp} heartbeat interval`);
+      await page.getByTestId('run-query-button').click();
+      const found = async () => [
+        ...new Set((await (await response).json()).candidates.map((c: { chunk: { documentId: string } }) => c.chunk.documentId)),
+      ];
+      expect(await found()).toEqual([ids[0]]);
+
+      response = search();
+      await page.getByTestId(`doc-include-${ids[1]}`).check();
+      expect((await found()).sort()).toEqual([...ids].sort());
+      await expect(page.getByTestId('search-scope-toggle')).toHaveText('SCOPE: 2 DOCS');
+
+      await page.getByTestId('search-scope-toggle').click();
+      await expect(page.getByTestId(`doc-include-${ids[0]}`)).not.toBeChecked();
+      await expect(page.getByTestId('search-scope-toggle')).toHaveText('SCOPE: ALL DOCS');
+    } finally {
+      for (const id of ids) await page.request.delete(`/api/v1/documents/${id}`);
+    }
+  });
 });
 
