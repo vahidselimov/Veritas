@@ -751,6 +751,41 @@ async function main() {
     passedCases++;
   }
 
+  // 15. Boxes cover descenders, far-apart paragraphs stay apart, and roomy line spacing does not split one
+  {
+    const line = (text: string, y: number) => `BT /F1 12 Tf 1 0 0 1 60 ${y} Tm (${text}) Tj ET`;
+    const sentence = 'the pinned buffer stays resident while the queue is drained';
+    const roomy = Array.from({ length: 8 }, (_, i) => line(`${sentence} and then`, 760 - i * 18));
+    const pdf = buildPdfBuffer([
+      {
+        contentStream: [...roomy, line('Gypsy query pages apply.', 300)].join('\n'),
+        mediaBox: [0, 0, 595, 842],
+      },
+    ]);
+    const check = (chunks: DocumentChunkDto[], engine: string) => {
+      assert.equal(chunks.length, 2, `${engine}: one roomy paragraph and one distant line, got ${chunks.length}`);
+      const last = chunks[1].bbox;
+      // Baseline is 300pt above the page bottom; descenders reach about 2.5pt below it.
+      assert.ok(last.y + last.h >= (842 - 300 + 2.2) / 842, `${engine}: descenders are outside the box`);
+      assert.ok(last.y <= (842 - 300 - 8) / 842, `${engine}: ascenders are outside the box`);
+    };
+    check((await extractPdfWithNodeParser(pdf, crypto.randomUUID())).chunks, 'Node.js');
+    if (dotnetAvailable) {
+      const form = new FormData();
+      form.append('files', new Blob([new Uint8Array(pdf)], { type: 'application/pdf' }), `parity-${Date.now()}-boxes.pdf`);
+      const upRes = await fetch(`${coreApiUrl}/api/v1/documents/upload-batch`, { method: 'POST', body: form });
+      const batch = (await upRes.json()) as { results?: Array<{ document?: { id: string } }> };
+      const id = batch.results?.[0]?.document?.id;
+      assert.ok(id);
+      try {
+        check((await (await fetch(`${coreApiUrl}/api/v1/documents/${id}/chunks`)).json()) as DocumentChunkDto[], '.NET');
+      } finally {
+        await fetch(`${coreApiUrl}/api/v1/documents/${id}`, { method: 'DELETE' });
+      }
+    }
+    passedCases++;
+  }
+
   console.log(
     JSON.stringify({
       status: 'PARITY_PASSED',

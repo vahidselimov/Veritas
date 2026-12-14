@@ -1,0 +1,2319 @@
+{
+ "measuredAt": "2026-12-14",
+ "engines": [
+  {
+   "engine": "Node.js pdfjs-dist",
+   "summary": {
+    "cases": 120,
+    "meanIou": 0.815,
+    "iouAtLeast50Pct": 100,
+    "meanCoverage": 1,
+    "fullyCoveredPct": 100,
+    "meanLineIou": 0.815,
+    "lineIouAtLeast50Pct": 100,
+    "meanLineCoverage": 1
+   },
+   "byLayout": {
+    "one-column": {
+     "cases": 20,
+     "meanIou": 0.802,
+     "iouAtLeast50Pct": 100,
+     "meanCoverage": 1,
+     "fullyCoveredPct": 100,
+     "meanLineIou": 0.802,
+     "lineIouAtLeast50Pct": 100,
+     "meanLineCoverage": 1
+    },
+    "two-column": {
+     "cases": 20,
+     "meanIou": 0.845,
+     "iouAtLeast50Pct": 100,
+     "meanCoverage": 1,
+     "fullyCoveredPct": 100,
+     "meanLineIou": 0.845,
+     "lineIouAtLeast50Pct": 100,
+     "meanLineCoverage": 1
+    },
+    "landscape": {
+     "cases": 20,
+     "meanIou": 0.841,
+     "iouAtLeast50Pct": 100,
+     "meanCoverage": 1,
+     "fullyCoveredPct": 100,
+     "meanLineIou": 0.841,
+     "lineIouAtLeast50Pct": 100,
+     "meanLineCoverage": 1
+    },
+    "cropbox": {
+     "cases": 20,
+     "meanIou": 0.802,
+     "iouAtLeast50Pct": 100,
+     "meanCoverage": 1,
+     "fullyCoveredPct": 100,
+     "meanLineIou": 0.802,
+     "lineIouAtLeast50Pct": 100,
+     "meanLineCoverage": 1
+    },
+    "rotate-90": {
+     "cases": 20,
+     "meanIou": 0.802,
+     "iouAtLeast50Pct": 100,
+     "meanCoverage": 1,
+     "fullyCoveredPct": 100,
+     "meanLineIou": 0.802,
+     "lineIouAtLeast50Pct": 100,
+     "meanLineCoverage": 1
+    },
+    "rotate-270": {
+     "cases": 20,
+     "meanIou": 0.802,
+     "iouAtLeast50Pct": 100,
+     "meanCoverage": 1,
+     "fullyCoveredPct": 100,
+     "meanLineIou": 0.802,
+     "lineIouAtLeast50Pct": 100,
+     "meanLineCoverage": 1
+    }
+   },
+   "rows": [
+    {
+     "marker": "Case001",
+     "layout": "one-column",
+     "fontSize": 8,
+     "iou": 0.764,
+     "coverage": 1,
+     "lineIou": 0.764,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case002",
+     "layout": "one-column",
+     "fontSize": 8,
+     "iou": 0.764,
+     "coverage": 1,
+     "lineIou": 0.764,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case003",
+     "layout": "one-column",
+     "fontSize": 8,
+     "iou": 0.764,
+     "coverage": 1,
+     "lineIou": 0.764,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case004",
+     "layout": "one-column",
+     "fontSize": 8,
+     "iou": 0.764,
+     "coverage": 1,
+     "lineIou": 0.764,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case005",
+     "layout": "one-column",
+     "fontSize": 8,
+     "iou": 0.764,
+     "coverage": 1,
+     "lineIou": 0.764,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case006",
+     "layout": "one-column",
+     "fontSize": 10,
+     "iou": 0.763,
+     "coverage": 1,
+     "lineIou": 0.763,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case007",
+     "layout": "one-column",
+     "fontSize": 10,
+     "iou": 0.763,
+     "coverage": 1,
+     "lineIou": 0.763,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case008",
+     "layout": "one-column",
+     "fontSize": 10,
+     "iou": 0.763,
+     "coverage": 1,
+     "lineIou": 0.763,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case009",
+     "layout": "one-column",
+     "fontSize": 10,
+     "iou": 0.763,
+     "coverage": 1,
+     "lineIou": 0.763,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case010",
+     "layout": "one-column",
+     "fontSize": 10,
+     "iou": 0.763,
+     "coverage": 1,
+     "lineIou": 0.763,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case011",
+     "layout": "one-column",
+     "fontSize": 12,
+     "iou": 0.765,
+     "coverage": 0.999,
+     "lineIou": 0.765,
+     "lineCoverage": 0.999
+    },
+    {
+     "marker": "Case012",
+     "layout": "one-column",
+     "fontSize": 12,
+     "iou": 0.889,
+     "coverage": 1,
+     "lineIou": 0.889,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case013",
+     "layout": "one-column",
+     "fontSize": 12,
+     "iou": 0.889,
+     "coverage": 1,
+     "lineIou": 0.889,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case014",
+     "layout": "one-column",
+     "fontSize": 12,
+     "iou": 0.766,
+     "coverage": 1,
+     "lineIou": 0.766,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case015",
+     "layout": "one-column",
+     "fontSize": 12,
+     "iou": 0.889,
+     "coverage": 1,
+     "lineIou": 0.889,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case016",
+     "layout": "one-column",
+     "fontSize": 16,
+     "iou": 0.764,
+     "coverage": 1,
+     "lineIou": 0.764,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case017",
+     "layout": "one-column",
+     "fontSize": 16,
+     "iou": 0.89,
+     "coverage": 1,
+     "lineIou": 0.89,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case018",
+     "layout": "one-column",
+     "fontSize": 16,
+     "iou": 0.89,
+     "coverage": 1,
+     "lineIou": 0.89,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case019",
+     "layout": "one-column",
+     "fontSize": 16,
+     "iou": 0.764,
+     "coverage": 1,
+     "lineIou": 0.764,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case020",
+     "layout": "one-column",
+     "fontSize": 16,
+     "iou": 0.89,
+     "coverage": 1,
+     "lineIou": 0.89,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case021",
+     "layout": "two-column",
+     "fontSize": 8,
+     "iou": 0.764,
+     "coverage": 1,
+     "lineIou": 0.764,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case022",
+     "layout": "two-column",
+     "fontSize": 8,
+     "iou": 0.888,
+     "coverage": 1,
+     "lineIou": 0.888,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case023",
+     "layout": "two-column",
+     "fontSize": 8,
+     "iou": 0.888,
+     "coverage": 1,
+     "lineIou": 0.892,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case024",
+     "layout": "two-column",
+     "fontSize": 8,
+     "iou": 0.764,
+     "coverage": 1,
+     "lineIou": 0.764,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case025",
+     "layout": "two-column",
+     "fontSize": 8,
+     "iou": 0.888,
+     "coverage": 1,
+     "lineIou": 0.888,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case026",
+     "layout": "two-column",
+     "fontSize": 10,
+     "iou": 0.763,
+     "coverage": 1,
+     "lineIou": 0.763,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case027",
+     "layout": "two-column",
+     "fontSize": 10,
+     "iou": 0.891,
+     "coverage": 1,
+     "lineIou": 0.888,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case028",
+     "layout": "two-column",
+     "fontSize": 10,
+     "iou": 0.929,
+     "coverage": 1,
+     "lineIou": 0.929,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case029",
+     "layout": "two-column",
+     "fontSize": 10,
+     "iou": 0.763,
+     "coverage": 1,
+     "lineIou": 0.763,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case030",
+     "layout": "two-column",
+     "fontSize": 10,
+     "iou": 0.89,
+     "coverage": 1,
+     "lineIou": 0.888,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case031",
+     "layout": "two-column",
+     "fontSize": 12,
+     "iou": 0.765,
+     "coverage": 0.999,
+     "lineIou": 0.765,
+     "lineCoverage": 0.999
+    },
+    {
+     "marker": "Case032",
+     "layout": "two-column",
+     "fontSize": 12,
+     "iou": 0.887,
+     "coverage": 0.999,
+     "lineIou": 0.887,
+     "lineCoverage": 0.999
+    },
+    {
+     "marker": "Case033",
+     "layout": "two-column",
+     "fontSize": 12,
+     "iou": 0.927,
+     "coverage": 1,
+     "lineIou": 0.927,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case034",
+     "layout": "two-column",
+     "fontSize": 12,
+     "iou": 0.765,
+     "coverage": 0.999,
+     "lineIou": 0.765,
+     "lineCoverage": 0.999
+    },
+    {
+     "marker": "Case035",
+     "layout": "two-column",
+     "fontSize": 12,
+     "iou": 0.887,
+     "coverage": 0.999,
+     "lineIou": 0.887,
+     "lineCoverage": 0.999
+    },
+    {
+     "marker": "Case036",
+     "layout": "two-column",
+     "fontSize": 16,
+     "iou": 0.764,
+     "coverage": 1,
+     "lineIou": 0.764,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case037",
+     "layout": "two-column",
+     "fontSize": 16,
+     "iou": 0.89,
+     "coverage": 1,
+     "lineIou": 0.888,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case038",
+     "layout": "two-column",
+     "fontSize": 16,
+     "iou": 0.929,
+     "coverage": 1,
+     "lineIou": 0.929,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case039",
+     "layout": "two-column",
+     "fontSize": 16,
+     "iou": 0.764,
+     "coverage": 1,
+     "lineIou": 0.764,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case040",
+     "layout": "two-column",
+     "fontSize": 16,
+     "iou": 0.89,
+     "coverage": 1,
+     "lineIou": 0.888,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case041",
+     "layout": "landscape",
+     "fontSize": 8,
+     "iou": 0.763,
+     "coverage": 1,
+     "lineIou": 0.763,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case042",
+     "layout": "landscape",
+     "fontSize": 8,
+     "iou": 0.889,
+     "coverage": 1,
+     "lineIou": 0.889,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case043",
+     "layout": "landscape",
+     "fontSize": 8,
+     "iou": 0.889,
+     "coverage": 1,
+     "lineIou": 0.889,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case044",
+     "layout": "landscape",
+     "fontSize": 8,
+     "iou": 0.763,
+     "coverage": 1,
+     "lineIou": 0.763,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case045",
+     "layout": "landscape",
+     "fontSize": 8,
+     "iou": 0.889,
+     "coverage": 1,
+     "lineIou": 0.889,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case046",
+     "layout": "landscape",
+     "fontSize": 10,
+     "iou": 0.766,
+     "coverage": 1,
+     "lineIou": 0.766,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case047",
+     "layout": "landscape",
+     "fontSize": 10,
+     "iou": 0.89,
+     "coverage": 1,
+     "lineIou": 0.89,
+     "lineCoverage": 0.999
+    },
+    {
+     "marker": "Case048",
+     "layout": "landscape",
+     "fontSize": 10,
+     "iou": 0.89,
+     "coverage": 1,
+     "lineIou": 0.892,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case049",
+     "layout": "landscape",
+     "fontSize": 10,
+     "iou": 0.766,
+     "coverage": 1,
+     "lineIou": 0.766,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case050",
+     "layout": "landscape",
+     "fontSize": 10,
+     "iou": 0.89,
+     "coverage": 1,
+     "lineIou": 0.89,
+     "lineCoverage": 0.999
+    },
+    {
+     "marker": "Case051",
+     "layout": "landscape",
+     "fontSize": 12,
+     "iou": 0.765,
+     "coverage": 1,
+     "lineIou": 0.765,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case052",
+     "layout": "landscape",
+     "fontSize": 12,
+     "iou": 0.888,
+     "coverage": 1,
+     "lineIou": 0.888,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case053",
+     "layout": "landscape",
+     "fontSize": 12,
+     "iou": 0.888,
+     "coverage": 1,
+     "lineIou": 0.888,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case054",
+     "layout": "landscape",
+     "fontSize": 12,
+     "iou": 0.764,
+     "coverage": 1,
+     "lineIou": 0.764,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case055",
+     "layout": "landscape",
+     "fontSize": 12,
+     "iou": 0.888,
+     "coverage": 1,
+     "lineIou": 0.888,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case056",
+     "layout": "landscape",
+     "fontSize": 16,
+     "iou": 0.765,
+     "coverage": 1,
+     "lineIou": 0.765,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case057",
+     "layout": "landscape",
+     "fontSize": 16,
+     "iou": 0.89,
+     "coverage": 1,
+     "lineIou": 0.89,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case058",
+     "layout": "landscape",
+     "fontSize": 16,
+     "iou": 0.928,
+     "coverage": 1,
+     "lineIou": 0.929,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case059",
+     "layout": "landscape",
+     "fontSize": 16,
+     "iou": 0.765,
+     "coverage": 1,
+     "lineIou": 0.765,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case060",
+     "layout": "landscape",
+     "fontSize": 16,
+     "iou": 0.89,
+     "coverage": 1,
+     "lineIou": 0.89,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case061",
+     "layout": "cropbox",
+     "fontSize": 8,
+     "iou": 0.764,
+     "coverage": 1,
+     "lineIou": 0.764,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case062",
+     "layout": "cropbox",
+     "fontSize": 8,
+     "iou": 0.764,
+     "coverage": 1,
+     "lineIou": 0.764,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case063",
+     "layout": "cropbox",
+     "fontSize": 8,
+     "iou": 0.764,
+     "coverage": 1,
+     "lineIou": 0.764,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case064",
+     "layout": "cropbox",
+     "fontSize": 8,
+     "iou": 0.764,
+     "coverage": 1,
+     "lineIou": 0.764,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case065",
+     "layout": "cropbox",
+     "fontSize": 8,
+     "iou": 0.764,
+     "coverage": 1,
+     "lineIou": 0.764,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case066",
+     "layout": "cropbox",
+     "fontSize": 10,
+     "iou": 0.763,
+     "coverage": 1,
+     "lineIou": 0.763,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case067",
+     "layout": "cropbox",
+     "fontSize": 10,
+     "iou": 0.763,
+     "coverage": 1,
+     "lineIou": 0.763,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case068",
+     "layout": "cropbox",
+     "fontSize": 10,
+     "iou": 0.763,
+     "coverage": 1,
+     "lineIou": 0.763,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case069",
+     "layout": "cropbox",
+     "fontSize": 10,
+     "iou": 0.763,
+     "coverage": 1,
+     "lineIou": 0.763,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case070",
+     "layout": "cropbox",
+     "fontSize": 10,
+     "iou": 0.763,
+     "coverage": 1,
+     "lineIou": 0.763,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case071",
+     "layout": "cropbox",
+     "fontSize": 12,
+     "iou": 0.765,
+     "coverage": 0.999,
+     "lineIou": 0.765,
+     "lineCoverage": 0.999
+    },
+    {
+     "marker": "Case072",
+     "layout": "cropbox",
+     "fontSize": 12,
+     "iou": 0.889,
+     "coverage": 1,
+     "lineIou": 0.889,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case073",
+     "layout": "cropbox",
+     "fontSize": 12,
+     "iou": 0.889,
+     "coverage": 1,
+     "lineIou": 0.889,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case074",
+     "layout": "cropbox",
+     "fontSize": 12,
+     "iou": 0.766,
+     "coverage": 1,
+     "lineIou": 0.766,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case075",
+     "layout": "cropbox",
+     "fontSize": 12,
+     "iou": 0.889,
+     "coverage": 1,
+     "lineIou": 0.889,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case076",
+     "layout": "cropbox",
+     "fontSize": 16,
+     "iou": 0.764,
+     "coverage": 1,
+     "lineIou": 0.764,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case077",
+     "layout": "cropbox",
+     "fontSize": 16,
+     "iou": 0.89,
+     "coverage": 1,
+     "lineIou": 0.89,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case078",
+     "layout": "cropbox",
+     "fontSize": 16,
+     "iou": 0.89,
+     "coverage": 1,
+     "lineIou": 0.89,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case079",
+     "layout": "cropbox",
+     "fontSize": 16,
+     "iou": 0.764,
+     "coverage": 1,
+     "lineIou": 0.764,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case080",
+     "layout": "cropbox",
+     "fontSize": 16,
+     "iou": 0.89,
+     "coverage": 1,
+     "lineIou": 0.89,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case081",
+     "layout": "rotate-90",
+     "fontSize": 8,
+     "iou": 0.764,
+     "coverage": 1,
+     "lineIou": 0.764,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case082",
+     "layout": "rotate-90",
+     "fontSize": 8,
+     "iou": 0.764,
+     "coverage": 1,
+     "lineIou": 0.764,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case083",
+     "layout": "rotate-90",
+     "fontSize": 8,
+     "iou": 0.764,
+     "coverage": 1,
+     "lineIou": 0.764,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case084",
+     "layout": "rotate-90",
+     "fontSize": 8,
+     "iou": 0.764,
+     "coverage": 1,
+     "lineIou": 0.764,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case085",
+     "layout": "rotate-90",
+     "fontSize": 8,
+     "iou": 0.764,
+     "coverage": 1,
+     "lineIou": 0.764,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case086",
+     "layout": "rotate-90",
+     "fontSize": 10,
+     "iou": 0.763,
+     "coverage": 1,
+     "lineIou": 0.763,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case087",
+     "layout": "rotate-90",
+     "fontSize": 10,
+     "iou": 0.763,
+     "coverage": 1,
+     "lineIou": 0.763,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case088",
+     "layout": "rotate-90",
+     "fontSize": 10,
+     "iou": 0.763,
+     "coverage": 1,
+     "lineIou": 0.763,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case089",
+     "layout": "rotate-90",
+     "fontSize": 10,
+     "iou": 0.763,
+     "coverage": 1,
+     "lineIou": 0.763,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case090",
+     "layout": "rotate-90",
+     "fontSize": 10,
+     "iou": 0.763,
+     "coverage": 1,
+     "lineIou": 0.763,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case091",
+     "layout": "rotate-90",
+     "fontSize": 12,
+     "iou": 0.765,
+     "coverage": 0.999,
+     "lineIou": 0.765,
+     "lineCoverage": 0.999
+    },
+    {
+     "marker": "Case092",
+     "layout": "rotate-90",
+     "fontSize": 12,
+     "iou": 0.889,
+     "coverage": 1,
+     "lineIou": 0.889,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case093",
+     "layout": "rotate-90",
+     "fontSize": 12,
+     "iou": 0.889,
+     "coverage": 1,
+     "lineIou": 0.889,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case094",
+     "layout": "rotate-90",
+     "fontSize": 12,
+     "iou": 0.766,
+     "coverage": 1,
+     "lineIou": 0.766,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case095",
+     "layout": "rotate-90",
+     "fontSize": 12,
+     "iou": 0.889,
+     "coverage": 1,
+     "lineIou": 0.889,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case096",
+     "layout": "rotate-90",
+     "fontSize": 16,
+     "iou": 0.764,
+     "coverage": 1,
+     "lineIou": 0.764,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case097",
+     "layout": "rotate-90",
+     "fontSize": 16,
+     "iou": 0.89,
+     "coverage": 1,
+     "lineIou": 0.89,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case098",
+     "layout": "rotate-90",
+     "fontSize": 16,
+     "iou": 0.89,
+     "coverage": 1,
+     "lineIou": 0.89,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case099",
+     "layout": "rotate-90",
+     "fontSize": 16,
+     "iou": 0.764,
+     "coverage": 1,
+     "lineIou": 0.764,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case100",
+     "layout": "rotate-90",
+     "fontSize": 16,
+     "iou": 0.89,
+     "coverage": 1,
+     "lineIou": 0.89,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case101",
+     "layout": "rotate-270",
+     "fontSize": 8,
+     "iou": 0.764,
+     "coverage": 1,
+     "lineIou": 0.764,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case102",
+     "layout": "rotate-270",
+     "fontSize": 8,
+     "iou": 0.764,
+     "coverage": 1,
+     "lineIou": 0.764,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case103",
+     "layout": "rotate-270",
+     "fontSize": 8,
+     "iou": 0.764,
+     "coverage": 1,
+     "lineIou": 0.764,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case104",
+     "layout": "rotate-270",
+     "fontSize": 8,
+     "iou": 0.764,
+     "coverage": 1,
+     "lineIou": 0.764,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case105",
+     "layout": "rotate-270",
+     "fontSize": 8,
+     "iou": 0.764,
+     "coverage": 1,
+     "lineIou": 0.764,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case106",
+     "layout": "rotate-270",
+     "fontSize": 10,
+     "iou": 0.763,
+     "coverage": 1,
+     "lineIou": 0.763,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case107",
+     "layout": "rotate-270",
+     "fontSize": 10,
+     "iou": 0.763,
+     "coverage": 1,
+     "lineIou": 0.763,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case108",
+     "layout": "rotate-270",
+     "fontSize": 10,
+     "iou": 0.763,
+     "coverage": 1,
+     "lineIou": 0.763,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case109",
+     "layout": "rotate-270",
+     "fontSize": 10,
+     "iou": 0.763,
+     "coverage": 1,
+     "lineIou": 0.763,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case110",
+     "layout": "rotate-270",
+     "fontSize": 10,
+     "iou": 0.763,
+     "coverage": 1,
+     "lineIou": 0.763,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case111",
+     "layout": "rotate-270",
+     "fontSize": 12,
+     "iou": 0.765,
+     "coverage": 0.999,
+     "lineIou": 0.765,
+     "lineCoverage": 0.999
+    },
+    {
+     "marker": "Case112",
+     "layout": "rotate-270",
+     "fontSize": 12,
+     "iou": 0.889,
+     "coverage": 1,
+     "lineIou": 0.889,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case113",
+     "layout": "rotate-270",
+     "fontSize": 12,
+     "iou": 0.889,
+     "coverage": 1,
+     "lineIou": 0.889,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case114",
+     "layout": "rotate-270",
+     "fontSize": 12,
+     "iou": 0.766,
+     "coverage": 1,
+     "lineIou": 0.766,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case115",
+     "layout": "rotate-270",
+     "fontSize": 12,
+     "iou": 0.889,
+     "coverage": 1,
+     "lineIou": 0.889,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case116",
+     "layout": "rotate-270",
+     "fontSize": 16,
+     "iou": 0.764,
+     "coverage": 1,
+     "lineIou": 0.764,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case117",
+     "layout": "rotate-270",
+     "fontSize": 16,
+     "iou": 0.89,
+     "coverage": 1,
+     "lineIou": 0.89,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case118",
+     "layout": "rotate-270",
+     "fontSize": 16,
+     "iou": 0.89,
+     "coverage": 1,
+     "lineIou": 0.89,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case119",
+     "layout": "rotate-270",
+     "fontSize": 16,
+     "iou": 0.764,
+     "coverage": 1,
+     "lineIou": 0.764,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case120",
+     "layout": "rotate-270",
+     "fontSize": 16,
+     "iou": 0.89,
+     "coverage": 1,
+     "lineIou": 0.89,
+     "lineCoverage": 1
+    }
+   ]
+  },
+  {
+   "engine": ".NET 9 PdfPig",
+   "summary": {
+    "cases": 120,
+    "meanIou": 0.966,
+    "iouAtLeast50Pct": 100,
+    "meanCoverage": 1,
+    "fullyCoveredPct": 100,
+    "meanLineIou": 0.966,
+    "lineIouAtLeast50Pct": 100,
+    "meanLineCoverage": 1
+   },
+   "byLayout": {
+    "one-column": {
+     "cases": 20,
+     "meanIou": 0.963,
+     "iouAtLeast50Pct": 100,
+     "meanCoverage": 1,
+     "fullyCoveredPct": 100,
+     "meanLineIou": 0.963,
+     "lineIouAtLeast50Pct": 100,
+     "meanLineCoverage": 1
+    },
+    "two-column": {
+     "cases": 20,
+     "meanIou": 0.972,
+     "iouAtLeast50Pct": 100,
+     "meanCoverage": 1,
+     "fullyCoveredPct": 100,
+     "meanLineIou": 0.972,
+     "lineIouAtLeast50Pct": 100,
+     "meanLineCoverage": 1
+    },
+    "landscape": {
+     "cases": 20,
+     "meanIou": 0.971,
+     "iouAtLeast50Pct": 100,
+     "meanCoverage": 1,
+     "fullyCoveredPct": 100,
+     "meanLineIou": 0.971,
+     "lineIouAtLeast50Pct": 100,
+     "meanLineCoverage": 1
+    },
+    "cropbox": {
+     "cases": 20,
+     "meanIou": 0.963,
+     "iouAtLeast50Pct": 100,
+     "meanCoverage": 1,
+     "fullyCoveredPct": 100,
+     "meanLineIou": 0.963,
+     "lineIouAtLeast50Pct": 100,
+     "meanLineCoverage": 1
+    },
+    "rotate-90": {
+     "cases": 20,
+     "meanIou": 0.963,
+     "iouAtLeast50Pct": 100,
+     "meanCoverage": 1,
+     "fullyCoveredPct": 100,
+     "meanLineIou": 0.963,
+     "lineIouAtLeast50Pct": 100,
+     "meanLineCoverage": 1
+    },
+    "rotate-270": {
+     "cases": 20,
+     "meanIou": 0.963,
+     "iouAtLeast50Pct": 100,
+     "meanCoverage": 1,
+     "fullyCoveredPct": 100,
+     "meanLineIou": 0.963,
+     "lineIouAtLeast50Pct": 100,
+     "meanLineCoverage": 1
+    }
+   },
+   "rows": [
+    {
+     "marker": "Case001",
+     "layout": "one-column",
+     "fontSize": 8,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case002",
+     "layout": "one-column",
+     "fontSize": 8,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case003",
+     "layout": "one-column",
+     "fontSize": 8,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case004",
+     "layout": "one-column",
+     "fontSize": 8,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case005",
+     "layout": "one-column",
+     "fontSize": 8,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case006",
+     "layout": "one-column",
+     "fontSize": 10,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case007",
+     "layout": "one-column",
+     "fontSize": 10,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case008",
+     "layout": "one-column",
+     "fontSize": 10,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case009",
+     "layout": "one-column",
+     "fontSize": 10,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case010",
+     "layout": "one-column",
+     "fontSize": 10,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case011",
+     "layout": "one-column",
+     "fontSize": 12,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case012",
+     "layout": "one-column",
+     "fontSize": 12,
+     "iou": 0.984,
+     "coverage": 1,
+     "lineIou": 0.984,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case013",
+     "layout": "one-column",
+     "fontSize": 12,
+     "iou": 0.981,
+     "coverage": 1,
+     "lineIou": 0.981,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case014",
+     "layout": "one-column",
+     "fontSize": 12,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case015",
+     "layout": "one-column",
+     "fontSize": 12,
+     "iou": 0.981,
+     "coverage": 1,
+     "lineIou": 0.981,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case016",
+     "layout": "one-column",
+     "fontSize": 16,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case017",
+     "layout": "one-column",
+     "fontSize": 16,
+     "iou": 0.981,
+     "coverage": 0.998,
+     "lineIou": 0.981,
+     "lineCoverage": 0.998
+    },
+    {
+     "marker": "Case018",
+     "layout": "one-column",
+     "fontSize": 16,
+     "iou": 0.982,
+     "coverage": 1,
+     "lineIou": 0.982,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case019",
+     "layout": "one-column",
+     "fontSize": 16,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case020",
+     "layout": "one-column",
+     "fontSize": 16,
+     "iou": 0.98,
+     "coverage": 1,
+     "lineIou": 0.982,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case021",
+     "layout": "two-column",
+     "fontSize": 8,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case022",
+     "layout": "two-column",
+     "fontSize": 8,
+     "iou": 0.98,
+     "coverage": 1,
+     "lineIou": 0.98,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case023",
+     "layout": "two-column",
+     "fontSize": 8,
+     "iou": 0.98,
+     "coverage": 1,
+     "lineIou": 0.984,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case024",
+     "layout": "two-column",
+     "fontSize": 8,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case025",
+     "layout": "two-column",
+     "fontSize": 8,
+     "iou": 0.98,
+     "coverage": 1,
+     "lineIou": 0.98,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case026",
+     "layout": "two-column",
+     "fontSize": 10,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case027",
+     "layout": "two-column",
+     "fontSize": 10,
+     "iou": 0.983,
+     "coverage": 1,
+     "lineIou": 0.983,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case028",
+     "layout": "two-column",
+     "fontSize": 10,
+     "iou": 0.989,
+     "coverage": 1,
+     "lineIou": 0.989,
+     "lineCoverage": 0.999
+    },
+    {
+     "marker": "Case029",
+     "layout": "two-column",
+     "fontSize": 10,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case030",
+     "layout": "two-column",
+     "fontSize": 10,
+     "iou": 0.982,
+     "coverage": 1,
+     "lineIou": 0.982,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case031",
+     "layout": "two-column",
+     "fontSize": 12,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case032",
+     "layout": "two-column",
+     "fontSize": 12,
+     "iou": 0.981,
+     "coverage": 1,
+     "lineIou": 0.981,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case033",
+     "layout": "two-column",
+     "fontSize": 12,
+     "iou": 0.988,
+     "coverage": 1,
+     "lineIou": 0.988,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case034",
+     "layout": "two-column",
+     "fontSize": 12,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case035",
+     "layout": "two-column",
+     "fontSize": 12,
+     "iou": 0.981,
+     "coverage": 1,
+     "lineIou": 0.981,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case036",
+     "layout": "two-column",
+     "fontSize": 16,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case037",
+     "layout": "two-column",
+     "fontSize": 16,
+     "iou": 0.982,
+     "coverage": 1,
+     "lineIou": 0.982,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case038",
+     "layout": "two-column",
+     "fontSize": 16,
+     "iou": 0.989,
+     "coverage": 1,
+     "lineIou": 0.989,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case039",
+     "layout": "two-column",
+     "fontSize": 16,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case040",
+     "layout": "two-column",
+     "fontSize": 16,
+     "iou": 0.982,
+     "coverage": 1,
+     "lineIou": 0.982,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case041",
+     "layout": "landscape",
+     "fontSize": 8,
+     "iou": 0.957,
+     "coverage": 1,
+     "lineIou": 0.957,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case042",
+     "layout": "landscape",
+     "fontSize": 8,
+     "iou": 0.982,
+     "coverage": 0.999,
+     "lineIou": 0.982,
+     "lineCoverage": 0.999
+    },
+    {
+     "marker": "Case043",
+     "layout": "landscape",
+     "fontSize": 8,
+     "iou": 0.979,
+     "coverage": 0.997,
+     "lineIou": 0.982,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case044",
+     "layout": "landscape",
+     "fontSize": 8,
+     "iou": 0.956,
+     "coverage": 1,
+     "lineIou": 0.956,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case045",
+     "layout": "landscape",
+     "fontSize": 8,
+     "iou": 0.982,
+     "coverage": 1,
+     "lineIou": 0.982,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case046",
+     "layout": "landscape",
+     "fontSize": 10,
+     "iou": 0.954,
+     "coverage": 1,
+     "lineIou": 0.954,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case047",
+     "layout": "landscape",
+     "fontSize": 10,
+     "iou": 0.982,
+     "coverage": 0.999,
+     "lineIou": 0.982,
+     "lineCoverage": 0.999
+    },
+    {
+     "marker": "Case048",
+     "layout": "landscape",
+     "fontSize": 10,
+     "iou": 0.982,
+     "coverage": 1,
+     "lineIou": 0.982,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case049",
+     "layout": "landscape",
+     "fontSize": 10,
+     "iou": 0.954,
+     "coverage": 1,
+     "lineIou": 0.954,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case050",
+     "layout": "landscape",
+     "fontSize": 10,
+     "iou": 0.982,
+     "coverage": 1,
+     "lineIou": 0.982,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case051",
+     "layout": "landscape",
+     "fontSize": 12,
+     "iou": 0.952,
+     "coverage": 1,
+     "lineIou": 0.952,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case052",
+     "layout": "landscape",
+     "fontSize": 12,
+     "iou": 0.979,
+     "coverage": 1,
+     "lineIou": 0.979,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case053",
+     "layout": "landscape",
+     "fontSize": 12,
+     "iou": 0.981,
+     "coverage": 1,
+     "lineIou": 0.979,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case054",
+     "layout": "landscape",
+     "fontSize": 12,
+     "iou": 0.952,
+     "coverage": 1,
+     "lineIou": 0.952,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case055",
+     "layout": "landscape",
+     "fontSize": 12,
+     "iou": 0.979,
+     "coverage": 1,
+     "lineIou": 0.979,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case056",
+     "layout": "landscape",
+     "fontSize": 16,
+     "iou": 0.957,
+     "coverage": 1,
+     "lineIou": 0.957,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case057",
+     "layout": "landscape",
+     "fontSize": 16,
+     "iou": 0.982,
+     "coverage": 1,
+     "lineIou": 0.982,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case058",
+     "layout": "landscape",
+     "fontSize": 16,
+     "iou": 0.988,
+     "coverage": 0.999,
+     "lineIou": 0.988,
+     "lineCoverage": 0.999
+    },
+    {
+     "marker": "Case059",
+     "layout": "landscape",
+     "fontSize": 16,
+     "iou": 0.953,
+     "coverage": 1,
+     "lineIou": 0.953,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case060",
+     "layout": "landscape",
+     "fontSize": 16,
+     "iou": 0.982,
+     "coverage": 1,
+     "lineIou": 0.982,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case061",
+     "layout": "cropbox",
+     "fontSize": 8,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case062",
+     "layout": "cropbox",
+     "fontSize": 8,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case063",
+     "layout": "cropbox",
+     "fontSize": 8,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case064",
+     "layout": "cropbox",
+     "fontSize": 8,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case065",
+     "layout": "cropbox",
+     "fontSize": 8,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case066",
+     "layout": "cropbox",
+     "fontSize": 10,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case067",
+     "layout": "cropbox",
+     "fontSize": 10,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case068",
+     "layout": "cropbox",
+     "fontSize": 10,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case069",
+     "layout": "cropbox",
+     "fontSize": 10,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case070",
+     "layout": "cropbox",
+     "fontSize": 10,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case071",
+     "layout": "cropbox",
+     "fontSize": 12,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case072",
+     "layout": "cropbox",
+     "fontSize": 12,
+     "iou": 0.984,
+     "coverage": 1,
+     "lineIou": 0.984,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case073",
+     "layout": "cropbox",
+     "fontSize": 12,
+     "iou": 0.981,
+     "coverage": 1,
+     "lineIou": 0.981,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case074",
+     "layout": "cropbox",
+     "fontSize": 12,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case075",
+     "layout": "cropbox",
+     "fontSize": 12,
+     "iou": 0.981,
+     "coverage": 1,
+     "lineIou": 0.981,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case076",
+     "layout": "cropbox",
+     "fontSize": 16,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case077",
+     "layout": "cropbox",
+     "fontSize": 16,
+     "iou": 0.981,
+     "coverage": 0.998,
+     "lineIou": 0.981,
+     "lineCoverage": 0.998
+    },
+    {
+     "marker": "Case078",
+     "layout": "cropbox",
+     "fontSize": 16,
+     "iou": 0.982,
+     "coverage": 1,
+     "lineIou": 0.982,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case079",
+     "layout": "cropbox",
+     "fontSize": 16,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case080",
+     "layout": "cropbox",
+     "fontSize": 16,
+     "iou": 0.98,
+     "coverage": 1,
+     "lineIou": 0.982,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case081",
+     "layout": "rotate-90",
+     "fontSize": 8,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case082",
+     "layout": "rotate-90",
+     "fontSize": 8,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case083",
+     "layout": "rotate-90",
+     "fontSize": 8,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case084",
+     "layout": "rotate-90",
+     "fontSize": 8,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case085",
+     "layout": "rotate-90",
+     "fontSize": 8,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case086",
+     "layout": "rotate-90",
+     "fontSize": 10,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case087",
+     "layout": "rotate-90",
+     "fontSize": 10,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case088",
+     "layout": "rotate-90",
+     "fontSize": 10,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case089",
+     "layout": "rotate-90",
+     "fontSize": 10,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case090",
+     "layout": "rotate-90",
+     "fontSize": 10,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case091",
+     "layout": "rotate-90",
+     "fontSize": 12,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case092",
+     "layout": "rotate-90",
+     "fontSize": 12,
+     "iou": 0.984,
+     "coverage": 1,
+     "lineIou": 0.984,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case093",
+     "layout": "rotate-90",
+     "fontSize": 12,
+     "iou": 0.981,
+     "coverage": 1,
+     "lineIou": 0.981,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case094",
+     "layout": "rotate-90",
+     "fontSize": 12,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case095",
+     "layout": "rotate-90",
+     "fontSize": 12,
+     "iou": 0.981,
+     "coverage": 1,
+     "lineIou": 0.981,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case096",
+     "layout": "rotate-90",
+     "fontSize": 16,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case097",
+     "layout": "rotate-90",
+     "fontSize": 16,
+     "iou": 0.981,
+     "coverage": 0.998,
+     "lineIou": 0.981,
+     "lineCoverage": 0.998
+    },
+    {
+     "marker": "Case098",
+     "layout": "rotate-90",
+     "fontSize": 16,
+     "iou": 0.982,
+     "coverage": 1,
+     "lineIou": 0.982,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case099",
+     "layout": "rotate-90",
+     "fontSize": 16,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case100",
+     "layout": "rotate-90",
+     "fontSize": 16,
+     "iou": 0.98,
+     "coverage": 1,
+     "lineIou": 0.982,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case101",
+     "layout": "rotate-270",
+     "fontSize": 8,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case102",
+     "layout": "rotate-270",
+     "fontSize": 8,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case103",
+     "layout": "rotate-270",
+     "fontSize": 8,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case104",
+     "layout": "rotate-270",
+     "fontSize": 8,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case105",
+     "layout": "rotate-270",
+     "fontSize": 8,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case106",
+     "layout": "rotate-270",
+     "fontSize": 10,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case107",
+     "layout": "rotate-270",
+     "fontSize": 10,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case108",
+     "layout": "rotate-270",
+     "fontSize": 10,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case109",
+     "layout": "rotate-270",
+     "fontSize": 10,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case110",
+     "layout": "rotate-270",
+     "fontSize": 10,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case111",
+     "layout": "rotate-270",
+     "fontSize": 12,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case112",
+     "layout": "rotate-270",
+     "fontSize": 12,
+     "iou": 0.984,
+     "coverage": 1,
+     "lineIou": 0.984,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case113",
+     "layout": "rotate-270",
+     "fontSize": 12,
+     "iou": 0.981,
+     "coverage": 1,
+     "lineIou": 0.981,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case114",
+     "layout": "rotate-270",
+     "fontSize": 12,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case115",
+     "layout": "rotate-270",
+     "fontSize": 12,
+     "iou": 0.981,
+     "coverage": 1,
+     "lineIou": 0.981,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case116",
+     "layout": "rotate-270",
+     "fontSize": 16,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case117",
+     "layout": "rotate-270",
+     "fontSize": 16,
+     "iou": 0.981,
+     "coverage": 0.998,
+     "lineIou": 0.981,
+     "lineCoverage": 0.998
+    },
+    {
+     "marker": "Case118",
+     "layout": "rotate-270",
+     "fontSize": 16,
+     "iou": 0.982,
+     "coverage": 1,
+     "lineIou": 0.982,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case119",
+     "layout": "rotate-270",
+     "fontSize": 16,
+     "iou": 0.955,
+     "coverage": 1,
+     "lineIou": 0.955,
+     "lineCoverage": 1
+    },
+    {
+     "marker": "Case120",
+     "layout": "rotate-270",
+     "fontSize": 16,
+     "iou": 0.98,
+     "coverage": 1,
+     "lineIou": 0.982,
+     "lineCoverage": 1
+    }
+   ]
+  }
+ ]
+}

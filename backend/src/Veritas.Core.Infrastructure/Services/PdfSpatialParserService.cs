@@ -1079,7 +1079,9 @@ namespace Veritas.Core.Infrastructure.Services
                     string leadType = bucket[0].BlockType;
                     bool columnChanged = line.ColumnIndex != prevLine.ColumnIndex;
                     double verticalGap = prevLine.Bottom - line.Top;
-                    bool paragraphBreak = verticalGap > medianHeight * 0.75;
+                    // Heights here are glyph ink (about 0.76 em), so the thresholds are larger than in the Node parser.
+                    bool paragraphBreak = verticalGap > medianHeight * 1.3;
+                    bool distant = verticalGap > medianHeight * 3.0;
                     bool prevEndedSentence = EndsWithSentencePunctuation(prevLine.Text);
 
                     bool typeBoundary =
@@ -1096,6 +1098,7 @@ namespace Veritas.Core.Infrastructure.Services
 
                     bool shouldFlush =
                         columnChanged ||
+                        distant ||
                         typeBoundary ||
                         isolateSingleType ||
                         newListStarts ||
@@ -1172,7 +1175,7 @@ namespace Veritas.Core.Infrastructure.Services
                     spanCursor = spanEnd;
 
                     var (sx, sy, sw, sh) = NormalizeRect(
-                        word.Left, word.Right, word.Bottom, word.Top, pageW, pageH, 0.002);
+                        word.Left, word.Right, WithDescenders(word.Bottom, word.Top), word.Top, pageW, pageH, 0.002);
                     wordSpans.Add(new SpanBoundingBox(sx, sy, sw, sh, spanStart, spanEnd));
                 }
 
@@ -1180,7 +1183,7 @@ namespace Veritas.Core.Infrastructure.Services
                 globalCharCursor = lineEnd;
 
                 var (lx, ly, lw, lh) = NormalizeRect(
-                    line.Left, line.Right, line.Bottom, line.Top, pageW, pageH, 0.004);
+                    line.Left, line.Right, WithDescenders(line.Bottom, line.Top), line.Top, pageW, pageH, 0.004);
 
                 lineBboxes.Add(new LineBoundingBox(lx, ly, lw, lh, lineStart, lineEnd, wordSpans));
                 textParts.Add(line.Text);
@@ -1192,7 +1195,7 @@ namespace Veritas.Core.Infrastructure.Services
             string content = SanitizeText(string.Join(" ", textParts));
             double minPdfX = lines.Min(l => l.Left);
             double maxPdfX = lines.Max(l => l.Right);
-            double minPdfY = lines.Min(l => l.Bottom);
+            double minPdfY = lines.Min(l => WithDescenders(l.Bottom, l.Top));
             double maxPdfY = lines.Max(l => l.Top);
 
             var (cx, cy, cw, ch) = NormalizeRect(
@@ -1219,6 +1222,11 @@ namespace Veritas.Core.Infrastructure.Services
                 CreatedAt = DateTime.UtcNow
             };
         }
+
+        // PdfPig word boxes end at the baseline, so boxes reach down by this share of their height for descenders.
+        private const double DescenderShare = 0.28;
+
+        private static double WithDescenders(double bottom, double top) => bottom - (top - bottom) * DescenderShare;
 
         private static (double X, double Y, double W, double H) NormalizeRect(
             double left,

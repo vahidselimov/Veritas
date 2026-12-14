@@ -10,14 +10,15 @@
     "start": "next start",
     "lint": "next lint",
     "test:backend": "dotnet test backend/Veritas.slnx --nologo",
-    "test:unit": "tsx --test scripts/tests/grounded-answer.test.ts",
+    "test:unit": "tsx --test scripts/tests/grounded-answer.test.ts scripts/tests/bbox-eval.test.ts",
     "test:parity": "tsx scripts/verify-parity.ts",
     "eval:retrieval": "tsx scripts/eval-retrieval.ts",
     "test:e2e": "playwright test",
     "db:generate": "drizzle-kit generate",
     "db:push": "drizzle-kit push",
     "db:seed": "tsx src/db/seed.ts",
-    "eval:answers": "tsx scripts/eval-answers.ts"
+    "eval:answers": "tsx scripts/eval-answers.ts",
+    "eval:bbox": "tsx scripts/eval-bbox.ts"
   },
   "dependencies": {
     "@ai-sdk/openai-compatible": "^3.0.105",

@@ -811,6 +811,11 @@ function normalizeRect(
   };
 }
 
+/** Text items end at the baseline, so boxes reach down by this share of the line height for descenders. */
+const DESCENDER_SHARE = 0.21;
+
+const withDescenders = (bottom: number, top: number) => bottom - (top - bottom) * DESCENDER_SHARE;
+
 export async function extractPdfWithNodeParser(
   buffer: Buffer,
   documentId: string
@@ -1010,7 +1015,7 @@ export async function extractPdfWithNodeParser(
         const spanStart = spanCursor;
         const spanEnd = spanStart + run.text.length;
         spanCursor = spanEnd;
-        const normSpan = normalizeRect(run.left, run.right, run.bottom, run.top, pageW, pageH, 0.002);
+        const normSpan = normalizeRect(run.left, run.right, withDescenders(run.bottom, run.top), run.top, pageW, pageH, 0.002);
         spans.push({
           ...normSpan,
           charStart: spanStart,
@@ -1021,7 +1026,7 @@ export async function extractPdfWithNodeParser(
       const lineEnd = lineStart + line.text.length;
       globalCharCursor = lineEnd;
 
-      const normLine = normalizeRect(line.left, line.right, line.bottom, line.top, pageW, pageH, 0.004);
+      const normLine = normalizeRect(line.left, line.right, withDescenders(line.bottom, line.top), line.top, pageW, pageH, 0.004);
       lineBboxes.push({
         ...normLine,
         charStart: lineStart,
@@ -1038,7 +1043,7 @@ export async function extractPdfWithNodeParser(
     const content = sanitizeText(textParts.join(' '));
     const minPdfX = Math.min(...lines.map((l) => l.left));
     const maxPdfX = Math.max(...lines.map((l) => l.right));
-    const minPdfY = Math.min(...lines.map((l) => l.bottom));
+    const minPdfY = Math.min(...lines.map((l) => withDescenders(l.bottom, l.top)));
     const maxPdfY = Math.max(...lines.map((l) => l.top));
 
     const order = globalChunkIndex++;
@@ -1085,9 +1090,12 @@ export async function extractPdfWithNodeParser(
           (leadType === 'heading' && (paragraphBreak || bucket.length >= 2));
 
         const newListStarts = leadType === 'list_item' && line.startsListItem;
+        // Paragraphs far apart on the page stay separate, so a highlight never spans the space between them.
+        const distant = verticalGap > frame.medianHeight * 2.0;
 
         const shouldFlush =
           columnChanged ||
+          distant ||
           typeBoundary ||
           isolateSingleType ||
           newListStarts ||

@@ -229,10 +229,21 @@ This checks which passage is cited, not whether every sentence is true.
 
 | Engine | Recall@5 | Keyword | Paraphrase | MRR@10 | Hit@1 | Search p95 |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| .NET 9 + pgvector | 68.8% | 100.0% | 37.5% | 0.584 | 50.0% | 9.8 ms |
-| Node.js fallback | 70.0% | 100.0% | 40.0% | 0.589 | 51.2% | 8.0 ms |
+| .NET 9 + pgvector | 68.8% | 100.0% | 37.5% | 0.584 | 50.0% | 15.7 ms |
+| Node.js fallback | 70.0% | 100.0% | 40.0% | 0.589 | 51.2% | 12.8 ms |
 
 These runs use the default deterministic embeddings, which match word forms and not meaning. That is why paraphrased questions score low. Latency was measured on an 80-chunk document on a development machine.
+
+### Bounding Box Accuracy (measured 2026-12-14)
+
+120 generated paragraphs whose true position is known: one and two columns, landscape, CropBox, 90 and 270 degree rotation, 8 to 16pt Helvetica (`npm run eval:bbox`, every case in `evals/bbox-results.json`).
+
+| Engine | Mean IoU | Text fully inside the box | Before Week 5 Day 4 |
+| :--- | ---: | ---: | :--- |
+| .NET 9 PdfPig | 0.966 | 100% | IoU 0.056, 60% |
+| Node.js pdfjs-dist | 0.815 | 100% | IoU 0.060, 60% |
+
+The paragraphs are synthetic and widely spaced. Paragraphs set close together are still grouped into one passage of at least 45 words, so its box covers all of them. Documents uploaded earlier keep their old boxes until reparsed.
 
 ### End-to-End Tests (Playwright)
 ```bash
@@ -248,13 +259,13 @@ npx playwright test --ui
 # Verify .NET solution compiles cleanly
 dotnet build backend/Veritas.slnx
 
-# Unit tests for prompt building and citation parsing (7/7)
+# Unit tests for prompt building and citation parsing and box scoring (11/11)
 npm run test:unit
 
 # Run .NET 9 xUnit regression suite (33/33 tests)
 npm run test:backend
 
-# Verify Node.js pdfjs-dist & RRF <-> .NET 9 PdfPig & pgvector parity (14/14 fixtures)
+# Verify Node.js pdfjs-dist & RRF <-> .NET 9 PdfPig & pgvector parity (15/15 fixtures)
 npm run test:parity
 
 # Measure Recall@5, MRR and latency, and refresh the Benchmarks screen (needs the .NET API)
@@ -262,6 +273,9 @@ npm run eval:retrieval
 
 # Measure how answers cite their sources (needs the app on :3000 and a model)
 npm run eval:answers
+
+# Measure bounding box accuracy on 120 paragraphs of known position (needs the .NET API)
+npm run eval:bbox
 
 # Query health probe
 curl http://localhost:3000/health
@@ -330,7 +344,7 @@ veritas/
   - [x] Day 1: Tick documents in the sidebar to search only those (`documentIds` in `POST /api/v1/hybridsearch`, both engines). `33/33` xUnit + `14/14` dual parity + `27/27` Playwright E2E.
   - [x] Day 2: Select documents in the Corpus screen to delete them (with confirmation) or search only them; the header and Corpus totals now show real numbers. `14/14` dual parity + `30/30` Playwright E2E.
   - [x] Day 3: 4-step `driver.js` tour on the first desktop visit, replayable with the header `Tour` button; its third step follows citation `[1]` to the reticle on the page. `34/34` Playwright E2E.
-  - [ ] Day 4: Bounding box accuracy (IoU) over 120 cases.
+  - [x] Day 4: `npm run eval:bbox` measures boxes over 120 cases. Fixed: highlights cut off descenders, `.NET 9` split paragraphs with roomy line spacing mid-sentence, and one box spanned far-apart paragraphs. `33/33` xUnit + `15/15` dual parity + `11/11` unit + `34/34` Playwright E2E.
   - [ ] Day 5: Hallucination rate measurement.
 - [ ] **Week 6: Grounding Benchmarks, Hardening & Production Release**
 
