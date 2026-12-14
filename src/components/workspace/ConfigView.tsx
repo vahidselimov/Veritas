@@ -1,9 +1,11 @@
 'use client';
 
+import { useT } from '@/lib/i18n';
 import React, { useState } from 'react';
 import { Sliders, Save, Key, Database, Cpu } from 'lucide-react';
 
 export const ConfigView: React.FC = () => {
+  const t = useT();
   const [denseWeight, setDenseWeight] = useState(65);
   const [rrfK, setRrfK] = useState(60);
   const [model, setModel] = useState('gpt-4o');
@@ -21,13 +23,13 @@ export const ConfigView: React.FC = () => {
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <Sliders className="w-4 h-4 text-accent shrink-0" />
           <span className="text-textPrimary font-bold break-words">
-            SYSTEM ENGINE CONFIGURATION &amp; HYPERPARAMETERS
+            {t('config.system_engine_configuration_hyperparameters')}
           </span>
         </div>
         <div className="flex items-center gap-2 shrink-0">
           {savedNotice && (
             <span className="px-2 py-0.5 bg-obsidian border border-status-pass text-status-pass text-[10px] rounded-[1px]">
-              SAVED TO RUNTIME
+              {t('config.saved_to_runtime')}
             </span>
           )}
           <button
@@ -35,7 +37,7 @@ export const ConfigView: React.FC = () => {
             className="px-3 py-1 bg-white hover:bg-zinc-200 text-black font-mono font-bold text-xs rounded-[2px] transition flex items-center gap-1.5 whitespace-nowrap"
           >
             <Save className="w-3.5 h-3.5" />
-            <span>SAVE CONFIG</span>
+            <span>{t('config.save_config')}</span>
           </button>
         </div>
       </div>
@@ -46,12 +48,12 @@ export const ConfigView: React.FC = () => {
         <div className="border border-panelBorder bg-panel rounded-[2px] p-4 sm:p-5 space-y-4">
           <div className="flex items-center gap-2 text-xs font-mono font-bold text-textPrimary border-b border-panelBorder pb-2">
             <Database className="w-4 h-4 text-accent shrink-0" />
-            <span>HYBRID RETRIEVAL &amp; RRF PARAMETERS</span>
+            <span>{t('config.hybrid_retrieval_rrf_parameters')}</span>
           </div>
 
           <div className="space-y-2">
             <div className="flex justify-between text-xs font-mono">
-              <span className="text-zinc-400">Dense Vector Weight:</span>
+              <span className="text-zinc-400">{t('config.dense_vector_weight')}</span>
               <span className="text-textPrimary font-bold">{denseWeight}%</span>
             </div>
             <input
@@ -63,15 +65,15 @@ export const ConfigView: React.FC = () => {
               className="w-full accent-accent h-1 bg-obsidian rounded-[1px] cursor-pointer"
             />
             <div className="flex justify-between text-[11px] font-mono text-textMuted">
-              <span>0% (BM25 Pure Lexical)</span>
-              <span>100% (Pure Semantic Vector)</span>
+              <span>{t('config.0_bm25_pure_lexical')}</span>
+              <span>{t('config.100_pure_semantic_vector')}</span>
             </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
             <div>
               <label className="block text-xs font-mono text-zinc-400 mb-1">
-                RRF Smoothing Constant (k)
+                {t('config.rrf_smoothing_constant_k')}
               </label>
               <input
                 type="number"
@@ -80,21 +82,21 @@ export const ConfigView: React.FC = () => {
                 className="w-full bg-obsidian border border-panelBorder px-3 py-1.5 rounded-[2px] text-xs font-mono text-textPrimary"
               />
               <span className="text-[10px] text-textMuted font-mono">
-                Standard default: 60
+                {t('config.standard_default_60')}
               </span>
             </div>
 
             <div>
               <label className="block text-xs font-mono text-zinc-400 mb-1">
-                Top-k Candidate Chunks
+                {t('config.top_k_candidate_chunks')}
               </label>
               <select
                 defaultValue="40 chunks"
                 className="w-full bg-obsidian border border-panelBorder px-3 py-1.5 rounded-[2px] text-xs font-mono text-textPrimary"
               >
-                <option>20 chunks</option>
-                <option>40 chunks</option>
-                <option>80 chunks</option>
+                <option>{t('config.20_chunks')}</option>
+                <option>{t('config.40_chunks')}</option>
+                <option>{t('config.80_chunks')}</option>
               </select>
             </div>
           </div>
@@ -104,13 +106,13 @@ export const ConfigView: React.FC = () => {
         <div className="border border-panelBorder bg-panel rounded-[2px] p-4 sm:p-5 space-y-4">
           <div className="flex items-center gap-2 text-xs font-mono font-bold text-textPrimary border-b border-panelBorder pb-2">
             <Cpu className="w-4 h-4 text-accent shrink-0" />
-            <span>INFERENCE &amp; EMBEDDING PROVIDERS</span>
+            <span>{t('config.inference_embedding_providers')}</span>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-mono text-zinc-400 mb-1">
-                Synthesis LLM Model
+                {t('config.synthesis_llm_model')}
               </label>
               <select
                 value={model}
@@ -125,7 +127,7 @@ export const ConfigView: React.FC = () => {
 
             <div>
               <label className="block text-xs font-mono text-zinc-400 mb-1">
-                Embedding Model
+                {t('config.embedding_model')}
               </label>
               <select className="w-full bg-obsidian border border-panelBorder px-3 py-1.5 rounded-[2px] text-xs font-mono text-textPrimary">
                 <option>text-embedding-3-large (1536 dim)</option>
@@ -140,7 +142,7 @@ export const ConfigView: React.FC = () => {
         <div className="border border-panelBorder bg-panel rounded-[2px] p-5 space-y-4">
           <div className="flex items-center gap-2 text-xs font-mono font-bold text-textPrimary border-b border-panelBorder pb-2">
             <Key className="w-4 h-4 text-accent" />
-            <span>API KEYS &amp; CREDENTIALS</span>
+            <span>{t('config.api_keys_credentials')}</span>
           </div>
 
           <div className="space-y-3">

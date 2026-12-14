@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import 'driver.js/dist/driver.css';
 import './globals.css';
+import { LanguageProvider } from '@/lib/i18n';
 
 export const metadata: Metadata = {
   title: 'VERITAS // CORPUS — Engineering Grounded Research AI',
@@ -23,7 +24,7 @@ export default function RootLayout({
   return (
     <html lang="en" className="dark">
       <body className="bg-obsidian text-textPrimary font-sans antialiased h-screen overflow-hidden flex flex-col">
-        {children}
+        <LanguageProvider>{children}</LanguageProvider>
       </body>
     </html>
   );

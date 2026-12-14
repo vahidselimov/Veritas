@@ -1,5 +1,7 @@
 /** The four-step first-visit tour: corpus, question, citation, proof on the page. */
 
+import type { MessageKey } from '@/lib/i18n/messages';
+
 const SEEN_KEY = 'veritas.tour.seen';
 
 /** All three panels sit side by side from this width, so every step has a target. */
@@ -9,7 +11,7 @@ export const shouldOfferTour = () =>
   window.matchMedia(TOUR_MEDIA).matches && !window.localStorage.getItem(SEEN_KEY);
 
 /** Loads driver.js only when a tour actually runs. */
-export async function startOnboardingTour(): Promise<() => void> {
+export async function startOnboardingTour(t: (key: MessageKey) => string): Promise<() => void> {
   const { driver } = await import('driver.js');
   const tour = driver({
     animate: false,
@@ -20,32 +22,32 @@ export async function startOnboardingTour(): Promise<() => void> {
     stagePadding: 2,
     stageRadius: 2,
     popoverClass: 'veritas-tour',
-    nextBtnText: 'Next',
-    prevBtnText: 'Back',
-    doneBtnText: 'Done',
+    nextBtnText: t('tour.next'),
+    prevBtnText: t('tour.back'),
+    doneBtnText: t('tour.done'),
     onDestroyed: () => window.localStorage.setItem(SEEN_KEY, '1'),
     steps: [
       {
         element: '[data-tour="sources"]',
         popover: {
-          title: 'Your documents',
-          description: 'Upload PDFs here. Tick some of them to search only those.',
+          title: t('tour.documents_title'),
+          description: t('tour.documents_text'),
           side: 'right',
         },
       },
       {
         element: '[data-tour="query"]',
         popover: {
-          title: 'Ask a question',
-          description: 'The search matches both wording and similarity, then keeps the best passages.',
+          title: t('tour.ask_title'),
+          description: t('tour.ask_text'),
           side: 'top',
         },
       },
       {
         element: '[data-tour="citations"]',
         popover: {
-          title: 'Numbered citations',
-          description: 'Each number points to one passage. Press Next to follow [1].',
+          title: t('tour.citations_title'),
+          description: t('tour.citations_text'),
           side: 'right',
           onNextClick: () => {
             document.querySelector<HTMLElement>('[data-tour-citation]')?.click();
@@ -56,8 +58,8 @@ export async function startOnboardingTour(): Promise<() => void> {
       {
         element: '[data-tour="evidence"]',
         popover: {
-          title: 'Proof on the page',
-          description: 'The reticle locks onto the exact place in the document, so you can check the claim.',
+          title: t('tour.proof_title'),
+          description: t('tour.proof_text'),
           side: 'left',
         },
       },

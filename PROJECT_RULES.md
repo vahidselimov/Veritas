@@ -181,6 +181,12 @@ Burada $k = 60$ olaraq təyin edilir, $w_{dense}$ və $w_{sparse}$ isə UI slayd
 4. **Skills İstifadə Qaydası:**
    Qoşulmuş 266 bacarıq (Dex, Taste-skill, Vercel suite, Kotaemon, Onyx, Supabase, Context7, Strix, Driver.js) iş zamanı avtonom şəkildə aktivləşdirilməlidir.
 
+### 4.1 İnterfeys Dilləri (EN / AZ / RU)
+- İstifadəçinin gördüyü hər yeni mətn `src/lib/i18n/messages.ts` faylına üç dildə (`[en, az, ru]`) yazılır və `useT()` ilə göstərilir. Birbaşa komponentə mətn yazmaq olmaz.
+- Verilənlərdən gələn dəyərlər (status, blok növü, xəta kodu) `useTerm()` ilə tərcümə olunur.
+- Əsas dil ingiliscədir. Sənədlərin öz mətni, model və metrika adları tərcümə edilmir.
+- `npm run test:unit` tərcüməsiz mətni, `e2e/language.spec.ts` isə daşan menyu və axtarış panelini tutur.
+
 ---
 
 ## 5. İŞ REJİMİ VƏ GÜNÜN SONU PROTOKOLU (DAILY WRAP-UP PROTOCOL)

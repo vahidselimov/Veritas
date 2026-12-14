@@ -1,5 +1,7 @@
 'use client';
 
+import { useLanguage, useT } from '@/lib/i18n';
+import { LANGUAGES, type Language } from '@/lib/i18n/messages';
 import React from 'react';
 import {
   Layers,
@@ -29,6 +31,8 @@ export const AppChrome: React.FC<AppChromeProps> = ({
   latencyMs = 14,
   onStartTour,
 }) => {
+  const t = useT();
+  const { language, setLanguage } = useLanguage();
   const [engineStatus, setEngineStatus] = React.useState<'online' | 'standby' | 'checking'>('checking');
 
   React.useEffect(() => {
@@ -57,7 +61,7 @@ export const AppChrome: React.FC<AppChromeProps> = ({
   return (
     <header className="min-h-11 lg:h-11 border-b border-panelBorder bg-panel px-3 lg:px-3.5 py-1.5 lg:py-0 flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 shrink-0 z-40 text-xs font-mono select-none">
       {/* Sol Bölmə: Logo və Sistem Əməliyyat Statusu */}
-      <div className="order-1 flex items-center gap-2 lg:gap-3 min-w-0">
+      <div className="order-1 flex items-center gap-2 lg:gap-2 2xl:gap-3 min-w-0">
         <div className="flex items-center gap-2 font-medium text-textPrimary text-[11px] sm:text-xs shrink-0">
           {/* VERITAS Precision Optical Reticle & Monogram (Stitch Brandmark) */}
           <svg
@@ -65,7 +69,7 @@ export const AppChrome: React.FC<AppChromeProps> = ({
             viewBox="0 0 64 64"
             fill="none"
             xmlns="http://www.w3.org/2000/svg"
-            aria-label="VERITAS Monogram"
+            aria-label={t('chrome.veritas_monogram')}
           >
             <rect width="64" height="64" fill="#131316" stroke="#27272A" strokeWidth="2" />
             <path d="M 0 12 L 0 0 L 12 0" stroke="#F59E0B" strokeWidth="3" fill="none" />
@@ -94,14 +98,14 @@ export const AppChrome: React.FC<AppChromeProps> = ({
           />
           <span className={engineStatus === 'online' ? 'text-zinc-200' : 'text-zinc-400'}>
             {engineStatus === 'online'
-              ? '.NET 9 Core: ONLINE (Unified)'
+              ? t('chrome.net_9_core_online')
               : engineStatus === 'standby'
-              ? '.NET 9 Core: STANDBY (Cloud Preview)'
-              : 'Checking .NET 9...'}
+              ? t('chrome.net_9_core_standby')
+              : t('chrome.checking_net_9')}
           </span>
         </div>
-        <span className="text-panelBorder hidden xl:inline-block">|</span>
-        <span className="text-zinc-500 text-xs font-mono hidden xl:inline-block">
+        <span className="text-panelBorder hidden 2xl:inline-block">|</span>
+        <span className="text-zinc-500 text-xs font-mono hidden 2xl:inline-block">
           {latencyMs}ms
         </span>
       </div>
@@ -110,26 +114,26 @@ export const AppChrome: React.FC<AppChromeProps> = ({
       <nav className="order-3 lg:order-2 w-full lg:w-auto flex items-center gap-0.5 bg-obsidian p-0.5 rounded-[2px] border border-panelBorder text-[11px] sm:text-xs font-sans overflow-x-auto">
         <button
           onClick={() => onTabChange('WORKSPACE')}
-          className={`nav-tab flex-1 lg:flex-initial justify-center whitespace-nowrap shrink-0 px-2 sm:px-3 py-1 rounded-[1px] transition flex items-center gap-1.5 ${
+          className={`nav-tab flex-1 lg:flex-initial justify-center whitespace-nowrap shrink-0 px-2 sm:px-3 lg:px-2 2xl:px-3 py-1 rounded-[1px] transition flex items-center gap-1.5 ${
             activeTab === 'WORKSPACE'
               ? 'bg-[#1c2029] text-textPrimary font-medium border border-panelBorder shadow-sm'
               : 'text-zinc-400 hover:text-textPrimary'
           }`}
         >
-          <Terminal className="w-3.5 h-3.5 text-zinc-300 shrink-0" />
-          <span>Workspace</span>
+          <Terminal className="hidden sm:block w-3.5 h-3.5 text-zinc-300 shrink-0" />
+          <span>{t('chrome.workspace')}</span>
         </button>
 
         <button
           onClick={() => onTabChange('CORPUS')}
-          className={`nav-tab flex-1 lg:flex-initial justify-center whitespace-nowrap shrink-0 px-2 sm:px-3 py-1 rounded-[1px] transition flex items-center gap-1.5 ${
+          className={`nav-tab flex-1 lg:flex-initial justify-center whitespace-nowrap shrink-0 px-2 sm:px-3 lg:px-2 2xl:px-3 py-1 rounded-[1px] transition flex items-center gap-1.5 ${
             activeTab === 'CORPUS'
               ? 'bg-[#1c2029] text-textPrimary font-medium border border-panelBorder shadow-sm'
               : 'text-zinc-400 hover:text-textPrimary'
           }`}
         >
-          <Files className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
-          <span>Corpus</span>
+          <Files className="hidden sm:block w-3.5 h-3.5 text-zinc-400 shrink-0" />
+          <span>{t('chrome.corpus')}</span>
           {documentsCount !== null && (
             <span
               data-testid="corpus-tab-count"
@@ -142,33 +146,33 @@ export const AppChrome: React.FC<AppChromeProps> = ({
 
         <button
           onClick={() => onTabChange('EVALS')}
-          className={`nav-tab flex-1 lg:flex-initial justify-center whitespace-nowrap shrink-0 px-2 sm:px-3 py-1 rounded-[1px] transition flex items-center gap-1.5 ${
+          className={`nav-tab flex-1 lg:flex-initial justify-center whitespace-nowrap shrink-0 px-2 sm:px-3 lg:px-2 2xl:px-3 py-1 rounded-[1px] transition flex items-center gap-1.5 ${
             activeTab === 'EVALS'
               ? 'bg-[#1c2029] text-textPrimary font-medium border border-panelBorder shadow-sm'
               : 'text-zinc-400 hover:text-textPrimary'
           }`}
         >
-          <BarChart2 className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
-          <span>Benchmarks</span>
+          <BarChart2 className="hidden sm:block w-3.5 h-3.5 text-zinc-400 shrink-0" />
+          <span>{t('chrome.benchmarks')}</span>
         </button>
 
         <button
           onClick={() => onTabChange('CONFIG')}
-          className={`nav-tab flex-1 lg:flex-initial justify-center whitespace-nowrap shrink-0 px-2 sm:px-3 py-1 rounded-[1px] transition flex items-center gap-1.5 ${
+          className={`nav-tab flex-1 lg:flex-initial justify-center whitespace-nowrap shrink-0 px-2 sm:px-3 lg:px-2 2xl:px-3 py-1 rounded-[1px] transition flex items-center gap-1.5 ${
             activeTab === 'CONFIG'
               ? 'bg-[#1c2029] text-textPrimary font-medium border border-panelBorder shadow-sm'
               : 'text-zinc-400 hover:text-textPrimary'
           }`}
         >
-          <Sliders className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
-          <span>Configuration</span>
+          <Sliders className="hidden sm:block w-3.5 h-3.5 text-zinc-400 shrink-0" />
+          <span>{t('chrome.configuration')}</span>
         </button>
       </nav>
 
       {/* Sağ Bölmə: Telemetriya və Koordinat Sinxronizasiyası */}
-      <div className="order-2 lg:order-3 flex items-center gap-2 lg:gap-3 shrink-0">
+      <div className="order-2 lg:order-3 flex items-center gap-2 lg:gap-2 2xl:gap-3 shrink-0">
         <div className="hidden lg:flex items-center gap-2 border border-panelBorder px-2.5 py-0.5 rounded-[2px] text-xs bg-panel text-zinc-400 font-mono">
-          <span className="text-zinc-500">Chunks:</span>
+          <span className="text-zinc-500">{t('chrome.chunks')}</span>
           <span data-testid="header-chunk-count" className="text-zinc-300 font-medium">
             {chunksCount === null ? '-' : chunksCount.toLocaleString('en-US')}
           </span>
@@ -176,7 +180,7 @@ export const AppChrome: React.FC<AppChromeProps> = ({
 
         <div className="flex items-center gap-1.5 text-[11px] sm:text-xs text-zinc-400 border border-panelBorder px-2 py-0.5 rounded-[2px] bg-panel font-sans whitespace-nowrap">
           <span className="w-1.5 h-1.5 rounded-full bg-status-pass shrink-0" />
-          <span className="text-zinc-300">Coordinates synced</span>
+          <span className="text-zinc-300">{t('chrome.coordinates_synced')}</span>
         </div>
 
         <button
@@ -185,8 +189,22 @@ export const AppChrome: React.FC<AppChromeProps> = ({
           onClick={onStartTour}
           className="hidden xl:inline-block px-2 py-0.5 border border-panelBorder rounded-[2px] text-xs text-zinc-400 hover:text-textPrimary hover:border-zinc-500 transition font-sans"
         >
-          Tour
+          {t('chrome.tour')}
         </button>
+
+        <select
+          data-testid="language-select"
+          aria-label={t('chrome.language')}
+          value={language}
+          onChange={(event) => setLanguage(event.target.value as Language)}
+          className="px-1 py-0.5 bg-panel border border-panelBorder rounded-[2px] text-xs text-zinc-300 uppercase cursor-pointer hover:border-zinc-500"
+        >
+          {LANGUAGES.map((code) => (
+            <option key={code} value={code}>
+              {code}
+            </option>
+          ))}
+        </select>
 
         <div className="w-6 h-6 rounded-[2px] bg-[#222731] flex items-center justify-center text-zinc-300 text-xs font-mono border border-panelBorder shrink-0">
           VK

@@ -7,7 +7,7 @@
 [![Framework](https://img.shields.io/badge/.NET-9.0%20(C%23%2013)-blue?style=flat-square)](https://dotnet.microsoft.com)
 [![Frontend](https://img.shields.io/badge/Next.js-14.2%20App%20Router-black?style=flat-square)](https://nextjs.org)
 [![Database](https://img.shields.io/badge/PostgreSQL-16%20%2B%20pgvector-blueviolet?style=flat-square)](https://github.com/pgvector/pgvector)
-[![E2E Tests](https://img.shields.io/badge/Playwright-34%2F34%20Passing-success?style=flat-square)](e2e/veritas-workspace.spec.ts)
+[![E2E Tests](https://img.shields.io/badge/Playwright-50%2F50%20Passing-success?style=flat-square)](e2e/veritas-workspace.spec.ts)
 [![Backend Tests](https://img.shields.io/badge/.NET%20xUnit-33%2F33%20Passing-success?style=flat-square)](backend/tests/Veritas.Core.Tests)
 [![Dual-Engine Parity](https://img.shields.io/badge/Dual--Engine%20Parity-13%2F13%20Verified-success?style=flat-square)](scripts/verify-parity.ts)
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-ocaq.dev-orange?style=flat-square)](https://veritas-7297.ocaq.dev/)
@@ -247,7 +247,7 @@ The paragraphs are synthetic and widely spaced. Paragraphs set close together ar
 
 ### End-to-End Tests (Playwright)
 ```bash
-# Run headless E2E verification (34/34 Playwright specs across .NET 9 & Cloud Parity)
+# Run headless E2E verification (50/50 Playwright specs across .NET 9 & Cloud Parity)
 npm run test:e2e
 
 # Run with interactive UI
@@ -259,7 +259,7 @@ npx playwright test --ui
 # Verify .NET solution compiles cleanly
 dotnet build backend/Veritas.slnx
 
-# Unit tests for prompt building and citation parsing and box scoring (11/11)
+# Unit tests for prompt building and citation parsing, box scoring and interface languages (14/14)
 npm run test:unit
 
 # Run .NET 9 xUnit regression suite (33/33 tests)
@@ -345,6 +345,7 @@ veritas/
   - [x] Day 2: Select documents in the Corpus screen to delete them (with confirmation) or search only them; the header and Corpus totals now show real numbers. `14/14` dual parity + `30/30` Playwright E2E.
   - [x] Day 3: 4-step `driver.js` tour on the first desktop visit, replayable with the header `Tour` button; its third step follows citation `[1]` to the reticle on the page. `34/34` Playwright E2E.
   - [x] Day 4: `npm run eval:bbox` measures boxes over 120 cases. Fixed: highlights cut off descenders, `.NET 9` split paragraphs with roomy line spacing mid-sentence, and one box spanned far-apart paragraphs. `33/33` xUnit + `15/15` dual parity + `11/11` unit + `34/34` Playwright E2E.
+  - [x] Interface languages: English, Azerbaijani and Russian, chosen in the header and kept after a reload (`src/lib/i18n/messages.ts`). `npm run test:unit` fails when a message lacks a language or text is written straight into a component. `14/14` unit + `50/50` Playwright E2E with and without the `.NET 9` engine.
   - [ ] Day 5: Hallucination rate measurement.
 - [ ] **Week 6: Grounding Benchmarks, Hardening & Production Release**
 

@@ -1,5 +1,6 @@
 'use client';
 
+import { useT } from '@/lib/i18n';
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { Folder, MessageSquare, FileText, PanelLeftOpen } from 'lucide-react';
 import { AppChrome, NavTab } from '@/components/workspace/AppChrome';
@@ -21,6 +22,7 @@ import type {
 } from '@/types/document';
 
 export default function Home() {
+  const t = useT();
   const [activeTab, setActiveTab] = useState<NavTab>('WORKSPACE');
   const [selectedDocId, setSelectedDocId] = useState('cuda_kernel');
   const [documentName, setDocumentName] = useState('cuda_kernel.pdf');
@@ -125,7 +127,7 @@ export default function Home() {
     let cancelled = false;
     let destroy: (() => void) | undefined;
     const timer = setTimeout(async () => {
-      const stop = await startOnboardingTour();
+      const stop = await startOnboardingTour(t);
       if (cancelled) stop();
       else destroy = stop;
     }, 300);
@@ -134,7 +136,7 @@ export default function Home() {
       clearTimeout(timer);
       destroy?.();
     };
-  }, [tourRequest]);
+  }, [tourRequest, t]);
 
   const refreshSummaries = useCallback(async () => {
     try {
@@ -263,7 +265,7 @@ export default function Home() {
         });
 
         if (!res.ok) {
-          throw new Error(`Search failed (${res.status})`);
+          throw new Error(`${res.status}`);
         }
 
         const data: HybridSearchResponseDto = await res.json();
@@ -284,8 +286,8 @@ export default function Home() {
       } catch (err: unknown) {
         if (err instanceof Error && err.name === 'AbortError') return;
         if (seq !== searchSeqRef.current) return;
-        const msg = err instanceof Error ? err.message : 'Hybrid retrieval error';
-        setSearchError(msg);
+        // The HTTP status only; the message around it is translated where it is shown
+        setSearchError(err instanceof Error ? err.message : '');
       } finally {
         if (seq === searchSeqRef.current) {
           setIsSearching(false);
@@ -438,7 +440,7 @@ export default function Home() {
                   }`}
                 >
                   <Folder className="w-3 h-3 shrink-0" />
-                  <span>Sources</span>
+                  <span>{t('page.sources')}</span>
                 </button>
                 <button
                   type="button"
@@ -452,7 +454,7 @@ export default function Home() {
                   }`}
                 >
                   <MessageSquare className="w-3 h-3 shrink-0" />
-                  <span>Chat</span>
+                  <span>{t('page.chat')}</span>
                 </button>
                 <button
                   type="button"
@@ -466,7 +468,7 @@ export default function Home() {
                   }`}
                 >
                   <FileText className="w-3 h-3 shrink-0" />
-                  <span>Paper</span>
+                  <span>{t('page.paper')}</span>
                 </button>
               </div>
               <span
@@ -486,10 +488,10 @@ export default function Home() {
                 className="px-2 py-0.5 bg-obsidian border border-panelBorder rounded-[2px] text-zinc-300 hover:text-textPrimary hover:border-zinc-500 flex items-center gap-1.5 transition"
               >
                 <PanelLeftOpen className="w-3.5 h-3.5 text-accent" />
-                <span>Sources</span>
+                <span>{t('page.sources')}</span>
               </button>
               <span className="text-zinc-400 truncate">
-                Active: <span className="text-textPrimary">{documentName}</span> • p.{' '}
+                {t('page.active')}{' '}<span className="text-textPrimary">{documentName}</span> • {t('canvas.p')}{' '}
                 {currentPage}/{totalPages}
               </span>
             </div>

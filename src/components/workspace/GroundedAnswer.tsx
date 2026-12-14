@@ -1,5 +1,7 @@
 'use client';
 
+import { useT } from '@/lib/i18n';
+import type { MessageKey } from '@/lib/i18n/messages';
 import React from 'react';
 import { parseCitations } from '@/lib/grounded-answer';
 import type { SearchCandidateDto } from '@/types/document';
@@ -16,7 +18,9 @@ interface CitedTextProps {
   onSelect?: SelectSource;
 }
 
-const CitedText: React.FC<CitedTextProps> = ({ answer, sources, streaming, testIdPrefix, activeCandidateId, onSelect }) => (
+const CitedText: React.FC<CitedTextProps> = ({ answer, sources, streaming, testIdPrefix, activeCandidateId, onSelect }) => {
+  const t = useT();
+  return (
   <p className="text-sm text-textPrimary leading-relaxed whitespace-pre-wrap select-text">
     {parseCitations(answer, sources.length, streaming).map((segment, i) => {
       if (segment.type === 'text') return <React.Fragment key={i}>{segment.text}</React.Fragment>;
@@ -28,7 +32,7 @@ const CitedText: React.FC<CitedTextProps> = ({ answer, sources, streaming, testI
           type="button"
           data-testid={`${testIdPrefix}-${segment.index}`}
           onClick={() => onSelect?.(cand, Math.max(0, index))}
-          title={`${cand.documentName}, page ${cand.chunk.pageNumber}`}
+          title={`${cand.documentName}${t('answer.page')} ${cand.chunk.pageNumber}`}
           className={`inline-flex px-1.5 mx-0.5 text-xs font-mono font-bold rounded-[2px] border transition duration-75 active:scale-[0.98] ${
             active ? 'bg-accent border-accent text-obsidian' : 'border-accent/60 text-accent hover:bg-accent/15'
           }`}
@@ -39,6 +43,7 @@ const CitedText: React.FC<CitedTextProps> = ({ answer, sources, streaming, testI
     })}
   </p>
 );
+};
 
 interface PastTurnProps {
   turn: ChatTurn;
@@ -59,9 +64,9 @@ export const PastTurn: React.FC<PastTurnProps> = ({ turn, activeCandidateId, onS
   </div>
 );
 
-const MESSAGES: Partial<Record<AnswerStatus, string>> = {
-  unavailable: 'No language model is reachable. The cited passages are listed below.',
-  failed: 'The answer could not be generated. The cited passages are listed below.',
+const MESSAGES: Partial<Record<AnswerStatus, MessageKey>> = {
+  unavailable: 'answer.unavailable',
+  failed: 'answer.failed',
 };
 
 const ACTION =
@@ -76,18 +81,19 @@ interface GroundedAnswerProps {
 }
 
 export const GroundedAnswer: React.FC<GroundedAnswerProps> = ({ current, activeCandidateId, onSelect, onStop, onRetry }) => {
+  const t = useT();
   const { status, answer, sources, model, seconds } = current;
   const busy = status === 'waiting' || status === 'streaming';
 
   return (
     <div data-testid="grounded-answer" data-status={status} aria-busy={busy} className="mb-4 pb-4 border-b border-panelBorder">
       <div className="flex justify-between items-center gap-2 mb-2 text-[11px] font-mono text-textSecondary">
-        <span>Answer</span>
+        <span>{t('answer.answer')}</span>
         <span className="flex items-center gap-2">
           <span data-testid="answer-meta">
             {status === 'waiting'
-              ? 'Generating...'
-              : [model, seconds && `${seconds.toFixed(1)}s`, status === 'stopped' && 'stopped'].filter(Boolean).join(' · ')}
+              ? t('answer.generating')
+              : [model, seconds && `${seconds.toFixed(1)}s`, status === 'stopped' && t('answer.stopped')].filter(Boolean).join(' · ')}
           </span>
           <button
             type="button"
@@ -95,12 +101,12 @@ export const GroundedAnswer: React.FC<GroundedAnswerProps> = ({ current, activeC
             onClick={busy ? onStop : onRetry}
             className={ACTION}
           >
-            {busy ? 'Stop' : 'Retry'}
+            {busy ? t('answer.stop') : t('answer.retry')}
           </button>
         </span>
       </div>
       {MESSAGES[status] ? (
-        <p className="text-xs text-textSecondary">{MESSAGES[status]}</p>
+        <p className="text-xs text-textSecondary">{t(MESSAGES[status]!)}</p>
       ) : (
         <CitedText
           answer={answer}

@@ -1035,10 +1035,11 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
 
     pending = search();
     await page.getByTestId('hybrid-balance-slider').fill('0');
-    await pending;
+    const second = await (await pending).json();
 
     const selected = page.locator('[data-testid="live-grounded-passages"] [data-selected="true"]');
-    const stillCited = (await page.locator(`[data-source-id="${chosen}"]`).count()) > 0;
+    // Asked of the response: the old list is still on screen for a moment
+    const stillCited = second.sourceChunkIds.includes(chosen);
     if (stillCited) await expect(selected).toHaveAttribute('data-source-id', chosen);
     else await expect(selected).toHaveCount(0);
   });

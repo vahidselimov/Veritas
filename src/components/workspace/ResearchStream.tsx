@@ -1,5 +1,7 @@
 'use client';
 
+import { useT, useTerm } from '@/lib/i18n';
+import { messages } from '@/lib/i18n/messages';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   RotateCcw,
@@ -87,11 +89,21 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
   onSelectCandidate,
   className = '',
 }) => {
+  const t = useT();
+  const term = useTerm();
   const [traceOpen, setTraceOpen] = useState(false);
   const [queryInput, setQueryInput] = useState(
     'How does the custom CUDA memory management bypass page-locking overhead during batch tensor streaming?'
   );
   const inputRef = useRef<HTMLInputElement>(null);
+
+  // The untouched sample question follows the interface language
+  const sampleQuestion = t('stream.how_does_the_custom');
+  useEffect(() => {
+    setQueryInput((typed) =>
+      messages['stream.how_does_the_custom'].includes(typed) ? sampleQuestion : typed
+    );
+  }, [sampleQuestion]);
 
   // Global Cmd/Ctrl + K focuses research query bar
   useEffect(() => {
@@ -142,10 +154,10 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
       {/* Sessiya Başlığı */}
       <div className="h-10 border-b border-panelBorder px-4 flex items-center justify-between text-xs font-mono bg-panel/70 shrink-0">
         <div className="flex items-center gap-2 font-sans text-xs min-w-0">
-          <span className="font-medium text-textPrimary shrink-0">Active Session</span>
+          <span className="font-medium text-textPrimary shrink-0">{t('stream.active_session')}</span>
           <span className="text-zinc-600 shrink-0">/</span>
           <span className="text-zinc-400 font-mono text-[11px] truncate">
-            {searchResult ? `RRF k=${searchResult.rrfK} Live` : 'Query #884-AX'}
+            {searchResult ? t('stream.rrf_live', { k: searchResult.rrfK }) : t('stream.query_884_ax')}
           </span>
         </div>
         <div className="flex items-center gap-3 text-xs font-mono shrink-0">
@@ -158,7 +170,7 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
                   : 'border-panelBorder text-zinc-400 bg-obsidian'
               }`}
             >
-              {searchResult.reranked !== false ? 'RERANK: ON' : 'RERANK: OFF'}
+              {searchResult.reranked !== false ? t('stream.rerank_on') : t('stream.rerank_off')}
             </span>
           )}
           <span className="text-zinc-500 text-[11px]">
@@ -171,7 +183,7 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
               </>
             ) : (
               <>
-                Precision: <span className="text-zinc-300 font-medium">FP16</span>
+                {t('stream.precision')}{' '}<span className="text-zinc-300 font-medium">FP16</span>
               </>
             )}
           </span>
@@ -179,8 +191,8 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
             type="button"
             onClick={onClearSession}
             className="text-zinc-400 hover:text-textPrimary transition"
-            aria-label="Reset research session"
-            title="Reset session"
+            aria-label={t('stream.reset_research_session')}
+            title={t('stream.reset_session')}
           >
             <RotateCcw className="w-3.5 h-3.5" />
           </button>
@@ -203,7 +215,7 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
           <div className="flex items-center justify-between text-xs mb-2">
             <span className="text-zinc-400 font-medium font-sans flex items-center gap-1.5">
               <User className="w-3.5 h-3.5 text-zinc-400" />
-              Query
+              {t('stream.query')}
             </span>
             <span className="text-zinc-500 font-mono text-[11px]">
               {searchResult ? `${searchResult.lookupMs.toFixed(1)}ms RRF` : '14:02 UTC'}
@@ -215,7 +227,7 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
           >
             {searchResult
               ? searchResult.query
-              : 'How does the custom CUDA memory management bypass page-locking overhead during batch tensor streaming?'}
+              : t('stream.how_does_the_custom')}
           </h2>
           <div className="mt-2.5 flex flex-wrap items-center gap-2 text-[11px] font-mono text-zinc-400">
             {searchResult ? (
@@ -227,7 +239,7 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
                   {searchResult.engine}
                 </span>
                 <span className="px-2 py-0.5 bg-obsidian border border-panelBorder rounded-[1px] text-zinc-500">
-                  scope:{includedCount > 0 ? `${includedCount}_SELECTED` : searchScope === 'document' ? activeDocumentName : 'ALL_CORPUS'}
+                  {t('stream.scope')}{includedCount > 0 ? `${includedCount}${t('stream.selected')}` : searchScope === 'document' ? activeDocumentName : t('stream.all_corpus')}
                 </span>
               </>
             ) : (
@@ -243,12 +255,12 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
           </div>
         </div>
 
-        {searchError && (
+        {searchError !== null && (
           <div
             data-testid="search-error-banner"
             className="border border-status-fail/50 bg-panel px-3 py-2 text-xs font-mono text-status-fail rounded-[2px]"
           >
-            {searchError}
+            {t('page.search_failed')}{searchError && ` (${searchError})`}
           </div>
         )}
 
@@ -257,14 +269,14 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
           <div className="flex items-center justify-between text-xs mb-3 pb-2 border-b border-panelBorder font-sans">
             <span className="flex items-center gap-1.5 text-textPrimary font-medium">
               <Sparkles className="w-3.5 h-3.5 text-zinc-400" />
-              {searchResult ? 'Hybrid Grounded Passages' : 'Synthesized Response'}
+              {searchResult ? t('stream.hybrid_grounded_passages') : t('stream.synthesized_response')}
             </span>
             <span className="text-zinc-500 font-mono text-[11px]">
               {isSearching
-                ? 'Searching HNSW + BM25...'
+                ? t('stream.searching_hnsw_bm25')
                 : searchResult
-                ? `${sources.length} sources / ${searchResult.totalCandidatesConsidered} scanned`
-                : 'sample'}
+                ? t('stream.sources_count', { n: sources.length, m: searchResult.totalCandidatesConsidered })
+                : t('stream.sample')}
             </span>
           </div>
 
@@ -274,7 +286,7 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
                 data-testid="search-empty-state"
                 className="py-6 text-center text-xs font-mono text-zinc-500 border border-dashed border-panelBorder rounded-[2px]"
               >
-                No indexed passages matched &quot;{searchResult.query}&quot;.
+                {t('stream.no_indexed_passages_matched')} &quot;{searchResult.query}&quot;.
               </div>
             ) : (
               <div
@@ -309,8 +321,8 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
                     >
                       <div className="flex items-center justify-between gap-2 text-[10px] font-mono text-zinc-500 mb-1">
                         <span className="truncate">
-                          {cand.documentName} • p.{cand.chunk.pageNumber} •{' '}
-                          {cand.chunk.blockType.toUpperCase()}
+                          {cand.documentName} • {t('canvas.p')}{cand.chunk.pageNumber} •{' '}
+                          {term(cand.chunk.blockType)}
                         </span>
                         <span className="shrink-0 text-zinc-400">
                           RRF {cand.rrfScore.toFixed(5)}
@@ -328,7 +340,7 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
                               ? 'bg-accent text-obsidian shadow-sm'
                               : 'bg-[#222731] hover:bg-[#2c3340] text-zinc-200 border border-zinc-600/70'
                           }`}
-                          title={`Jump Canvas to ${cand.documentName} page ${cand.chunk.pageNumber}`}
+                          title={t('stream.jump_to_page', { name: cand.documentName, page: cand.chunk.pageNumber })}
                         >
                           [{idx + 1}]
                         </button>
@@ -341,8 +353,7 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
           ) : (
             <div className="text-sm text-zinc-200 leading-relaxed space-y-3.5 font-sans font-normal">
               <p>
-                By bypassing the standard runtime pinned memory allocations through
-                unified virtual memory addressing and custom ring-buffer pools
+                {t('stream.by_bypassing_the_standard')}
                 <button
                   data-tour-citation=""
                   onClick={() => onCitationClick(1)}
@@ -351,19 +362,15 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
                       ? 'bg-accent text-obsidian shadow-sm'
                       : 'bg-[#222731] hover:bg-[#2c3340] text-zinc-200 border border-zinc-600/70'
                   }`}
-                  title="View Citation [1] in Evidence Canvas"
+                  title={t('stream.view_citation_1_in')}
                 >
                   [1]
                 </button>
-                , the CUDA host allocator completely eliminates runtime kernel page
-                locking faults. In typical synchronous drivers, operating systems
-                incur non-trivial TLB invalidation and mprotect overhead when pinning
-                memory slabs.
+                {t('stream.the_cuda_host_allocator')}
               </p>
 
               <p>
-                Furthermore, asynchronous Direct Memory Access (DMA) transfers are
-                directly mapped into contiguous physical host registers
+                {t('stream.furthermore_asynchronous_direct_memory')}
                 <button
                   onClick={() => onCitationClick(2)}
                   className={`inline-flex items-center justify-center px-1.5 py-0.5 mx-1 text-xs font-mono font-bold rounded-[2px] transition duration-75 active:scale-[0.98] ${
@@ -371,12 +378,11 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
                       ? 'bg-accent text-obsidian shadow-sm'
                       : 'bg-[#222731] hover:bg-[#2c3340] text-zinc-200 border border-zinc-600/70'
                   }`}
-                  title="View Citation [2] in Evidence Canvas"
+                  title={t('stream.view_citation_2_in')}
                 >
                   [2]
                 </button>
-                , ensuring predictable p99 throughput without TLB thrashing or
-                PCI-e saturation bottlenecks during massive mini-batch pipelining
+                {t('stream.ensuring_predictable_p99_throughput')}
                 <button
                   onClick={() => onCitationClick(3)}
                   className={`inline-flex items-center justify-center px-1.5 py-0.5 mx-1 text-xs font-mono font-bold rounded-[2px] transition duration-75 active:scale-[0.98] ${
@@ -384,7 +390,7 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
                       ? 'bg-accent text-obsidian shadow-sm'
                       : 'bg-[#222731] hover:bg-[#2c3340] text-zinc-200 border border-zinc-600/70'
                   }`}
-                  title="View Citation [3] in Evidence Canvas"
+                  title={t('stream.view_citation_3_in')}
                 >
                   [3]
                 </button>
@@ -402,16 +408,16 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
             >
               <div className="flex items-center gap-2">
                 <GitCommit className="w-3.5 h-3.5 text-zinc-400" />
-                <span className="text-textPrimary font-medium">Retrieval Trace</span>
+                <span className="text-textPrimary font-medium">{t('stream.retrieval_trace')}</span>
                 <span className="text-[10px] px-1.5 py-0.5 bg-obsidian border border-panelBorder rounded-[1px] text-zinc-400 font-mono">
                   {searchResult
-                    ? `${candidates.length} Chunks Ranked`
-                    : '3 Chunks Verified'}
+                    ? `${candidates.length} ${t('stream.chunks_ranked')}`
+                    : t('stream.3_chunks_verified')}
                 </span>
               </div>
               <div className="flex items-center gap-3 font-mono text-[11px]">
                 <span className="text-zinc-500">
-                  Latency:{' '}
+                  {t('stream.latency')}{' '}
                   <span className="text-zinc-300 font-medium">
                     {searchResult ? `${searchResult.lookupMs.toFixed(1)}ms` : '138ms'}
                   </span>
@@ -439,25 +445,25 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
                     <>
                       <div className="flex justify-between items-center pb-1.5 border-b border-panelBorder/50 text-[11px] gap-2">
                         <span className="text-zinc-400 truncate">
-                          Lexical (BM25 / tsvector):{' '}
+                          {t('stream.lexical_bm25_tsvector')}{' '}
                           <span className="text-zinc-200 font-sans">
                             &quot;{searchResult.query}&quot;
                           </span>
                         </span>
                         <span className="text-zinc-300 shrink-0">
-                          Top Sparse: {topSparseScore.toFixed(3)}
+                          {t('stream.top_sparse')}{' '}{topSparseScore.toFixed(3)}
                         </span>
                       </div>
                       <div className="flex justify-between items-center pb-1.5 border-b border-panelBorder/50 text-[11px] gap-2">
                         <span className="text-zinc-400 truncate">
-                          Semantic (1536d HNSW):{' '}
+                          {t('stream.semantic_1536d_hnsw')}{' '}
                           <span className="text-zinc-200 font-mono">
                             wD={searchResult.effectiveDenseWeight.toFixed(2)} / wS=
                             {searchResult.effectiveSparseWeight.toFixed(2)}
                           </span>
                         </span>
                         <span className="text-zinc-300 shrink-0">
-                          Cosine: {topDenseScore.toFixed(3)}
+                          {t('stream.cosine')}{' '}{topDenseScore.toFixed(3)}
                         </span>
                       </div>
 
@@ -482,7 +488,7 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
                               >
                                 <div className="flex items-center justify-between text-[10px] text-zinc-500">
                                   <span className="truncate">
-                                    CHUNK #{cand.chunk.chunkIndex} • P{cand.chunk.pageNumber}
+                                    {t('stream.chunk_n')} #{cand.chunk.chunkIndex} • P{cand.chunk.pageNumber}
                                   </span>
                                   <Crosshair
                                     className={`w-2.5 h-2.5 shrink-0 ${
@@ -515,7 +521,7 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
                     <>
                       <div className="flex justify-between items-center pb-1.5 border-b border-panelBorder/50 text-[11px]">
                         <span className="text-zinc-400">
-                          Lexical query:{' '}
+                          {t('stream.lexical_query')}{' '}
                           <span className="text-zinc-200 font-sans">
                             &quot;pinned memory ring buffer cuda bypass&quot;
                           </span>
@@ -524,7 +530,7 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
                       </div>
                       <div className="flex justify-between items-center pb-1.5 border-b border-panelBorder/50 text-[11px]">
                         <span className="text-zinc-400">
-                          Semantic query:{' '}
+                          {t('stream.semantic_query')}{' '}
                           <span className="text-zinc-200 font-sans">
                             &quot;DMA physical host registers asynchronous tensor&quot;
                           </span>
@@ -534,15 +540,15 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
 
                       <div className="grid grid-cols-3 gap-2 pt-1 text-[11px]">
                         <div className="bg-panel p-2 rounded-[2px] border border-panelBorder">
-                          <span className="block text-zinc-500 text-[10px]">CHUNK #112</span>
+                          <span className="block text-zinc-500 text-[10px]">{t('stream.chunk_n')} #112</span>
                           <span className="text-zinc-200 font-semibold">Score 0.974</span>
                         </div>
                         <div className="bg-panel p-2 rounded-[2px] border border-panelBorder">
-                          <span className="block text-zinc-500 text-[10px]">CHUNK #115</span>
+                          <span className="block text-zinc-500 text-[10px]">{t('stream.chunk_n')} #115</span>
                           <span className="text-zinc-200 font-semibold">Score 0.928</span>
                         </div>
                         <div className="bg-panel p-2 rounded-[2px] border border-panelBorder">
-                          <span className="block text-zinc-500 text-[10px]">CHUNK #119</span>
+                          <span className="block text-zinc-500 text-[10px]">{t('stream.chunk_n')} #119</span>
                           <span className="text-zinc-200 font-semibold">Score 0.891</span>
                         </div>
                       </div>
@@ -557,13 +563,13 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
           <div className="mt-3 pt-2.5 border-t border-panelBorder/60 flex flex-wrap items-center justify-between text-xs font-mono text-zinc-500">
             <div className="flex items-center gap-4 text-[11px]">
               <span>
-                Latency:{' '}
+                {t('stream.latency')}{' '}
                 <span className="text-zinc-300 font-medium">
                   {searchResult ? `${searchResult.lookupMs.toFixed(1)}ms` : '142ms'}
                 </span>
               </span>
               <span>
-                Chunks:{' '}
+                {t('chrome.chunks')}{' '}
                 <span className="text-zinc-300 font-medium">
                   {searchResult
                     ? `${candidates.length}/${searchResult.totalCandidatesConsidered}`
@@ -571,7 +577,7 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
                 </span>
               </span>
               <span>
-                Weights:{' '}
+                {t('stream.weights')}{' '}
                 <span className="text-zinc-300 font-medium">
                   {denseWeight}/{100 - denseWeight} • k{topK}
                 </span>
@@ -579,7 +585,7 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
             </div>
             <div className="flex items-center gap-1.5 text-zinc-400 text-[11px] font-sans">
               <CheckCheck className="w-3.5 h-3.5 text-status-pass" />
-              <span>Source verified</span>
+              <span>{t('stream.source_verified')}</span>
             </div>
           </div>
         </div>
@@ -596,10 +602,10 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
               data-testid="research-query-input"
               value={queryInput}
               onChange={(e) => setQueryInput(e.target.value)}
-              placeholder="Ask a research question or search paper coordinates..."
-              className="bg-transparent border-none outline-none text-xs text-textPrimary placeholder-textMuted flex-1 min-w-[140px] font-sans"
+              placeholder={t('stream.ask_a_research_question')}
+              className="bg-transparent border-none outline-none text-xs text-textPrimary placeholder-textMuted flex-1 min-w-[120px] font-sans"
             />
-            <div className="flex items-center gap-1.5 w-full lg:w-auto justify-between lg:justify-end shrink-0">
+            <div className="flex items-center gap-1.5 w-full lg:w-auto min-w-0 justify-between lg:justify-end">
               {onSearchScopeChange && (
                 <button
                   type="button"
@@ -609,45 +615,45 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
                       ? onClearIncluded?.()
                       : onSearchScopeChange(searchScope === 'corpus' ? 'document' : 'corpus')
                   }
-                  className="bg-panel border border-panelBorder hover:border-zinc-500 text-zinc-300 text-[10px] font-mono rounded-[2px] px-2 py-1 transition whitespace-nowrap"
-                  title="Toggle search across all corpus docs or active document only"
+                  className="bg-panel border border-panelBorder hover:border-zinc-500 text-zinc-300 text-[10px] font-mono rounded-[2px] px-2 py-1 transition whitespace-nowrap shrink-0"
+                  title={t('stream.toggle_search_across_all')}
                 >
                   {includedCount > 0
-                    ? `SCOPE: ${includedCount} ${includedCount === 1 ? 'DOC' : 'DOCS'}`
+                    ? `${t('stream.scope2')} ${includedCount} ${t(includedCount === 1 ? 'stream.doc_one' : 'stream.doc_many')}`
                     : searchScope === 'corpus'
-                    ? 'SCOPE: ALL DOCS'
-                    : 'SCOPE: THIS DOC'}
+                    ? t('stream.scope_all_docs')
+                    : t('stream.scope_this_doc')}
                 </button>
               )}
               <select
                 data-testid="model-select"
-                aria-label="Answer model"
+                aria-label={t('stream.answer_model')}
                 value={chat.model}
                 onChange={(e) => chat.setModel(e.target.value)}
-                className="bg-panel border border-panelBorder text-zinc-400 text-[11px] font-mono rounded-[2px] px-2 py-1 focus:outline-none focus-visible:border-zinc-500"
+                className="min-w-0 flex-1 lg:flex-initial lg:w-28 text-ellipsis bg-panel border border-panelBorder text-zinc-400 text-[11px] font-mono rounded-[2px] px-2 py-1 focus:outline-none focus-visible:border-zinc-500"
               >
-                {chat.models.length === 0 && <option value="">no model</option>}
+                {chat.models.length === 0 && <option value="">{t('stream.no_model')}</option>}
                 {chat.models.map((name) => (
                   <option key={name}>{name}</option>
                 ))}
               </select>
-              <span className="hidden lg:inline-block text-[10px] font-mono text-zinc-500 border border-panelBorder px-1.5 py-0.5 rounded-[1px] bg-panel">
+              <span className="hidden 2xl:inline-block shrink-0 text-[10px] font-mono text-zinc-500 border border-panelBorder px-1.5 py-0.5 rounded-[1px] bg-panel">
                 ⌘K
               </span>
               <button
                 type="submit"
                 data-testid="run-query-button"
                 disabled={isSearching}
-                className="px-3 sm:px-3.5 py-1 bg-white hover:bg-zinc-200 disabled:opacity-60 text-black font-sans font-medium text-xs rounded-[2px] transition shadow-sm active:scale-[0.98] whitespace-nowrap"
+                className="px-3 sm:px-3.5 py-1 bg-white hover:bg-zinc-200 disabled:opacity-60 text-black font-sans font-medium text-xs rounded-[2px] transition shadow-sm active:scale-[0.98] whitespace-nowrap shrink-0"
               >
-                {isSearching ? 'Searching...' : 'Run query'}
+                {isSearching ? t('stream.searching') : t('stream.run_query')}
               </button>
             </div>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2 mt-1.5 px-1 text-[11px] font-sans text-zinc-500">
-            <span>Model: {chat.model || 'none reachable'}</span>
+            <span>{t('stream.model')}{' '}{chat.model || t('stream.none_reachable')}</span>
             <span className="font-mono text-[10px]">
-              RRF k=60 deterministic trace
+              {t('stream.rrf_k_60_deterministic')}
             </span>
           </div>
         </form>

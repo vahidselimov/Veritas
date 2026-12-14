@@ -1,5 +1,6 @@
 'use client';
 
+import { useT, useTerm } from '@/lib/i18n';
 import React, { useState, useEffect } from 'react';
 import {
   Folder,
@@ -64,6 +65,8 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
   className = '',
   onCloseDrawer,
 }) => {
+  const t = useT();
+  const term = useTerm();
   const [retrievalOpen, setRetrievalOpen] = useState(true);
   const [liveDocs, setLiveDocs] = useState<DocItem[]>([]);
   const [isUploading, setIsUploading] = useState(false);
@@ -117,8 +120,8 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
     setUploadError(null);
     setUploadProgress(
       fileArray.length === 1
-        ? `Validating ${fileArray[0].name}...`
-        : `Batch validating ${fileArray.length} files...`
+        ? t('sidebar.validating_one', { name: fileArray[0].name })
+        : t('sidebar.validating_many', { n: fileArray.length })
     );
 
     try {
@@ -133,7 +136,7 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
       }
       setUploadProgress(null);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Batch upload error';
+      const msg = t('sidebar.upload_error');
       setUploadError(msg);
       setUploadProgress(null);
     } finally {
@@ -205,17 +208,17 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
       <div className="h-10 border-b border-panelBorder px-3 flex items-center justify-between text-xs font-sans shrink-0">
         <div className="flex items-center gap-2 text-zinc-400">
           <Folder className="w-3.5 h-3.5 text-zinc-400" />
-          <span className="font-medium text-textPrimary">Indexed Documents</span>
+          <span className="font-medium text-textPrimary">{t('sidebar.indexed_documents')}</span>
         </div>
         <div className="flex items-center gap-1.5">
           <span className="text-[11px] text-zinc-400 px-1.5 py-0.5 bg-obsidian border border-panelBorder rounded-[1px] font-mono">
-            {docs.length} sources
+            {docs.length}{' '}{t('corpus.sources')}
           </span>
           {onCloseDrawer && (
             <button
               type="button"
               onClick={onCloseDrawer}
-              aria-label="Close sources drawer"
+              aria-label={t('sidebar.close_sources_drawer')}
               className="hidden md:inline-flex xl:hidden p-1 text-zinc-400 hover:text-textPrimary border border-panelBorder rounded-[1px] bg-obsidian"
             >
               <X className="w-3 h-3" />
@@ -239,10 +242,10 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
         >
           <Upload className={`w-4 h-4 ${isUploading ? 'text-accent' : 'text-zinc-500 group-hover:text-textPrimary'} mb-1 transition`} />
           <span className="text-xs font-sans text-textPrimary font-medium">
-            {isUploading ? (uploadProgress || 'Extracting coordinates...') : 'Upload Documents'}
+            {isUploading ? (uploadProgress || t('sidebar.extracting_coordinates')) : t('sidebar.upload_documents')}
           </span>
           <span className="text-[10px] text-zinc-500 font-mono mt-0.5">
-            {isUploading ? 'Validating & XY-Cut parsing...' : 'PDF, MD, TXT • Batch up to 25 files'}
+            {isUploading ? t('sidebar.validating_xy_cut_parsing') : t('sidebar.pdf_md_txt_batch')}
           </span>
           <input
             type="file"
@@ -261,7 +264,7 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
               type="button"
               onClick={() => setUploadError(null)}
               className="text-zinc-500 hover:text-textPrimary shrink-0"
-              aria-label="Dismiss error"
+              aria-label={t('sidebar.dismiss_error')}
             >
               <X className="w-3 h-3" />
             </button>
@@ -272,14 +275,14 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
           <div className="mt-2 p-2 bg-obsidian border border-panelBorder rounded-[2px] text-[10px] font-mono space-y-1">
             <div className="flex items-center justify-between text-zinc-300 border-b border-panelBorder pb-1">
               <span>
-                BATCH ({batchReport.totalFiles}): {batchReport.indexedCount} new •{' '}
-                {batchReport.duplicateCount} dup • {batchReport.rejectedCount} err
+                {t('sidebar.batch')}{batchReport.totalFiles}): {batchReport.indexedCount}{' '}{t('sidebar.new')}{' '}
+                {batchReport.duplicateCount}{' '}{t('sidebar.dup')}{' '}{batchReport.rejectedCount}{' '}{t('sidebar.err')}
               </span>
               <button
                 type="button"
                 onClick={() => setBatchReport(null)}
                 className="text-zinc-500 hover:text-textPrimary"
-                aria-label="Close batch report"
+                aria-label={t('sidebar.close_batch_report')}
               >
                 <X className="w-3 h-3" />
               </button>
@@ -289,7 +292,7 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
                 <div
                   key={`${item.fileName}-${idx}`}
                   className="flex items-center justify-between gap-1 text-[9px]"
-                  title={item.errorMessage || item.status}
+                  title={item.errorCode ? term(item.errorCode, 'error', item.errorMessage ?? item.status) : term(item.status)}
                 >
                   <span className="truncate text-zinc-400">{item.fileName}</span>
                   <span
@@ -301,7 +304,7 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
                         : 'text-red-400'
                     }`}
                   >
-                    {item.status.toUpperCase()}
+                    {term(item.status)}
                   </span>
                 </div>
               ))}
@@ -313,8 +316,8 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
       {/* Sənədlər Siyahısı */}
       <div className="flex-1 overflow-y-auto p-2 space-y-1 text-xs font-sans">
         <div className="text-[11px] text-zinc-500 px-2 py-1 flex justify-between font-mono">
-          <span>SOURCE FILE</span>
-          <span>STATE</span>
+          <span>{t('sidebar.source_file')}</span>
+          <span>{t('sidebar.state')}</span>
         </div>
 
         {docs.map((doc) => {
@@ -334,8 +337,8 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
                   <input
                     type="checkbox"
                     data-testid={`doc-include-${doc.id}`}
-                    aria-label={`Search in ${doc.name}`}
-                    title="Limit search to ticked documents"
+                    aria-label={`${t('sidebar.search_in')} ${doc.name}`}
+                    title={t('sidebar.limit_search_to_ticked')}
                     checked={includedDocIds.includes(doc.id)}
                     onClick={(e) => e.stopPropagation()}
                     onChange={(e) => {
@@ -370,7 +373,7 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
 
               <div className="flex items-center justify-between text-[11px] text-zinc-500 font-mono">
                 <span>
-                  {doc.size} • {doc.pages} pgs
+                  {doc.size} • {doc.pages}{' '}{t('sidebar.pgs')}
                 </span>
                 <span
                   className={
@@ -382,10 +385,10 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
                   }
                 >
                   {doc.status === 'indexed'
-                    ? 'Indexed'
+                    ? t('corpus.indexed2')
                     : doc.status === 'ocr_required'
-                    ? 'OCR Needed'
-                    : `Processing (${doc.progress ?? 75}%)`}
+                    ? t('corpus.ocr_needed')
+                    : t('sidebar.processing', { n: doc.progress ?? 75 })}
                 </span>
               </div>
 
@@ -410,7 +413,7 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
         >
           <span className="flex items-center gap-1.5 text-textPrimary font-medium">
             <SlidersHorizontal className="w-3.5 h-3.5 text-zinc-400" />
-            Retrieval Settings
+            {t('sidebar.retrieval_settings')}
           </span>
           <ChevronDown
             className={`w-3.5 h-3.5 text-zinc-500 transition-transform ${
@@ -423,9 +426,9 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
           <div className="space-y-3 pt-1">
             <div>
               <div className="flex justify-between text-[11px] text-zinc-400 mb-1 font-mono">
-                <span>Hybrid balance</span>
+                <span>{t('sidebar.hybrid_balance')}</span>
                 <span className="text-zinc-200">
-                  Dense {denseWeight}% / BM25 {100 - denseWeight}%
+                  {t('sidebar.dense')}{' '}{denseWeight}% / BM25 {100 - denseWeight}%
                 </span>
               </div>
               <input
@@ -440,22 +443,22 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
             </div>
 
             <div className="flex items-center justify-between text-[11px]">
-              <span className="text-zinc-400">Candidates (Top-k):</span>
+              <span className="text-zinc-400">{t('sidebar.candidates_top_k')}</span>
               <select
                 data-testid="topk-select"
                 value={topK}
                 onChange={(e) => onTopKChange(Number(e.target.value))}
                 className="bg-panel border border-panelBorder rounded-[1px] px-1.5 py-0.5 text-zinc-300 font-mono focus:outline-none focus:border-zinc-500 text-xs"
               >
-                <option value={20}>20 chunks</option>
-                <option value={40}>40 chunks</option>
-                <option value={80}>80 chunks</option>
+                <option value={20}>{t('config.20_chunks')}</option>
+                <option value={40}>{t('config.40_chunks')}</option>
+                <option value={80}>{t('config.80_chunks')}</option>
               </select>
             </div>
 
             {onBlockTypesChange && (
               <div className="space-y-1">
-                <span className="text-[11px] text-zinc-400 block">Block filter:</span>
+                <span className="text-[11px] text-zinc-400 block">{t('sidebar.block_filter')}</span>
                 <div className="flex flex-wrap gap-1 font-mono text-[10px]">
                   <button
                     type="button"
@@ -467,7 +470,7 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
                         : 'bg-panel text-zinc-400 border-panelBorder hover:border-zinc-500'
                     }`}
                   >
-                    ALL
+                    {t('corpus.all')}
                   </button>
                   {BLOCK_FILTER_CHIPS.map((chip) => {
                     const active = selectedBlockTypes.includes(chip.id);
@@ -491,7 +494,7 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
                             : 'bg-panel text-zinc-400 border-panelBorder hover:border-zinc-500'
                         }`}
                       >
-                        {chip.label}
+                        {term(chip.id, 'chip')}
                       </button>
                     );
                   })}
@@ -500,7 +503,7 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
             )}
 
             <div className="flex items-center justify-between text-[11px]">
-              <span className="text-zinc-400">Reranker:</span>
+              <span className="text-zinc-400">{t('sidebar.reranker')}</span>
               {onEnableRerankChange ? (
                 <select
                   data-testid="reranker-select"
@@ -509,7 +512,7 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
                   className="bg-panel border border-panelBorder rounded-[1px] px-1.5 py-0.5 text-zinc-300 font-mono focus:outline-none focus:border-zinc-500 text-[10px]"
                 >
                   <option value="on">cross-proximity-v1</option>
-                  <option value="off">OFF (RRF k=60 only)</option>
+                  <option value="off">{t('sidebar.off_rrf_k_60')}</option>
                 </select>
               ) : (
                 <span className="text-zinc-300 font-mono text-[10px]">

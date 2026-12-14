@@ -1,5 +1,6 @@
 'use client';
 
+import { useT, useTerm } from '@/lib/i18n';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BarChart2, Download, X } from 'lucide-react';
 import reportJson from '@/data/retrieval-eval.json';
@@ -51,6 +52,8 @@ const TraceRow: React.FC<{ label: string; value: string }> = ({ label, value }) 
 );
 
 export const EvalsView: React.FC = () => {
+  const t = useT();
+  const term = useTerm();
   const [engineId, setEngineId] = useState(report.engines[0].id);
   const [status, setStatus] = useState<StatusFilter>('all');
   const [search, setSearch] = useState('');
@@ -97,10 +100,10 @@ export const EvalsView: React.FC = () => {
         <div className="flex flex-wrap items-center gap-2 sm:gap-3 min-w-0">
           <BarChart2 className="w-4 h-4 text-zinc-400 shrink-0" />
           <span className="text-textPrimary font-bold break-words">
-            GROUNDING ACCURACY &amp; RETRIEVAL BENCHMARKS
+            {t('evals.grounding_accuracy_retrieval_benchmarks')}
           </span>
           <span className="text-textSecondary">
-            {report.dataset} / measured {report.generatedAt.slice(0, 10)}
+            {report.dataset}{' '}{t('evals.measured')}{' '}{report.generatedAt.slice(0, 10)}
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -122,7 +125,7 @@ export const EvalsView: React.FC = () => {
             className={`${CONTROL} ${controlState(false)} flex items-center gap-1.5`}
           >
             <Download className="w-3 h-3" />
-            EXPORT JSON
+            {t('corpus.export_json')}
           </button>
         </div>
       </div>
@@ -131,55 +134,55 @@ export const EvalsView: React.FC = () => {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
           <MetricCard
             testId="eval-recall"
-            label="RECALL @ 5"
+            label={t('evals.recall_5')}
             value={percent(hybridRerank.recallAt5)}
             ratio={hybridRerank.recallAt5}
-            left={`Keyword ${percent(engine.byKind.keyword.recallAt5)}`}
-            right={`Paraphrase ${percent(engine.byKind.paraphrase.recallAt5)}`}
+            left={t('evals.keyword_value', { value: percent(engine.byKind.keyword.recallAt5) })}
+            right={t('evals.paraphrase_value', { value: percent(engine.byKind.paraphrase.recallAt5) })}
           />
           <MetricCard
             testId="eval-mrr"
-            label="MRR @ 10"
+            label={t('evals.mrr_10')}
             value={hybridRerank.mrrAt10.toFixed(3)}
             ratio={hybridRerank.mrrAt10}
-            left={`Keyword ${engine.byKind.keyword.mrrAt10.toFixed(3)}`}
-            right={`Paraphrase ${engine.byKind.paraphrase.mrrAt10.toFixed(3)}`}
+            left={t('evals.keyword_value', { value: engine.byKind.keyword.mrrAt10.toFixed(3) })}
+            right={t('evals.paraphrase_value', { value: engine.byKind.paraphrase.mrrAt10.toFixed(3) })}
           />
           <MetricCard
             testId="eval-hit1"
-            label="HIT RATE @ 1"
+            label={t('evals.hit_rate_1')}
             value={percent(hybridRerank.hitAt1)}
             ratio={hybridRerank.hitAt1}
-            left={`Reranker off ${percent(engine.scores.hybrid.hitAt1)}`}
-            right={`Cited ${sourceHits}/${engine.cases.length}`}
+            left={t('evals.reranker_off_value', { value: percent(engine.scores.hybrid.hitAt1) })}
+            right={t('evals.cited_value', { value: `${sourceHits}/${engine.cases.length}` })}
           />
           <MetricCard
             testId="eval-p95"
-            label="SEARCH LATENCY p95"
+            label={t('evals.search_latency_p95')}
             value={`${engine.latency.p95.toFixed(1)} ms`}
             ratio={engine.latency.p95 / 140}
             left={`p50 ${engine.latency.p50.toFixed(1)} ms`}
-            right="Target < 140 ms"
+            right={t('evals.target')}
           />
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-2">
           <figure className={`${PANEL} p-4 lg:col-span-8`}>
             <figcaption className="flex flex-wrap justify-between gap-2 text-xs mb-3">
-              <span className="text-textPrimary font-semibold">Search latency distribution</span>
+              <span className="text-textPrimary font-semibold">{t('evals.search_latency_distribution')}</span>
               <span className="font-mono text-textSecondary">
-                {engine.latency.samples} searches over {report.chunks} chunks
+                {engine.latency.samples}{' '}{t('evals.searches_over')}{' '}{report.chunks}{' '}{t('corpus.chunks')}
               </span>
             </figcaption>
             <div className="h-40 flex items-end gap-0.5 bg-obsidian border border-panelBorder px-2 pt-5">
               {engine.latency.histogram.map((bin, i) => {
                 const last = i === engine.latency.histogram.length - 1;
-                const range = last ? `${bin.fromMs} ms or more` : `${bin.fromMs} to ${bin.toMs} ms`;
+                const range = last ? t('evals.ms_or_more', { n: bin.fromMs }) : t('evals.ms_range', { from: bin.fromMs, to: bin.toMs });
                 return (
                   <div
                     key={bin.fromMs}
                     role="img"
-                    aria-label={`${range}: ${bin.count} searches`}
+                    aria-label={t('evals.bin_searches', { range, n: bin.count })}
                     title={`${range}: ${bin.count}`}
                     className="flex-1 h-full flex flex-col justify-end items-center hover:bg-panelHover"
                   >
@@ -205,14 +208,14 @@ export const EvalsView: React.FC = () => {
           </figure>
 
           <div className={`${PANEL} p-4 lg:col-span-4 text-xs`}>
-            <div className="text-textPrimary font-semibold mb-3">Recall @ 5 by method</div>
+            <div className="text-textPrimary font-semibold mb-3">{t('evals.recall_5_by_method')}</div>
             <div className="space-y-3 font-mono">
               {(
                 [
-                  ['Hybrid + reranker', engine.scores.hybridRerank.recallAt5],
-                  ['Hybrid', engine.scores.hybrid.recallAt5],
-                  ['Dense only', engine.scores.denseOnly.recallAt5],
-                  ['Lexical only', engine.scores.sparseOnly.recallAt5],
+                  [t('evals.hybrid_reranker'), engine.scores.hybridRerank.recallAt5],
+                  [t('evals.hybrid'), engine.scores.hybrid.recallAt5],
+                  [t('evals.dense_only'), engine.scores.denseOnly.recallAt5],
+                  [t('evals.lexical_only'), engine.scores.sparseOnly.recallAt5],
                 ] as const
               ).map(([label, value]) => (
                 <div key={label}>
@@ -227,8 +230,7 @@ export const EvalsView: React.FC = () => {
               ))}
             </div>
             <p className="mt-4 text-textSecondary leading-relaxed">
-              Dense {report.denseWeight}, lexical {(1 - report.denseWeight).toFixed(2)}, RRF k={report.rrfK},
-              top {report.topK} candidates, {report.sourceLimit} cited sources.
+              {t('sidebar.dense')}{' '}{report.denseWeight}{t('evals.lexical')}{' '}{(1 - report.denseWeight).toFixed(2)}{t('evals.rrf_k')}{report.rrfK}{t('evals.top')}{' '}{report.topK}{' '}{t('evals.candidates')}{' '}{report.sourceLimit}{' '}{t('evals.cited_sources')}
             </p>
           </div>
         </div>
@@ -236,9 +238,9 @@ export const EvalsView: React.FC = () => {
         <div className={PANEL}>
           <div className="p-3 border-b border-panelBorder flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-semibold text-textPrimary">
-              Test questions{' '}
+              {t('evals.test_questions')}{' '}
               <span className="font-mono font-normal text-textSecondary">
-                {rows.length} of {engine.cases.length}
+                {rows.length}{' '}{t('evals.of')}{' '}{engine.cases.length}
               </span>
             </span>
             <div className="flex flex-wrap items-center gap-2">
@@ -246,8 +248,8 @@ export const EvalsView: React.FC = () => {
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                aria-label="Filter test questions"
-                placeholder="Filter by ID or question"
+                aria-label={t('evals.filter_test_questions')}
+                placeholder={t('evals.filter_by_id_or')}
                 className="h-7 w-52 bg-panelInset px-2.5 border border-panelBorder rounded-[2px] text-xs text-textPrimary placeholder:text-textMuted focus:outline-none focus:border-zinc-400"
               />
               {(['all', 'hit', 'miss'] as const).map((value) => (
@@ -259,7 +261,7 @@ export const EvalsView: React.FC = () => {
                   onClick={() => setStatus(value)}
                   className={`${CONTROL} ${controlState(status === value)}`}
                 >
-                  {value.toUpperCase()}
+                  {term(value)}
                 </button>
               ))}
             </div>
@@ -275,7 +277,7 @@ export const EvalsView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setOpenCase(null)}
-                  aria-label="Close trace"
+                  aria-label={t('evals.close_trace')}
                   className="p-1 text-zinc-400 hover:text-textPrimary shrink-0"
                 >
                   <X className="w-4 h-4" />
@@ -284,17 +286,17 @@ export const EvalsView: React.FC = () => {
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 text-xs">
                 <div className={`${PANEL} p-3`}>
                   <div className="font-mono text-textSecondary mb-2">
-                    Correct passage, p.{openCase.page}: {openCase.expectedTitle}
+                    {t('evals.correct_passage_p')}{openCase.page}: {openCase.expectedTitle}
                   </div>
                   <p className="text-sm text-zinc-200 leading-relaxed">{openCase.expectedText}</p>
                 </div>
                 <dl className={`${PANEL} p-3 font-mono`}>
-                  <TraceRow label="Final rank" value={openCase.rank === null ? 'Not retrieved' : `#${openCase.rank}`} />
-                  <TraceRow label="Dense rank (cosine)" value={`${openCase.denseRank ?? '-'} (${orDash(openCase.denseScore)})`} />
-                  <TraceRow label="Lexical rank (score)" value={`${openCase.sparseRank ?? '-'} (${orDash(openCase.sparseScore)})`} />
-                  <TraceRow label="RRF score" value={orDash(openCase.rrfScore, 5)} />
-                  <TraceRow label="Rerank score" value={orDash(openCase.rerankScore)} />
-                  <TraceRow label="Matched terms" value={openCase.matchedTerms.join(', ') || 'None'} />
+                  <TraceRow label={t('evals.final_rank')} value={openCase.rank === null ? t('evals.not_retrieved') : `#${openCase.rank}`} />
+                  <TraceRow label={t('evals.dense_rank_cosine')} value={`${openCase.denseRank ?? '-'} (${orDash(openCase.denseScore)})`} />
+                  <TraceRow label={t('evals.lexical_rank_score')} value={`${openCase.sparseRank ?? '-'} (${orDash(openCase.sparseScore)})`} />
+                  <TraceRow label={t('evals.rrf_score')} value={orDash(openCase.rrfScore, 5)} />
+                  <TraceRow label={t('evals.rerank_score')} value={orDash(openCase.rerankScore)} />
+                  <TraceRow label={t('evals.matched_terms')} value={openCase.matchedTerms.join(', ') || t('evals.none')} />
                 </dl>
               </div>
             </div>
@@ -305,13 +307,13 @@ export const EvalsView: React.FC = () => {
               <thead className="bg-obsidian border-b border-panelBorder text-textSecondary font-mono text-[11px]">
                 <tr>
                   <th className="py-2.5 px-3 font-normal">ID</th>
-                  <th className="py-2.5 px-3 font-normal">QUESTION</th>
-                  <th className="py-2.5 px-3 font-normal">TYPE</th>
-                  <th className="py-2.5 px-3 font-normal">CITED</th>
-                  <th className="py-2.5 px-3 font-normal text-right">RANK</th>
-                  <th className="py-2.5 px-3 font-normal text-right">DENSE</th>
-                  <th className="py-2.5 px-3 font-normal text-right">LEXICAL</th>
-                  <th className="py-2.5 px-3 font-normal text-right">TRACE</th>
+                  <th className="py-2.5 px-3 font-normal">{t('evals.question')}</th>
+                  <th className="py-2.5 px-3 font-normal">{t('corpus.type')}</th>
+                  <th className="py-2.5 px-3 font-normal">{t('evals.cited')}</th>
+                  <th className="py-2.5 px-3 font-normal text-right">{t('evals.rank')}</th>
+                  <th className="py-2.5 px-3 font-normal text-right">{t('evals.dense')}</th>
+                  <th className="py-2.5 px-3 font-normal text-right">{t('evals.lexical2')}</th>
+                  <th className="py-2.5 px-3 font-normal text-right">{t('evals.trace')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-panelBorder text-textPrimary">
@@ -319,9 +321,9 @@ export const EvalsView: React.FC = () => {
                   <tr key={c.id} data-testid="eval-row" className="hover:bg-panelHover">
                     <td className="py-2 px-3 font-mono text-zinc-300">{c.id}</td>
                     <td className="py-2 px-3">{c.question}</td>
-                    <td className="py-2 px-3 font-mono text-textSecondary">{c.kind}</td>
+                    <td className="py-2 px-3 font-mono text-textSecondary">{term(c.kind)}</td>
                     <td className={`py-2 px-3 font-mono ${c.inSources ? 'text-status-pass' : 'text-status-fail'}`}>
-                      {c.inSources ? 'HIT' : 'MISS'}
+                      {c.inSources ? t('corpus.hit') : t('corpus.miss')}
                     </td>
                     <td className="py-2 px-3 font-mono text-right tabular-nums">{c.rank ?? '-'}</td>
                     <td className="py-2 px-3 font-mono text-right tabular-nums">{orDash(c.denseScore)}</td>
@@ -330,10 +332,10 @@ export const EvalsView: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => setOpenCase(c)}
-                        aria-label={`Open trace for ${c.id}`}
+                        aria-label={`${t('evals.open_trace_for')} ${c.id}`}
                         className={`${CONTROL} ${controlState(openCase?.id === c.id)}`}
                       >
-                        OPEN
+                        {t('evals.open')}
                       </button>
                     </td>
                   </tr>
@@ -341,7 +343,7 @@ export const EvalsView: React.FC = () => {
               </tbody>
             </table>
             {rows.length === 0 && (
-              <p className="p-6 text-center text-xs text-textSecondary">No questions match this filter.</p>
+              <p className="p-6 text-center text-xs text-textSecondary">{t('evals.no_questions_match_this')}</p>
             )}
           </div>
         </div>

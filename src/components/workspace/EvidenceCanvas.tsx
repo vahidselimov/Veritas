@@ -1,5 +1,6 @@
 'use client';
 
+import { useT, useTerm } from '@/lib/i18n';
 import React, { useRef, useEffect, useState, useMemo } from 'react';
 import { BoxSelect, Layers, AlignLeft, Crosshair, X } from 'lucide-react';
 import type { DocumentChunkDto, PageMetricDto, SpanBoundingBox } from '@/types/document';
@@ -258,6 +259,8 @@ export const EvidenceCanvas: React.FC<EvidenceCanvasProps> = ({
   queryHitTerms = [],
   className = '',
 }) => {
+  const t = useT();
+  const term = useTerm();
   const canvasScrollRef = useRef<HTMLDivElement>(null);
   const articleRef = useRef<HTMLElement>(null);
   const target1Ref = useRef<HTMLDivElement>(null);
@@ -530,11 +533,11 @@ export const EvidenceCanvas: React.FC<EvidenceCanvasProps> = ({
         <ReticleCorners active={isSelected || hasSpanHit} />
         <div className="flex flex-wrap items-center justify-between gap-2 mb-2 font-mono text-[9px] text-zinc-600">
           <span className="px-1.5 py-0.5 bg-zinc-900 text-zinc-100 rounded-[1px]">
-            #{chunk.readingOrder + 1} • COL {chunk.columnIndex + 1} •{' '}
-            {chunk.blockType.toUpperCase()}
+            #{chunk.readingOrder + 1}{' '}{t('canvas.col')}{' '}{chunk.columnIndex + 1} •{' '}
+            {term(chunk.blockType)}
           </span>
           <span className="px-1.5 py-0.5 bg-white border border-zinc-300 rounded-[1px]">
-            chars {chunk.charStartIndex}..{chunk.charEndIndex}
+            {t('corpus.chars')}{' '}{chunk.charStartIndex}..{chunk.charEndIndex}
           </span>
         </div>
 
@@ -547,7 +550,7 @@ export const EvidenceCanvas: React.FC<EvidenceCanvasProps> = ({
               {chunk.bbox.w.toFixed(3)} H:{chunk.bbox.h.toFixed(3)}
             </span>
             <span>
-              {chunk.lineBboxes?.length ?? 0} lines • {chunkSpanCount} spans
+              {chunk.lineBboxes?.length ?? 0}{' '}{t('corpus.lines')}{' '}{chunkSpanCount}{' '}{t('corpus.spans2')}
             </span>
           </div>
         )}
@@ -568,7 +571,7 @@ data-tour="evidence"
       {/* Evidence Canvas İdarəetmə Zolağı */}
       <div className="min-h-10 border-b border-panelBorder bg-panel px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs font-mono shrink-0">
         <div className="flex items-center gap-1.5 text-xs font-sans min-w-[120px] flex-1">
-          <span className="text-zinc-500 shrink-0 hidden 2xl:inline">Document:</span>
+          <span className="text-zinc-500 shrink-0 hidden 2xl:inline">{t('canvas.document')}</span>
           <span
             data-testid="canvas-document-name"
             className="font-medium text-textPrimary font-mono text-[11px] truncate max-w-[165px] sm:max-w-[240px]"
@@ -577,13 +580,13 @@ data-tour="evidence"
             {documentName}
           </span>
           <span className="px-1.5 py-0.5 bg-obsidian border border-panelBorder rounded-[1px] text-[10px] text-zinc-400 font-mono shrink-0 whitespace-nowrap">
-            p. {String(currentPage).padStart(2, '0')}/{totalPages}
+            {t('canvas.p')}{' '}{String(currentPage).padStart(2, '0')}/{totalPages}
           </span>
           {cacheTelemetry && (
             <>
               <span
                 className="hidden 2xl:inline-flex items-center gap-1 px-1.5 py-0.5 bg-obsidian border border-panelBorder rounded-[1px] text-[10px] text-zinc-400 font-mono shrink-0 whitespace-nowrap"
-                title="Normalized Coordinate Cache Telemetry"
+                title={t('canvas.normalized_coordinate_cache_telemetry')}
               >
                 <span
                   className={`w-1.5 h-1.5 rounded-full ${
@@ -591,20 +594,20 @@ data-tour="evidence"
                   }`}
                 />
                 <span>
-                  {cacheTelemetry.cacheHit ? 'HIT' : 'MISS'} •{' '}
+                  {cacheTelemetry.cacheHit ? t('corpus.hit') : t('corpus.miss')} •{' '}
                   {cacheTelemetry.lookupMs.toFixed(2)}ms • {detectedCols}C
                 </span>
               </span>
               <span
                 className="hidden sm:inline-flex 2xl:hidden items-center gap-1 px-1.5 py-0.5 bg-obsidian border border-panelBorder rounded-[1px] text-[10px] text-zinc-400 font-mono shrink-0 whitespace-nowrap"
-                title={`${cacheTelemetry.cacheHit ? 'HIT' : 'MISS'} • ${cacheTelemetry.lookupMs.toFixed(2)}ms • ${detectedCols}C`}
+                title={`${term(cacheTelemetry.cacheHit ? 'HIT' : 'MISS')} • ${cacheTelemetry.lookupMs.toFixed(2)}ms • ${detectedCols}C`}
               >
                 <span
                   className={`w-1.5 h-1.5 rounded-full ${
                     cacheTelemetry.cacheHit ? 'bg-status-pass' : 'bg-accent'
                   }`}
                 />
-                <span>{cacheTelemetry.cacheHit ? 'HIT' : 'MISS'}</span>
+                <span>{cacheTelemetry.cacheHit ? t('corpus.hit') : t('corpus.miss')}</span>
               </span>
             </>
           )}
@@ -624,7 +627,7 @@ data-tour="evidence"
                 }`}
               >
                 <AlignLeft className="w-3 h-3" />
-                <span>Flow</span>
+                <span>{t('canvas.flow')}</span>
               </button>
               <button
                 type="button"
@@ -636,8 +639,8 @@ data-tour="evidence"
                 }`}
               >
                 <Layers className="w-3 h-3" />
-                <span className="hidden sm:inline">Spatial BBox</span>
-                <span className="sm:hidden">Spatial</span>
+                <span className="hidden sm:inline">{t('canvas.spatial_bbox')}</span>
+                <span className="sm:hidden">{t('canvas.spatial')}</span>
               </button>
             </div>
           )}
@@ -648,19 +651,19 @@ data-tour="evidence"
               type="button"
               onClick={() => onPageChange(currentPage - 1)}
               disabled={currentPage <= 1}
-              aria-label="Previous page"
+              aria-label={t('canvas.previous_page')}
               className="text-zinc-400 hover:text-textPrimary px-1 disabled:opacity-40"
             >
               &lt;
             </button>
             <span className="text-zinc-300 px-1">
-              p. {String(currentPage).padStart(2, '0')}
+              {t('canvas.p')}{' '}{String(currentPage).padStart(2, '0')}
             </span>
             <button
               type="button"
               onClick={() => onPageChange(currentPage + 1)}
               disabled={currentPage >= totalPages}
-              aria-label="Next page"
+              aria-label={t('canvas.next_page')}
               className="text-zinc-400 hover:text-textPrimary px-1 disabled:opacity-40"
             >
               &gt;
@@ -673,7 +676,7 @@ data-tour="evidence"
               type="button"
               onClick={() => onZoomChange(-10)}
               disabled={zoomPercent <= 60}
-              aria-label="Zoom out"
+              aria-label={t('canvas.zoom_out')}
               className="hover:text-textPrimary px-1 disabled:opacity-40"
             >
               -
@@ -681,8 +684,8 @@ data-tour="evidence"
             <button
               type="button"
               onClick={() => (onZoomReset ? onZoomReset() : onZoomChange(100 - zoomPercent))}
-              aria-label="Reset zoom"
-              title="Reset zoom to 100% (Ctrl+0)"
+              aria-label={t('canvas.reset_zoom')}
+              title={t('canvas.reset_zoom_to_100')}
               className={`px-1 min-w-[40px] text-center transition ${
                 zoomPercent !== 100
                   ? 'text-accent hover:text-amber-300'
@@ -695,7 +698,7 @@ data-tour="evidence"
               type="button"
               onClick={() => onZoomChange(10)}
               disabled={zoomPercent >= 200}
-              aria-label="Zoom in"
+              aria-label={t('canvas.zoom_in')}
               className="hover:text-textPrimary px-1 disabled:opacity-40"
             >
               +
@@ -706,8 +709,8 @@ data-tour="evidence"
           <button
             type="button"
             onClick={onToggleAllBboxes}
-            aria-label="Show all bounding boxes"
-            title="Show all bounding boxes"
+            aria-label={t('canvas.show_all_bounding_boxes')}
+            title={t('canvas.show_all_bounding_boxes')}
             className={`px-2 py-0.5 border border-panelBorder rounded-[2px] flex items-center gap-1.5 transition font-sans text-[11px] shrink-0 whitespace-nowrap ${
               showAllBboxes
                 ? 'bg-panelElevated text-textPrimary border-zinc-500'
@@ -715,8 +718,8 @@ data-tour="evidence"
             }`}
           >
             <BoxSelect className="w-3 h-3 text-zinc-400 shrink-0" />
-            <span className="hidden 2xl:inline">Show all bounding boxes</span>
-            <span className="2xl:hidden">BBoxes</span>
+            <span className="hidden 2xl:inline">{t('canvas.show_all_bounding_boxes')}</span>
+            <span className="2xl:hidden">{t('canvas.bboxes')}</span>
           </button>
         </div>
       </div>
@@ -919,7 +922,7 @@ data-tour="evidence"
                     {documentName}
                   </span>
                   <span className="shrink-0">•</span>
-                  <span className="shrink-0">XY-CUT {detectedCols}-COLUMN LAYOUT</span>
+                  <span className="shrink-0">XY-CUT {detectedCols}{t('canvas.column_layout')}</span>
                 </div>
                 <div className="text-zinc-600 font-mono shrink-0 whitespace-nowrap flex items-center gap-2">
                   {pageMetric && (
@@ -928,12 +931,12 @@ data-tour="evidence"
                       className="text-zinc-500"
                     >
                       {Math.round(pageMetric.width)}×{Math.round(pageMetric.height)}pt •{' '}
-                      {pageMetric.orientation.toUpperCase()}
+                      {term(pageMetric.orientation)}
                       {pageMetric.rotation ? ` • ${pageMetric.rotation}°` : ''}
                     </span>
                   )}
                   <span>
-                    Page {currentPage} of {totalPages}
+                    {t('canvas.page')}{' '}{currentPage}{' '}{t('evals.of')}{' '}{totalPages}
                   </span>
                 </div>
               </div>
@@ -942,20 +945,20 @@ data-tour="evidence"
                 <div className="mb-5 border border-zinc-300 bg-white/85 px-2.5 py-1.5 rounded-[1px] flex flex-wrap items-center justify-between gap-2 font-mono text-[10px]">
                   <div className="flex items-center gap-2 flex-1 min-w-[200px]">
                     <Crosshair className="w-3 h-3 text-zinc-600 shrink-0" />
-                    <span className="text-zinc-600 shrink-0">SUB-LINE SPAN:</span>
+                    <span className="text-zinc-600 shrink-0">{t('canvas.sub_line_span')}</span>
                     <input
                       type="text"
                       data-testid="span-filter-input"
                       value={spanQuery}
                       onChange={(e) => setSpanQuery(e.target.value)}
-                      placeholder="Locate word or token span..."
+                      placeholder={t('canvas.locate_word_or_token')}
                       className="bg-transparent text-zinc-900 placeholder-zinc-400 outline-none flex-1 min-w-[120px] font-mono text-[11px]"
                     />
                     {spanQuery && (
                       <button
                         type="button"
                         onClick={() => setSpanQuery('')}
-                        aria-label="Clear span search"
+                        aria-label={t('canvas.clear_span_search')}
                         className="text-zinc-500 hover:text-zinc-900 p-0.5"
                       >
                         <X className="w-3 h-3" />
@@ -973,8 +976,8 @@ data-tour="evidence"
                               : 'border-zinc-300 bg-zinc-100 text-zinc-600'
                           }`}
                         >
-                          {matchedPageSpans.length} span{' '}
-                          {matchedPageSpans.length === 1 ? 'hit' : 'hits'}
+                          {matchedPageSpans.length}{' '}{t('canvas.span')}{' '}
+                          {matchedPageSpans.length === 1 ? t('canvas.hit') : t('canvas.hits')}
                         </span>
                         {matchedPageSpans[0] && (
                           <span className="hidden sm:inline text-[9px] text-zinc-700">
@@ -985,7 +988,7 @@ data-tour="evidence"
                         )}
                       </>
                     ) : (
-                      <span>{totalPageSpans} word spans indexed</span>
+                      <span>{totalPageSpans}{' '}{t('canvas.word_spans_indexed')}</span>
                     )}
                   </div>
                 </div>
@@ -994,10 +997,10 @@ data-tour="evidence"
               {sortedChunks.length === 0 ? (
                 <div className="py-16 text-center font-mono text-xs text-zinc-500 border border-dashed border-zinc-300 rounded-[2px]">
                   <p className="font-semibold text-zinc-700 mb-1">
-                    No extracted text chunks found on page {currentPage}
+                    {t('canvas.no_extracted_text_chunks')}{' '}{currentPage}
                   </p>
                   <p className="text-[11px]">
-                    Try switching pages or trigger Reparse XY-Cut from Corpus Inspector.
+                    {t('canvas.try_switching_pages_or')}
                   </p>
                 </div>
               ) : canvasMode === 'spatial' ? (
@@ -1007,7 +1010,7 @@ data-tour="evidence"
                     data-testid="spatial-block-filter"
                     className="mb-3 flex flex-wrap items-center gap-1 font-mono text-[9px]"
                   >
-                    <span className="text-zinc-500 mr-1 uppercase">FILTER:</span>
+                    <span className="text-zinc-500 mr-1 uppercase">{t('canvas.filter')}</span>
                     {SPATIAL_BLOCK_FILTERS.map((filterKey) => {
                       const count =
                         filterKey === 'ALL'
@@ -1030,7 +1033,7 @@ data-tour="evidence"
                               : 'bg-white border-zinc-300 text-zinc-700 hover:border-zinc-900'
                           }`}
                         >
-                          {filterKey} ({count})
+                          {term(filterKey)} ({count})
                         </button>
                       );
                     })}
@@ -1115,7 +1118,7 @@ data-tour="evidence"
                           <ReticleCorners active={isSelected || hasSpanMatch} inset />
                           <span className="inline-block bg-zinc-900 text-white font-mono text-[8px] px-1 leading-tight mr-1">
                             #{chunk.readingOrder + 1} C{chunk.columnIndex + 1} •{' '}
-                            {chunk.blockType.toUpperCase()}
+                            {term(chunk.blockType)}
                           </span>
                           <span className="text-[8px] leading-tight text-zinc-800 font-serif line-clamp-3">
                             {chunk.content}
@@ -1157,7 +1160,7 @@ data-tour="evidence"
 
               <div className="mt-10 pt-4 border-t border-zinc-300 flex flex-wrap justify-between items-center gap-2 text-[10px] font-mono text-zinc-500">
                 <span>
-                  XY-Cut Coordinate Parser • {sortedChunks.length} blocks on page {currentPage}
+                  {t('canvas.xy_cut_coordinate_parser')}{' '}{sortedChunks.length}{' '}{t('canvas.blocks_on_page')}{' '}{currentPage}
                 </span>
                 <span>VERITAS // CORPUS</span>
               </div>

@@ -1,5 +1,6 @@
 'use client';
 
+import { useT, useTerm } from '@/lib/i18n';
 import React, { useState, useEffect } from 'react';
 import {
   Database,
@@ -32,6 +33,8 @@ export const CorpusView: React.FC<CorpusViewProps> = ({
   onSearchDocuments,
   onDocumentsDeleted,
 }) => {
+  const t = useT();
+  const term = useTerm();
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -187,7 +190,7 @@ export const CorpusView: React.FC<CorpusViewProps> = ({
     );
     const deleted = results.filter((r) => r.ok).map((r) => r.id);
     const failed = results.length - deleted.length;
-    if (failed > 0) setDeleteError(`${failed} of ${results.length} documents could not be deleted.`);
+    if (failed > 0) setDeleteError(t('corpus.delete_failed', { n: failed, total: results.length }));
     setSelectedIds((current) => current.filter((id) => !deleted.includes(id)));
     if (deleted.includes(inspectedDocId)) {
       setInspectedCache(null);
@@ -277,15 +280,15 @@ export const CorpusView: React.FC<CorpusViewProps> = ({
         <div className="flex flex-wrap items-center gap-2 sm:gap-3 min-w-0">
           <Database className="w-4 h-4 text-accent shrink-0" />
           <span className="text-textPrimary font-bold break-words">
-            CORPUS MANAGEMENT &amp; CHUNK COORDINATE INSPECTOR
+            {t('corpus.corpus_management_chunk_coordinate')}
           </span>
           <span className="text-panelBorder hidden sm:inline">|</span>
           <span data-testid="corpus-total-storage" className="text-textMuted whitespace-nowrap">
-            TOTAL STORAGE: {liveStorageMb} MB
+            {t('corpus.total_storage')}{' '}{liveStorageMb} MB
           </span>
           <span className="text-panelBorder hidden xl:inline">|</span>
           <span className="text-zinc-400 hidden xl:inline whitespace-nowrap">
-            {rows.length} sources{liveDocs.length === 0 && ' (sample)'}
+            {rows.length}{' '}{t('corpus.sources')}{liveDocs.length === 0 && ` ${t('corpus.sample')}`}
           </span>
         </div>
 
@@ -296,14 +299,14 @@ export const CorpusView: React.FC<CorpusViewProps> = ({
               type="text"
               value={filterText}
               onChange={(e) => setFilterText(e.target.value)}
-              placeholder="Filter documents or hashes..."
+              placeholder={t('corpus.filter_documents_or_hashes')}
               className="bg-transparent text-xs text-textPrimary placeholder-textMuted outline-none w-full"
             />
           </div>
 
           <label className="px-3 py-1 bg-accent text-obsidian font-mono font-bold text-xs rounded-[2px] hover:brightness-105 transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0">
             <Plus className="w-3.5 h-3.5" />
-            <span>{isIngesting ? 'BATCH PARSING...' : 'INGEST DOCUMENT'}</span>
+            <span>{isIngesting ? t('corpus.batch_parsing') : t('corpus.ingest_document')}</span>
             <input
               type="file"
               multiple
@@ -322,17 +325,17 @@ export const CorpusView: React.FC<CorpusViewProps> = ({
           <div className="border border-panelBorder bg-panel rounded-[2px] p-3 font-mono text-xs space-y-2">
             <div className="flex flex-wrap items-start justify-between gap-2 border-b border-panelBorder pb-2">
               <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-                <span className="text-accent font-bold">BATCH INGESTION VALIDATION REPORT</span>
+                <span className="text-accent font-bold">{t('corpus.batch_ingestion_validation_report')}</span>
                 <span className="text-zinc-400">
-                  TOTAL: {batchSummary.totalFiles} • INDEXED: {batchSummary.indexedCount} • DUP:{' '}
-                  {batchSummary.duplicateCount} • OCR: {batchSummary.ocrRequiredCount} • REJECTED:{' '}
+                  {t('corpus.total')}{' '}{batchSummary.totalFiles}{' '}{t('corpus.indexed')}{' '}{batchSummary.indexedCount}{' '}{t('corpus.dup')}{' '}
+                  {batchSummary.duplicateCount}{' '}{t('corpus.ocr')}{' '}{batchSummary.ocrRequiredCount}{' '}{t('corpus.rejected')}{' '}
                   {batchSummary.rejectedCount}
                 </span>
               </div>
               <button
                 onClick={() => setBatchSummary(null)}
                 className="text-zinc-500 hover:text-textPrimary shrink-0"
-                aria-label="Close batch summary"
+                aria-label={t('corpus.close_batch_summary')}
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -347,7 +350,7 @@ export const CorpusView: React.FC<CorpusViewProps> = ({
                   <div className="flex items-center gap-3">
                     {item.errorMessage && (
                       <span className="text-red-400 text-[10px]">
-                        [{item.errorCode}] {item.errorMessage}
+                        [{item.errorCode}] {term(item.errorCode ?? '', 'error', item.errorMessage)}
                       </span>
                     )}
                     <span
@@ -359,7 +362,7 @@ export const CorpusView: React.FC<CorpusViewProps> = ({
                           : 'text-red-400'
                       }`}
                     >
-                      {item.status.toUpperCase()}
+                      {term(item.status)}
                     </span>
                   </div>
                 </div>
@@ -369,10 +372,10 @@ export const CorpusView: React.FC<CorpusViewProps> = ({
         )}
         {selected.length > 0 && (
           <div className="border border-panelBorder bg-panel rounded-[2px] px-3 py-2 flex flex-wrap items-center gap-2 font-mono text-xs">
-            <span className="text-textSecondary mr-auto">{selected.length} selected</span>
+            <span className="text-textSecondary mr-auto">{selected.length}{' '}{t('corpus.selected')}</span>
             {confirmingDelete ? (
               <>
-                <span className="text-status-fail">Delete the files and their passages? This cannot be undone.</span>
+                <span className="text-status-fail">{t('corpus.delete_the_files_and')}</span>
                 <button
                   type="button"
                   data-testid="corpus-delete-confirm"
@@ -380,7 +383,7 @@ export const CorpusView: React.FC<CorpusViewProps> = ({
                   disabled={isDeleting}
                   className="px-2 py-0.5 border border-status-fail text-status-fail rounded-[2px] hover:bg-status-fail/10"
                 >
-                  {isDeleting ? 'DELETING...' : `DELETE ${selected.length}`}
+                  {isDeleting ? t('corpus.deleting') : `${t('corpus.delete')} ${selected.length}`}
                 </button>
                 <button
                   type="button"
@@ -389,7 +392,7 @@ export const CorpusView: React.FC<CorpusViewProps> = ({
                   disabled={isDeleting}
                   className="px-2 py-0.5 border border-panelBorder text-textSecondary rounded-[2px] hover:text-textPrimary"
                 >
-                  CANCEL
+                  {t('corpus.cancel')}
                 </button>
               </>
             ) : (
@@ -400,7 +403,7 @@ export const CorpusView: React.FC<CorpusViewProps> = ({
                   onClick={() => onSearchDocuments?.(selected)}
                   className="px-2 py-0.5 border border-panelBorder text-textPrimary rounded-[2px] hover:border-zinc-500"
                 >
-                  SEARCH THESE
+                  {t('corpus.search_these')}
                 </button>
                 <button
                   type="button"
@@ -408,7 +411,7 @@ export const CorpusView: React.FC<CorpusViewProps> = ({
                   onClick={() => setConfirmingDelete(true)}
                   className="px-2 py-0.5 border border-panelBorder text-textSecondary rounded-[2px] hover:text-status-fail hover:border-status-fail"
                 >
-                  DELETE
+                  {t('corpus.delete')}
                 </button>
               </>
             )}
@@ -426,20 +429,20 @@ export const CorpusView: React.FC<CorpusViewProps> = ({
                 <th className="py-3 pl-4 w-6 font-normal">
                   <input
                     type="checkbox"
-                    aria-label="Select all listed documents"
+                    aria-label={t('corpus.select_all_listed_documents')}
                     disabled={liveDocs.length === 0}
                     checked={filteredRows.length > 0 && filteredRows.every((d) => selected.includes(d.id))}
                     onChange={(e) => toggleSelected(filteredRows.map((d) => d.id), e.target.checked)}
                     className="w-3 h-3 accent-zinc-400 cursor-pointer"
                   />
                 </th>
-                <th className="py-3 px-4 font-normal">DOCUMENT NAME</th>
-                <th className="py-3 px-4 font-normal">PAGES</th>
-                <th className="py-3 px-4 font-normal">CHUNKS / LAYOUT</th>
-                <th className="py-3 px-4 font-normal">CHAR OFFSETS</th>
-                <th className="py-3 px-4 font-normal">INDEX SIZE</th>
-                <th className="py-3 px-4 font-normal">STATUS</th>
-                <th className="py-3 px-4 font-normal text-right">ACTION</th>
+                <th className="py-3 px-4 font-normal">{t('corpus.document_name')}</th>
+                <th className="py-3 px-4 font-normal">{t('corpus.pages')}</th>
+                <th className="py-3 px-4 font-normal">{t('corpus.chunks_layout')}</th>
+                <th className="py-3 px-4 font-normal">{t('corpus.char_offsets')}</th>
+                <th className="py-3 px-4 font-normal">{t('corpus.index_size')}</th>
+                <th className="py-3 px-4 font-normal">{t('corpus.status')}</th>
+                <th className="py-3 px-4 font-normal text-right">{t('corpus.action')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-panelBorder text-textPrimary">
@@ -452,7 +455,7 @@ export const CorpusView: React.FC<CorpusViewProps> = ({
                     <input
                       type="checkbox"
                       data-testid={`corpus-select-${doc.id}`}
-                      aria-label={`Select ${doc.name}`}
+                      aria-label={`${t('corpus.select')} ${doc.name}`}
                       disabled={liveDocs.length === 0}
                       checked={selected.includes(doc.id)}
                       onChange={(e) => toggleSelected([doc.id], e.target.checked)}
@@ -466,16 +469,16 @@ export const CorpusView: React.FC<CorpusViewProps> = ({
                   <td className="py-3.5 px-4 text-zinc-300">{doc.totalPages}</td>
                   <td className="py-3.5 px-4">
                     <span className="px-1.5 py-0.5 bg-obsidian border border-panelBorder rounded-[1px] mr-1.5">
-                      {doc.chunkCount} chunks
+                      {doc.chunkCount}{' '}{t('corpus.chunks')}
                     </span>
                     <span className="text-[10px] text-zinc-400">
-                      {doc.columnCount}-col XY-Cut
+                      {doc.columnCount}{t('corpus.col_xy_cut')}
                     </span>
                   </td>
                   <td className="py-3.5 px-4 text-textMuted">
                     {doc.totalCharacters > 0
-                      ? `0..${doc.totalCharacters.toLocaleString()} chars`
-                      : 'unmapped'}
+                      ? `0..${doc.totalCharacters.toLocaleString()} ${t('corpus.chars')}`
+                      : t('corpus.unmapped')}
                   </td>
                   <td className="py-3.5 px-4 text-zinc-300">
                     {(doc.fileSizeBytes / (1024 * 1024)).toFixed(2)} MB
@@ -495,9 +498,9 @@ export const CorpusView: React.FC<CorpusViewProps> = ({
                       )}
                       <span>
                         {doc.status.toLowerCase() === 'indexed'
-                          ? 'Indexed'
+                          ? t('corpus.indexed2')
                           : doc.status.toLowerCase() === 'ocr_required'
-                          ? 'OCR Needed'
+                          ? t('corpus.ocr_needed')
                           : doc.status}
                       </span>
                     </span>
@@ -507,21 +510,21 @@ export const CorpusView: React.FC<CorpusViewProps> = ({
                       onClick={() => handleInspectCoordinates(doc)}
                       className="px-2 py-0.5 bg-obsidian border border-panelBorder text-textMuted hover:text-textPrimary rounded-[1px] transition text-[10px]"
                     >
-                      INSPECT BBOX
+                      {t('corpus.inspect_bbox')}
                     </button>
                     {doc.name.endsWith('.pdf') && (
                       <button
                         onClick={() => handleReparse(doc.id, doc.name)}
                         disabled={isReparsing === doc.id}
                         className="px-2 py-0.5 bg-obsidian border border-panelBorder text-zinc-400 hover:text-accent rounded-[1px] transition text-[10px] inline-flex items-center gap-1"
-                        title="Re-extract XY-Cut columns & offsets"
+                        title={t('corpus.re_extract_xy_cut')}
                       >
                         <RefreshCw
                           className={`w-2.5 h-2.5 ${
                             isReparsing === doc.id ? 'animate-spin' : ''
                           }`}
                         />
-                        <span>REPARSE</span>
+                        <span>{t('corpus.reparse')}</span>
                       </button>
                     )}
                   </td>
@@ -537,22 +540,22 @@ export const CorpusView: React.FC<CorpusViewProps> = ({
             <div className="px-4 py-2.5 bg-obsidian border-b border-panelBorder flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2 sm:gap-3 min-w-0">
                 <span className="text-accent font-semibold break-all">
-                  COORDINATE &amp; OFFSET INSPECTOR: {inspectedDocName}
+                  {t('corpus.coordinate_offset_inspector')}{' '}{inspectedDocName}
                 </span>
                 {inspectedCache && (
                   <>
                     <span className="px-1.5 py-0.5 border border-panelBorder bg-panel text-[10px]">
-                      CACHE: {inspectedCache.cacheHit ? 'HIT' : 'MISS'} (
+                      {t('corpus.cache')}{' '}{inspectedCache.cacheHit ? t('corpus.hit') : t('corpus.miss')} (
                       {inspectedCache.lookupMs.toFixed(2)}ms)
                     </span>
                     <span className="px-1.5 py-0.5 border border-panelBorder bg-panel text-[10px]">
                       XY-CUT: {inspectedCache.columnCount} COL
                     </span>
                     <span className="px-1.5 py-0.5 border border-panelBorder bg-panel text-[10px]">
-                      CHARS: 0..{inspectedCache.totalCharacters}
+                      {t('corpus.chars_0')}{inspectedCache.totalCharacters}
                     </span>
                     <span className="px-1.5 py-0.5 border border-panelBorder bg-panel text-[10px]">
-                      SPANS:{' '}
+                      {t('corpus.spans')}{' '}
                       {inspectedCache.totalSpans ??
                         inspectedCache.chunks.reduce(
                           (acc, ch) =>
@@ -572,8 +575,8 @@ export const CorpusView: React.FC<CorpusViewProps> = ({
                       }`}
                     >
                       {inspectedCache.boundsVerified !== false
-                        ? 'BOUNDS: 0..1 VERIFIED'
-                        : 'BOUNDS: CLAMP WARNING'}
+                        ? t('corpus.bounds_0_1_verified')
+                        : t('corpus.bounds_clamp_warning')}
                     </span>
                     {inspectedCache.pageMetrics && inspectedCache.pageMetrics.length > 0 && (
                       <span
@@ -581,8 +584,8 @@ export const CorpusView: React.FC<CorpusViewProps> = ({
                         className="px-1.5 py-0.5 border border-panelBorder bg-panel text-[10px] text-zinc-300"
                       >
                         {inspectedCache.pageMetrics.length === 1
-                          ? `GEOM: ${Math.round(inspectedCache.pageMetrics[0].width)}×${Math.round(inspectedCache.pageMetrics[0].height)}pt ${inspectedCache.pageMetrics[0].orientation.toUpperCase()}${inspectedCache.pageMetrics[0].rotation ? ` ${inspectedCache.pageMetrics[0].rotation}°` : ''}`
-                          : `GEOM: ${inspectedCache.pageMetrics.length} PAGES`}
+                          ? `GEOM: ${Math.round(inspectedCache.pageMetrics[0].width)}×${Math.round(inspectedCache.pageMetrics[0].height)}pt ${term(inspectedCache.pageMetrics[0].orientation)}${inspectedCache.pageMetrics[0].rotation ? ` ${inspectedCache.pageMetrics[0].rotation}°` : ''}`
+                          : `GEOM: ${inspectedCache.pageMetrics.length} ${t('corpus.pages')}`}
                       </span>
                     )}
                     {inspectedCache.blockTypeCounts &&
@@ -593,7 +596,7 @@ export const CorpusView: React.FC<CorpusViewProps> = ({
                             key={bType}
                             className="px-1.5 py-0.5 border border-panelBorder bg-panel text-[10px] text-zinc-400"
                           >
-                            {bType.toUpperCase()}: {cnt}
+                            {term(bType)}: {cnt}
                           </span>
                         ))}
                   </>
@@ -620,7 +623,7 @@ export const CorpusView: React.FC<CorpusViewProps> = ({
                           : 'border-panelBorder bg-panel text-zinc-400 hover:text-zinc-200'
                       }`}
                     >
-                      ALL
+                      {t('corpus.all')}
                     </button>
                     {(inspectedAllMetrics.length > 0
                       ? inspectedAllMetrics.slice(0, 8).map((m) => m.pageNumber)
@@ -657,12 +660,12 @@ export const CorpusView: React.FC<CorpusViewProps> = ({
                     {copiedCoords ? (
                       <>
                         <Check className="w-2.5 h-2.5 text-status-pass" />
-                        <span className="text-status-pass">EXPORTED JSON</span>
+                        <span className="text-status-pass">{t('corpus.exported_json')}</span>
                       </>
                     ) : (
                       <>
                         <Download className="w-2.5 h-2.5" />
-                        <span>EXPORT JSON</span>
+                        <span>{t('corpus.export_json')}</span>
                       </>
                     )}
                   </button>
@@ -677,14 +680,14 @@ export const CorpusView: React.FC<CorpusViewProps> = ({
                     }
                     className="px-2 py-0.5 bg-accent text-obsidian font-semibold text-[10px] rounded-[1px] inline-flex items-center gap-1"
                   >
-                    <span>OPEN CANVAS</span>
+                    <span>{t('corpus.open_canvas')}</span>
                     <ExternalLink className="w-2.5 h-2.5" />
                   </button>
                 )}
                 <button
                   onClick={() => setInspectedCache(null)}
                   className="text-zinc-400 hover:text-textPrimary"
-                  aria-label="Close inspector"
+                  aria-label={t('corpus.close_inspector')}
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -693,7 +696,7 @@ export const CorpusView: React.FC<CorpusViewProps> = ({
 
             {isInspecting ? (
               <div className="p-6 text-zinc-400 text-center">
-                Querying IMemoryCache coordinate store...
+                {t('corpus.querying_imemorycache_coordinate_store')}
               </div>
             ) : inspectedCache && inspectedCache.chunks.length > 0 ? (
               <div className="max-h-72 overflow-y-auto divide-y divide-panelBorder">
@@ -705,21 +708,21 @@ export const CorpusView: React.FC<CorpusViewProps> = ({
                     <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-zinc-400">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-textPrimary font-semibold">
-                          ORD #{c.readingOrder + 1}
+                          {t('corpus.ord')}{c.readingOrder + 1}
                         </span>
-                        <span>PAGE {c.pageNumber}</span>
+                        <span>{t('corpus.page')}{' '}{c.pageNumber}</span>
                         <span>COL {c.columnIndex + 1}</span>
-                        <span>TYPE {c.blockType.toUpperCase()}</span>
+                        <span>{t('corpus.type')}{' '}{term(c.blockType)}</span>
                         <span className="text-accent">
-                          CHARS [{c.charStartIndex}..{c.charEndIndex}]
+                          {t('corpus.chars2')}{c.charStartIndex}..{c.charEndIndex}]
                         </span>
                       </div>
                       <span>
                         BBox({c.bbox.x.toFixed(3)}, {c.bbox.y.toFixed(3)},{' '}
                         {c.bbox.w.toFixed(3)}, {c.bbox.h.toFixed(3)}) •{' '}
-                        {c.lineBboxes?.length ?? 0} lines •{' '}
+                        {c.lineBboxes?.length ?? 0}{' '}{t('corpus.lines')}{' '}
                         {c.lineBboxes?.reduce((ls, lb) => ls + (lb.spans?.length ?? 0), 0) ?? 0}{' '}
-                        spans
+                        {t('corpus.spans2')}
                       </span>
                     </div>
                     <p className="text-[11px] font-sans text-zinc-300 line-clamp-2">
@@ -730,7 +733,7 @@ export const CorpusView: React.FC<CorpusViewProps> = ({
               </div>
             ) : (
               <div className="p-6 text-zinc-500 text-center">
-                No spatial chunks cached for this document.
+                {t('corpus.no_spatial_chunks_cached')}
               </div>
             )}
           </div>
