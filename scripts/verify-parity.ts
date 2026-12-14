@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import { buildPdfBuffer, emitSentenceWords, emitWords } from './lib/pdf-fixture';
 import { extractPdfWithNodeParser } from '@/lib/node-pdf-parser';
 import {
   computeDeterministicEmbedding,
+  rankCandidates,
   searchHybridInMemoryCorpus,
 } from '@/lib/hybrid-search';
 import type {
@@ -11,134 +13,6 @@ import type {
   DocumentChunkDto,
   HybridSearchResponseDto,
 } from '@/types/document';
-
-interface PageFixtureSpec {
-  contentStream: string;
-  mediaBox: [number, number, number, number];
-  cropBox?: [number, number, number, number];
-  rotate?: number;
-}
-
-function escapePdfText(raw: string): string {
-  return raw.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
-}
-
-function estimateWordWidth(word: string, fontSize: number): number {
-  let total = 0;
-  for (const ch of word) {
-    if ('il.,:;|! '.includes(ch)) total += fontSize * 0.34;
-    else if (ch === 'M' || ch === 'W') total += fontSize * 0.88;
-    else if (ch >= 'A' && ch <= 'Z') total += fontSize * 0.72;
-    else if (ch >= '0' && ch <= '9') total += fontSize * 0.58;
-    else total += fontSize * 0.54;
-  }
-  return total;
-}
-
-function emitSentenceWords(sentence: string, startX: number, y: number, fontSize: number): string {
-  let x = startX;
-  return sentence
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((word) => {
-      const line = `BT /F1 ${fontSize} Tf 1 0 0 1 ${Math.round(x)} ${Math.round(y)} Tm (${escapePdfText(word)}) Tj ET`;
-      x += estimateWordWidth(word, fontSize) + fontSize * 0.45;
-      return line;
-    })
-    .join('\n');
-}
-
-function emitWords(
-  words: Array<{ text: string; x: number; y: number; fontSize?: number; matrix?: string }>
-): string {
-  return words
-    .map(
-      (w) =>
-        `BT /F1 ${w.fontSize ?? 9} Tf ${w.matrix ?? '1 0 0 1'} ${w.x} ${w.y} Tm (${escapePdfText(w.text)}) Tj ET`
-    )
-    .join('\n');
-}
-
-function buildPdfBuffer(pages: PageFixtureSpec[], includeToUnicodeLigatures = false): Buffer {
-  const objects: string[] = [];
-  const kids: string[] = [];
-  let nextObjId = 3;
-  const pageEntries: Array<{ pageId: number; contentId: number; spec: PageFixtureSpec }> = [];
-
-  for (const spec of pages) {
-    const pageId = nextObjId++;
-    const contentId = nextObjId++;
-    kids.push(`${pageId} 0 R`);
-    pageEntries.push({ pageId, contentId, spec });
-  }
-  const fontId = nextObjId++;
-  const toUnicodeId = includeToUnicodeLigatures ? nextObjId++ : null;
-
-  objects.push('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj');
-  objects.push(`2 0 obj\n<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${pages.length} >>\nendobj`);
-
-  for (const entry of pageEntries) {
-    const { pageId, contentId, spec } = entry;
-    const media = `[${spec.mediaBox.join(' ')}]`;
-    const crop = spec.cropBox ? ` /CropBox [${spec.cropBox.join(' ')}]` : '';
-    const rot = spec.rotate ? ` /Rotate ${spec.rotate}` : '';
-    objects.push(
-      `${pageId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox ${media}${crop}${rot} /Contents ${contentId} 0 R /Resources << /Font << /F1 ${fontId} 0 R >> >> >>\nendobj`
-    );
-    objects.push(
-      `${contentId} 0 obj\n<< /Length ${Buffer.byteLength(spec.contentStream, 'utf8')} >>\nstream\n${spec.contentStream}\nendstream\nendobj`
-    );
-  }
-  if (toUnicodeId !== null) {
-    const cmap = [
-      '/CIDInit /ProcSet findresource begin',
-      '12 dict begin',
-      'begincmap',
-      '/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def',
-      '/CMapName /Adobe-Identity-UCS def',
-      '/CMapType 2 def',
-      '1 begincodespacerange',
-      '<00> <FF>',
-      'endcodespacerange',
-      '5 beginbfchar',
-      '<81> <FB01>',
-      '<8D> <FB02>',
-      '<8F> <FB03>',
-      '<AD> <00AD>',
-      '<A0> <00A0>',
-      'endbfchar',
-      '1 beginbfrange',
-      '<20> <7E> <0020>',
-      'endbfrange',
-      'endcmap',
-      'CMapName currentdict /CMap defineresource pop',
-      'end',
-      'end',
-    ].join('\n');
-    objects.push(
-      `${fontId} 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding << /Type /Encoding /BaseEncoding /WinAnsiEncoding /Differences [ 129 /fi 141 /fl 143 /ff 173 /sfthyphen ] >> /ToUnicode ${toUnicodeId} 0 R >>\nendobj`
-    );
-    objects.push(
-      `${toUnicodeId} 0 obj\n<< /Length ${Buffer.byteLength(cmap, 'utf8')} >>\nstream\n${cmap}\nendstream\nendobj`
-    );
-  } else {
-    objects.push(`${fontId} 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj`);
-  }
-
-  let out = '%PDF-1.4\n';
-  const offsets: number[] = [0];
-  for (const obj of objects) {
-    offsets.push(Buffer.byteLength(out, 'utf8'));
-    out += obj + '\n';
-  }
-  const xref = Buffer.byteLength(out, 'utf8');
-  out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
-  for (let i = 1; i < offsets.length; i++) {
-    out += `${String(offsets[i]).padStart(10, '0')} 0000 n \n`;
-  }
-  out += `trailer << /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
-  return Buffer.from(out, 'utf8');
-}
 
 function assertBoxValid(box: BoundingBox, label: string): void {
   assert.ok(box.x >= 0, `${label}: x=${box.x} < 0`);
@@ -711,6 +585,97 @@ async function main() {
     assert.equal(codeFiltered.reranked, false);
     assert.equal(codeFiltered.candidates.length, 1);
     assert.equal(codeFiltered.candidates[0].chunk.id, 'c-phrase');
+    passedCases++;
+  }
+
+  // 13. Final source selection: cap, dedupe, page furniture, and rerank before the Top-K cut
+  {
+    const makeEntry = (index: number, content: string, blockType = 'paragraph') => ({
+      documentName: 'sources.pdf',
+      chunk: {
+        id: `s-${index}`,
+        documentId: 'doc-s',
+        chunkIndex: index,
+        pageNumber: 1,
+        content,
+        bbox: { x: 0.1, y: 0.2, w: 0.5, h: 0.05 },
+        tokenCount: 8,
+        charStartIndex: index * 100,
+        charEndIndex: index * 100 + content.length,
+        readingOrder: index,
+        columnIndex: 0,
+        blockType,
+      },
+    });
+    const corpus = [
+      ...Array.from({ length: 9 }, (_, i) => makeEntry(i, `Pinned memory note number ${i} about buffers.`)),
+      makeEntry(9, 'pinned memory  note number 0 about buffers.'),
+      makeEntry(10, 'Pinned memory buffers', 'header_footer'),
+    ];
+    const res = searchHybridInMemoryCorpus(corpus, { query: 'pinned memory buffers', topK: 40 });
+    assert.equal(res.candidates.length, 11);
+    assert.equal(res.sourceChunkIds?.length, 5, 'default source limit is 5');
+    assert.ok(!res.sourceChunkIds.includes('s-10'), 'page furniture must not become a source');
+    assert.ok(!(res.sourceChunkIds.includes('s-0') && res.sourceChunkIds.includes('s-9')), 'duplicate source');
+    const three = searchHybridInMemoryCorpus(corpus, { query: 'pinned memory buffers', sourceLimit: 3 });
+    assert.equal(three.sourceChunkIds.length, 3);
+
+    const filler = Array.from({ length: 5 }, (_, i) => ({
+      ...makeEntry(i, `Unrelated filler ${i}`),
+      rank: i + 1,
+      score: 0.9,
+    }));
+    const exact = { ...makeEntry(6, 'The pinned memory ring buffer is reused.'), rank: 6, score: 0.8 };
+    const ranked = rankCandidates([...filler, exact], [], 'pinned memory ring buffer', { denseWeight: 1, topK: 3 });
+    assert.deepEqual([ranked.length, ranked[0].chunk.id], [3, 's-6']);
+
+    const stop = searchHybridInMemoryCorpus(
+      [makeEntry(0, 'The log is written to disk before the page.'), makeEntry(1, 'Why is the sky the colour it is?')],
+      { query: 'Why is the log written before the page?' }
+    );
+    assert.deepEqual(stop.candidates[0].matchedTerms, ['log', 'written', 'before', 'page']);
+    assert.equal(stop.candidates.find((c) => c.chunk.id === 's-1')?.sparseRank, null, 'stop words must not score');
+
+    if (dotnetAvailable) {
+      const paragraphs = Array.from({ length: 4 }, (_, i) =>
+        [
+          emitSentenceWords(`${i + 1}. Study Heading ${i + 1}`, 48, 770 - i * 150, 14),
+          emitSentenceWords(`Pinned memory buffers appear in study number ${i + 1} of this series.`, 48, 720 - i * 150, 10),
+        ].join('\n')
+      ).join('\n');
+      const pdf = buildPdfBuffer([{ contentStream: paragraphs, mediaBox: [0, 0, 595, 842] }]);
+      const form = new FormData();
+      form.append(
+        'files',
+        new Blob([new Uint8Array(pdf)], { type: 'application/pdf' }),
+        `parity-${Date.now()}-sources.pdf`
+      );
+      const upRes = await fetch(`${coreApiUrl}/api/v1/documents/upload-batch`, { method: 'POST', body: form });
+      const batch = (await upRes.json()) as { results?: Array<{ document?: { id: string } }> };
+      const documentId = batch.results?.[0]?.document?.id;
+      assert.ok(documentId);
+      try {
+        const query = 'pinned memory buffers study number 4';
+        const netRes = await fetch(`${coreApiUrl}/api/v1/hybridsearch`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ query, documentId }),
+        });
+        const net = (await netRes.json()) as HybridSearchResponseDto;
+        const parsed = await extractPdfWithNodeParser(pdf, crypto.randomUUID());
+        const node = searchHybridInMemoryCorpus(
+          parsed.chunks.map((chunk) => ({ chunk, documentName: 'sources.pdf' })),
+          { query }
+        );
+        const topSource = (r: HybridSearchResponseDto) =>
+          r.candidates.find((c) => c.chunk.id === r.sourceChunkIds[0])?.chunk.content;
+        assert.equal(net.sourceChunkIds.length, 5);
+        assert.equal(node.sourceChunkIds.length, 5);
+        assert.equal(topSource(net), topSource(node));
+      } finally {
+        await fetch(`${coreApiUrl}/api/v1/documents/${documentId}`, { method: 'DELETE' });
+      }
+    }
     passedCases++;
   }
 

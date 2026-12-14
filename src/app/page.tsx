@@ -220,7 +220,11 @@ export default function Home() {
         setLatencyMs(Math.max(1, Math.round(data.lookupMs)));
 
         if (jumpToFirst && data.candidates.length > 0) {
-          await handleJumpToCandidateRef.current(data.candidates[0], 0);
+          const firstSource = Math.max(
+            0,
+            data.candidates.findIndex((c) => c.chunk.id === data.sourceChunkIds?.[0])
+          );
+          await handleJumpToCandidateRef.current(data.candidates[firstSource], firstSource);
         } else if (data.candidates.length === 0) {
           setActiveCandidateIdx(null);
         }

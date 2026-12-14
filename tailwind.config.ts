@@ -32,10 +32,10 @@ const config: Config = {
         },
       },
       fontFamily: {
-        sans: ['var(--font-sans)', 'IBM Plex Sans', 'Inter', 'sans-serif'],
-        mono: ['var(--font-mono)', 'IBM Plex Mono', 'JetBrains Mono', 'monospace'],
-        editorial: ['var(--font-editorial)', 'Newsreader', 'Georgia', 'serif'],
-        display: ['var(--font-display)', 'Space Grotesk', 'sans-serif'],
+        sans: ['IBM Plex Sans', 'Inter', 'sans-serif'],
+        mono: ['IBM Plex Mono', 'JetBrains Mono', 'monospace'],
+        editorial: ['Newsreader', 'Georgia', 'serif'],
+        display: ['Space Grotesk', 'sans-serif'],
       },
       borderRadius: {
         none: '0px',

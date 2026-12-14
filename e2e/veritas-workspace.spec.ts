@@ -1,4 +1,6 @@
+import fs from 'node:fs';
 import { test, expect } from '@playwright/test';
+import type { RetrievalEvalReport } from '../src/types/retrieval-eval';
 
 test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
   test('should load workspace with 3-panel layout and system telemetry', async ({ page }) => {
@@ -10,6 +12,7 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
     await expect(banner).toContainText('CORPUS');
     await expect(banner).toContainText('Coordinates synced');
     await expect(banner).toContainText('1,480');
+    await expect(page.locator('body')).toHaveCSS('font-family', /^"IBM Plex Sans"/);
 
     // 2. Sol Sənəd Paneli
     const sidebar = page.getByRole('complementary');
@@ -65,8 +68,7 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
     // Benchmarks tabına keçid
     await page.getByRole('button', { name: 'Benchmarks' }).click();
     await expect(page.getByText('GROUNDING ACCURACY & RETRIEVAL BENCHMARKS')).toBeVisible();
-    await expect(page.getByText('CITATION FIDELITY')).toBeVisible();
-    await expect(page.getByText('99.8%')).toBeVisible();
+    await expect(page.getByTestId('eval-recall')).toBeVisible();
 
     // Configuration tabına keçid
     await page.getByRole('button', { name: 'Configuration' }).click();
@@ -971,5 +973,43 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
     await expect(page.getByTestId('rerank-status-badge')).toHaveText('RERANK: OFF');
 
     await page.request.delete(`/api/v1/documents/${docId}`);
+  });
+
+  test('should show measured retrieval benchmarks, switch engines, filter misses, and open a trace', async ({ page }) => {
+    const report = JSON.parse(fs.readFileSync('src/data/retrieval-eval.json', 'utf8')) as RetrievalEvalReport;
+    const percent = (value: number) => `${(value * 100).toFixed(1)}%`;
+    const [first, second] = report.engines;
+
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Benchmarks' }).click();
+
+    await expect(page.getByTestId('eval-recall')).toContainText(percent(first.scores.hybridRerank.recallAt5));
+    await expect(page.getByTestId('eval-p95')).toContainText(`${first.latency.p95.toFixed(1)} ms`);
+    await expect(page.getByTestId('eval-row')).toHaveCount(report.questions);
+
+    await page.getByTestId(`eval-engine-${second.id}`).click();
+    await expect(page.getByTestId('eval-recall')).toContainText(percent(second.scores.hybridRerank.recallAt5));
+
+    const misses = second.cases.filter((c) => !c.inSources);
+    await page.getByTestId('eval-filter-miss').click();
+    await expect(page.getByTestId('eval-row')).toHaveCount(misses.length);
+
+    await page.getByTestId('eval-row').first().getByRole('button').click();
+    await expect(page.getByTestId('eval-trace')).toContainText(misses[0].question);
+    await expect(page.getByTestId('eval-trace')).toContainText(misses[0].expectedTitle);
+  });
+
+  test('should cite at most five deduplicated sources from the live search', async ({ page }) => {
+    await page.goto('/');
+    await page.getByTestId('research-query-input').fill('memory buffer allocation cache');
+    const searchPromise = page.waitForResponse(
+      (res) => res.url().includes('/api/v1/hybridsearch') && res.request().method() === 'POST'
+    );
+    await page.getByTestId('run-query-button').click();
+    const json = await (await searchPromise).json();
+
+    expect(json.sourceChunkIds.length).toBeGreaterThan(0);
+    expect(json.sourceChunkIds.length).toBeLessThanOrEqual(5);
+    await expect(page.locator('[data-testid^="search-citation-"]')).toHaveCount(json.sourceChunkIds.length);
   });
 });

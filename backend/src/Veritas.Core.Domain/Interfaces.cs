@@ -116,6 +116,8 @@ namespace Veritas.Core.Domain.Interfaces
         public double LookupMs { get; set; }
         public int TotalCandidatesConsidered { get; set; }
         public List<SearchCandidate> Candidates { get; set; } = new();
+        /// <summary>Ids of the candidates an answer may cite, best first.</summary>
+        public List<Guid> SourceChunkIds { get; set; } = new();
     }
 
     public interface IEmbeddingProvider
@@ -145,6 +147,7 @@ namespace Veritas.Core.Domain.Interfaces
             IReadOnlyCollection<string>? blockTypes = null,
             bool enableRerank = true,
             int rrfK = 60,
+            int sourceLimit = 5,
             CancellationToken cancellationToken = default
         );
     }

@@ -113,7 +113,11 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
   };
 
   const candidates = searchResult?.candidates ?? [];
-  const topThree = candidates.slice(0, 3);
+  // Cited passages keep their candidate index, because the Trace and the Canvas select by that index.
+  const sources = (searchResult?.sourceChunkIds ?? []).flatMap((id) => {
+    const index = candidates.findIndex((c) => c.chunk.id === id);
+    return index === -1 ? [] : [{ cand: candidates[index], index }];
+  });
   const topDenseScore =
     candidates.length > 0 ? Math.max(...candidates.map((c) => c.denseScore)) : 0;
   const topSparseScore =
@@ -238,7 +242,7 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
               {isSearching
                 ? 'Searching HNSW + BM25...'
                 : searchResult
-                ? `${candidates.length} hits / ${searchResult.totalCandidatesConsidered} scanned`
+                ? `${sources.length} sources / ${searchResult.totalCandidatesConsidered} scanned`
                 : '182 tok/s'}
             </span>
           </div>
@@ -256,8 +260,8 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
                 data-testid="live-grounded-passages"
                 className="text-sm text-zinc-200 leading-relaxed space-y-3.5 font-sans font-normal"
               >
-                {topThree.map((cand, idx) => {
-                  const isActive = activeCandidateIdx === idx;
+                {sources.map(({ cand, index }, idx) => {
+                  const isActive = activeCandidateIdx === index;
                   const excerpt =
                     cand.chunk.content.length > 260
                       ? `${cand.chunk.content.slice(0, 260).trimEnd()}...`
@@ -285,7 +289,7 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
                         <button
                           type="button"
                           data-testid={`search-citation-${idx + 1}`}
-                          onClick={() => onSelectCandidate?.(cand, idx)}
+                          onClick={() => onSelectCandidate?.(cand, index)}
                           className={`inline-flex items-center justify-center px-1.5 py-0.5 mx-1 text-xs font-mono font-bold rounded-[2px] transition duration-75 active:scale-[0.98] ${
                             isActive
                               ? 'bg-accent text-obsidian shadow-sm'

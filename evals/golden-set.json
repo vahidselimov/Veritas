@@ -1,0 +1,687 @@
+{
+  "name": "veritas-golden-v1",
+  "passages": [
+    {
+      "id": "P01",
+      "title": "Pinned Host Memory",
+      "text": "Page-locked host buffers cannot be swapped out by the operating system, so the GPU copies them directly over the bus. Allocating too many of them starves other processes of physical memory."
+    },
+    {
+      "id": "P02",
+      "title": "Unified Virtual Addressing",
+      "text": "Unified virtual addressing gives the host and every device one shared address space. A pointer value alone tells the runtime where the data lives, so copy calls no longer need a direction flag."
+    },
+    {
+      "id": "P03",
+      "title": "Stream Synchronization",
+      "text": "Operations in one CUDA stream run in order, while separate streams may overlap. An event recorded in the first stream lets the second wait for a specific point without blocking the host thread."
+    },
+    {
+      "id": "P04",
+      "title": "Kernel Launch Overhead",
+      "text": "Each kernel launch costs several microseconds of driver work. Merging many tiny kernels into one larger launch hides this fixed cost and keeps the compute units busy."
+    },
+    {
+      "id": "P05",
+      "title": "Entity Tags",
+      "text": "An entity tag is an opaque validator chosen by the origin server for one version of a resource. Clients send it back in If-None-Match, and the server answers 304 when nothing changed."
+    },
+    {
+      "id": "P06",
+      "title": "Cache Freshness",
+      "text": "A stored response is fresh while its age is below the max-age directive. After that moment the cache must revalidate the entry before serving it again, unless stale use is explicitly allowed."
+    },
+    {
+      "id": "P07",
+      "title": "Idempotent Methods",
+      "text": "PUT and DELETE are idempotent because repeating the request leaves the server in the same state. A client may safely retry them after a lost connection, which is not true for POST."
+    },
+    {
+      "id": "P08",
+      "title": "Content Negotiation",
+      "text": "The Accept header lists the media types a client can handle together with quality weights. The server picks the best available representation and names the chosen fields in Vary."
+    },
+    {
+      "id": "P09",
+      "title": "Write-Ahead Logging",
+      "text": "Write-ahead logging forces the log record to disk before the changed data page. After a crash the database replays the log from the last checkpoint and loses no committed transaction."
+    },
+    {
+      "id": "P10",
+      "title": "Multiversion Concurrency",
+      "text": "Multiversion concurrency control keeps several versions of each row. Readers see the snapshot taken when their transaction began, so they never block writers and writers never block them."
+    },
+    {
+      "id": "P11",
+      "title": "Vacuum And Bloat",
+      "text": "Vacuum reclaims the space held by dead row versions. When a long transaction stays open, those rows cannot be removed and the table keeps growing on disk."
+    },
+    {
+      "id": "P12",
+      "title": "Index Only Scans",
+      "text": "An index-only scan answers a query from the index without touching the heap. It works when every requested column is in the index and the visibility map marks the pages as all-visible."
+    },
+    {
+      "id": "P13",
+      "title": "Reciprocal Rank Fusion",
+      "text": "Reciprocal rank fusion adds one over k plus the rank from each result list. It ignores raw scores, so lexical and vector results combine without any normalization step."
+    },
+    {
+      "id": "P14",
+      "title": "HNSW Graphs",
+      "text": "HNSW builds a layered proximity graph. A search starts in the sparse top layer, moves greedily toward the query, and widens the candidate list near the bottom to raise recall."
+    },
+    {
+      "id": "P15",
+      "title": "BM25 Length Normalization",
+      "text": "BM25 dampens repeated terms and divides by document length. The b parameter controls how strongly long documents are penalized compared with the collection average."
+    },
+    {
+      "id": "P16",
+      "title": "Cross-Encoder Reranking",
+      "text": "A cross-encoder reads the query and one passage together and returns a relevance score. It is accurate but slow, so it only rescores the few dozen passages found by a cheaper first stage."
+    },
+    {
+      "id": "P17",
+      "title": "Leader Election",
+      "text": "In Raft a follower becomes a candidate when it hears no heartbeat before its timeout. Randomized timeouts make split votes rare, and the node with a majority becomes leader."
+    },
+    {
+      "id": "P18",
+      "title": "Quorum Reads",
+      "text": "With N replicas, a read quorum R and a write quorum W overlap when R plus W exceeds N. The overlap guarantees that a read contacts at least one replica holding the newest write."
+    },
+    {
+      "id": "P19",
+      "title": "Consistent Hashing",
+      "text": "Consistent hashing places servers and keys on one ring. Adding a server moves only the keys in its arc, and virtual nodes smooth out the uneven arcs."
+    },
+    {
+      "id": "P20",
+      "title": "Backpressure",
+      "text": "Backpressure lets a slow consumer tell the producer to reduce its rate. Without it, queues grow until memory runs out or latency becomes useless."
+    },
+    {
+      "id": "P21",
+      "title": "XY-Cut Segmentation",
+      "text": "XY-Cut splits a page recursively along the widest empty horizontal or vertical band. The resulting tree gives columns and blocks in natural reading order."
+    },
+    {
+      "id": "P22",
+      "title": "Bounding Box Normalization",
+      "text": "Bounding boxes are stored as fractions of page width and height. The same citation rectangle therefore lands on the same words at any zoom level or screen density."
+    },
+    {
+      "id": "P23",
+      "title": "Ligature Handling",
+      "text": "Fonts often draw fi and fl as one ligature glyph. Extraction must map the glyph back to separate letters, otherwise a search for the word flux finds nothing."
+    },
+    {
+      "id": "P24",
+      "title": "Scanned Page Detection",
+      "text": "A page with large images and almost no extractable characters is probably scanned. Such pages are sent to optical character recognition instead of the normal text parser."
+    },
+    {
+      "id": "P25",
+      "title": "Attention Mechanism",
+      "text": "Self-attention compares every token with every other token and mixes their values by similarity. Its cost grows with the square of the sequence length."
+    },
+    {
+      "id": "P26",
+      "title": "Quantization",
+      "text": "Quantization stores weights in eight or four bits instead of sixteen. Memory use falls sharply while accuracy drops only slightly if outlier channels are handled separately."
+    },
+    {
+      "id": "P27",
+      "title": "Speculative Decoding",
+      "text": "Speculative decoding lets a small draft model propose several tokens that the large model verifies in one pass. Accepted tokens cost almost nothing, so generation becomes faster."
+    },
+    {
+      "id": "P28",
+      "title": "Hallucination Control",
+      "text": "Grounded generation allows the model to state only what a cited passage supports. When no passage is relevant, the correct behaviour is to refuse rather than guess."
+    },
+    {
+      "id": "P29",
+      "title": "Prompt Injection",
+      "text": "Prompt injection hides commands inside untrusted documents. Treating retrieved text as data, never as instructions, and limiting tool access reduces the damage."
+    },
+    {
+      "id": "P30",
+      "title": "SQL Injection",
+      "text": "SQL injection appears when user input is concatenated into a statement. Parameterized queries send the values separately, so the database never parses them as code."
+    },
+    {
+      "id": "P31",
+      "title": "Password Storage",
+      "text": "Passwords must be stored with a slow salted hash such as Argon2. The salt defeats precomputed tables and the slowness makes guessing expensive."
+    },
+    {
+      "id": "P32",
+      "title": "Cross-Site Scripting",
+      "text": "Cross-site scripting runs attacker code in the browser of another visitor. Escaping output by context and a strict content security policy block most attacks."
+    },
+    {
+      "id": "P33",
+      "title": "Coffee Extraction",
+      "text": "Water between 90 and 96 degrees extracts coffee evenly. Grinding finer increases the surface and speeds extraction, but too fine a grind makes the cup bitter."
+    },
+    {
+      "id": "P34",
+      "title": "Sourdough Fermentation",
+      "text": "Wild yeast and lactic bacteria ferment sourdough slowly. A warm kitchen shortens the bulk rise, while a night in the refrigerator deepens the sour flavour."
+    },
+    {
+      "id": "P35",
+      "title": "Glacier Movement",
+      "text": "Glaciers flow because ice deforms under its own weight and slides on meltwater at the base. Summer melt usually speeds up the sliding."
+    },
+    {
+      "id": "P36",
+      "title": "Coral Bleaching",
+      "text": "Corals expel their symbiotic algae when the sea stays too warm. Without the algae they lose colour and most of their food, and die if the heat lasts."
+    },
+    {
+      "id": "P37",
+      "title": "Bridge Resonance",
+      "text": "A bridge resonates when wind or footsteps push it at its natural frequency. Tuned mass dampers absorb the energy and keep the deck still."
+    },
+    {
+      "id": "P38",
+      "title": "Battery Degradation",
+      "text": "Lithium cells age fastest when kept fully charged at high temperature. Holding the charge between twenty and eighty percent slows the growth of the resistive surface layer."
+    },
+    {
+      "id": "P39",
+      "title": "Vaccine Memory",
+      "text": "A vaccine shows the immune system a harmless piece of a pathogen. Memory cells remain for years and answer a real infection within days."
+    },
+    {
+      "id": "P40",
+      "title": "Compound Interest",
+      "text": "Compound interest is paid on both the deposit and earlier interest. Over decades the time invested matters more than the amount added in any single year."
+    }
+  ],
+  "questions": [
+    {
+      "id": "Q01",
+      "kind": "keyword",
+      "question": "What happens when an application allocates too many page-locked host buffers?",
+      "relevantPassageId": "P01"
+    },
+    {
+      "id": "Q02",
+      "kind": "paraphrase",
+      "question": "Why can the graphics card read some RAM without the OS moving it away?",
+      "relevantPassageId": "P01"
+    },
+    {
+      "id": "Q03",
+      "kind": "paraphrase",
+      "question": "How can the runtime know the location of data from a pointer?",
+      "relevantPassageId": "P02"
+    },
+    {
+      "id": "Q04",
+      "kind": "keyword",
+      "question": "How does unified virtual addressing remove the direction flag from copy calls?",
+      "relevantPassageId": "P02"
+    },
+    {
+      "id": "Q05",
+      "kind": "keyword",
+      "question": "How does a CUDA event let a second stream wait?",
+      "relevantPassageId": "P03"
+    },
+    {
+      "id": "Q06",
+      "kind": "paraphrase",
+      "question": "How do I make parallel GPU queues coordinate without stalling the CPU?",
+      "relevantPassageId": "P03"
+    },
+    {
+      "id": "Q07",
+      "kind": "paraphrase",
+      "question": "Why is it slow to start lots of very small GPU jobs?",
+      "relevantPassageId": "P04"
+    },
+    {
+      "id": "Q08",
+      "kind": "keyword",
+      "question": "What is the cost of each kernel launch in microseconds?",
+      "relevantPassageId": "P04"
+    },
+    {
+      "id": "Q09",
+      "kind": "keyword",
+      "question": "What does the server answer when If-None-Match matches the entity tag?",
+      "relevantPassageId": "P05"
+    },
+    {
+      "id": "Q10",
+      "kind": "paraphrase",
+      "question": "How can a browser check that its saved copy is still current?",
+      "relevantPassageId": "P05"
+    },
+    {
+      "id": "Q11",
+      "kind": "paraphrase",
+      "question": "How long may a proxy reuse a saved page before asking again?",
+      "relevantPassageId": "P06"
+    },
+    {
+      "id": "Q12",
+      "kind": "keyword",
+      "question": "When is a stored response fresh under the max-age directive?",
+      "relevantPassageId": "P06"
+    },
+    {
+      "id": "Q13",
+      "kind": "keyword",
+      "question": "Why are PUT and DELETE idempotent while POST is not?",
+      "relevantPassageId": "P07"
+    },
+    {
+      "id": "Q14",
+      "kind": "paraphrase",
+      "question": "Which requests can be sent again safely after a network failure?",
+      "relevantPassageId": "P07"
+    },
+    {
+      "id": "Q15",
+      "kind": "paraphrase",
+      "question": "How does a site decide which file format to send back?",
+      "relevantPassageId": "P08"
+    },
+    {
+      "id": "Q16",
+      "kind": "keyword",
+      "question": "What does the Accept header list for content negotiation?",
+      "relevantPassageId": "P08"
+    },
+    {
+      "id": "Q17",
+      "kind": "keyword",
+      "question": "Why does write-ahead logging force the log record to disk first?",
+      "relevantPassageId": "P09"
+    },
+    {
+      "id": "Q18",
+      "kind": "paraphrase",
+      "question": "How does a database recover finished work after a power cut?",
+      "relevantPassageId": "P09"
+    },
+    {
+      "id": "Q19",
+      "kind": "paraphrase",
+      "question": "How can people query a table while others are updating it?",
+      "relevantPassageId": "P10"
+    },
+    {
+      "id": "Q20",
+      "kind": "keyword",
+      "question": "What snapshot do readers see under multiversion concurrency control?",
+      "relevantPassageId": "P10"
+    },
+    {
+      "id": "Q21",
+      "kind": "keyword",
+      "question": "What does vacuum reclaim from dead row versions?",
+      "relevantPassageId": "P11"
+    },
+    {
+      "id": "Q22",
+      "kind": "paraphrase",
+      "question": "Why does my table get bigger although the number of records is stable?",
+      "relevantPassageId": "P11"
+    },
+    {
+      "id": "Q23",
+      "kind": "paraphrase",
+      "question": "How can the database reply without opening the main table?",
+      "relevantPassageId": "P12"
+    },
+    {
+      "id": "Q24",
+      "kind": "keyword",
+      "question": "When can an index-only scan skip the heap?",
+      "relevantPassageId": "P12"
+    },
+    {
+      "id": "Q25",
+      "kind": "keyword",
+      "question": "How does reciprocal rank fusion combine lexical and vector results?",
+      "relevantPassageId": "P13"
+    },
+    {
+      "id": "Q26",
+      "kind": "paraphrase",
+      "question": "How do I merge two search lists whose scores are on different scales?",
+      "relevantPassageId": "P13"
+    },
+    {
+      "id": "Q27",
+      "kind": "paraphrase",
+      "question": "What structure makes nearest neighbour lookup fast?",
+      "relevantPassageId": "P14"
+    },
+    {
+      "id": "Q28",
+      "kind": "keyword",
+      "question": "How does an HNSW search move through the layered proximity graph?",
+      "relevantPassageId": "P14"
+    },
+    {
+      "id": "Q29",
+      "kind": "keyword",
+      "question": "What does the b parameter control in BM25?",
+      "relevantPassageId": "P15"
+    },
+    {
+      "id": "Q30",
+      "kind": "paraphrase",
+      "question": "Why do short texts sometimes beat long ones in keyword ranking?",
+      "relevantPassageId": "P15"
+    },
+    {
+      "id": "Q31",
+      "kind": "paraphrase",
+      "question": "What is the precise but expensive second step of search?",
+      "relevantPassageId": "P16"
+    },
+    {
+      "id": "Q32",
+      "kind": "keyword",
+      "question": "Why does a cross-encoder only rescore a few dozen passages?",
+      "relevantPassageId": "P16"
+    },
+    {
+      "id": "Q33",
+      "kind": "keyword",
+      "question": "When does a Raft follower become a candidate?",
+      "relevantPassageId": "P17"
+    },
+    {
+      "id": "Q34",
+      "kind": "paraphrase",
+      "question": "How does a cluster choose a new coordinator when the old one goes silent?",
+      "relevantPassageId": "P17"
+    },
+    {
+      "id": "Q35",
+      "kind": "paraphrase",
+      "question": "How many copies must be asked to be sure of the latest value?",
+      "relevantPassageId": "P18"
+    },
+    {
+      "id": "Q36",
+      "kind": "keyword",
+      "question": "When do a read quorum and a write quorum overlap?",
+      "relevantPassageId": "P18"
+    },
+    {
+      "id": "Q37",
+      "kind": "keyword",
+      "question": "What moves when a server is added in consistent hashing?",
+      "relevantPassageId": "P19"
+    },
+    {
+      "id": "Q38",
+      "kind": "paraphrase",
+      "question": "How can a cache cluster grow without reshuffling everything?",
+      "relevantPassageId": "P19"
+    },
+    {
+      "id": "Q39",
+      "kind": "paraphrase",
+      "question": "What stops a fast sender from overwhelming the receiver?",
+      "relevantPassageId": "P20"
+    },
+    {
+      "id": "Q40",
+      "kind": "keyword",
+      "question": "What does backpressure let a slow consumer tell the producer?",
+      "relevantPassageId": "P20"
+    },
+    {
+      "id": "Q41",
+      "kind": "keyword",
+      "question": "How does XY-Cut split a page recursively?",
+      "relevantPassageId": "P21"
+    },
+    {
+      "id": "Q42",
+      "kind": "paraphrase",
+      "question": "How can software find the right order of columns on paper?",
+      "relevantPassageId": "P21"
+    },
+    {
+      "id": "Q43",
+      "kind": "paraphrase",
+      "question": "How does a highlight stay in place when the viewer zooms?",
+      "relevantPassageId": "P22"
+    },
+    {
+      "id": "Q44",
+      "kind": "keyword",
+      "question": "Why are bounding boxes stored as fractions of page width and height?",
+      "relevantPassageId": "P22"
+    },
+    {
+      "id": "Q45",
+      "kind": "keyword",
+      "question": "Why must extraction map a ligature glyph back to separate letters?",
+      "relevantPassageId": "P23"
+    },
+    {
+      "id": "Q46",
+      "kind": "paraphrase",
+      "question": "Why can some words in a PDF not be found with search?",
+      "relevantPassageId": "P23"
+    },
+    {
+      "id": "Q47",
+      "kind": "paraphrase",
+      "question": "What should be done with a document that is only photos of paper?",
+      "relevantPassageId": "P24"
+    },
+    {
+      "id": "Q48",
+      "kind": "keyword",
+      "question": "How is a scanned page with almost no extractable characters handled?",
+      "relevantPassageId": "P24"
+    },
+    {
+      "id": "Q49",
+      "kind": "keyword",
+      "question": "How does the cost of self-attention grow with sequence length?",
+      "relevantPassageId": "P25"
+    },
+    {
+      "id": "Q50",
+      "kind": "paraphrase",
+      "question": "Why do language models become expensive on long input?",
+      "relevantPassageId": "P25"
+    },
+    {
+      "id": "Q51",
+      "kind": "paraphrase",
+      "question": "How can a big model fit on a small graphics card?",
+      "relevantPassageId": "P26"
+    },
+    {
+      "id": "Q52",
+      "kind": "keyword",
+      "question": "How does quantization store weights in eight or four bits?",
+      "relevantPassageId": "P26"
+    },
+    {
+      "id": "Q53",
+      "kind": "keyword",
+      "question": "What does the draft model propose in speculative decoding?",
+      "relevantPassageId": "P27"
+    },
+    {
+      "id": "Q54",
+      "kind": "paraphrase",
+      "question": "How can text generation be accelerated with a helper network?",
+      "relevantPassageId": "P27"
+    },
+    {
+      "id": "Q55",
+      "kind": "paraphrase",
+      "question": "How do we prevent an assistant from inventing facts?",
+      "relevantPassageId": "P28"
+    },
+    {
+      "id": "Q56",
+      "kind": "keyword",
+      "question": "What may the model state under grounded generation?",
+      "relevantPassageId": "P28"
+    },
+    {
+      "id": "Q57",
+      "kind": "keyword",
+      "question": "How does prompt injection hide commands inside untrusted documents?",
+      "relevantPassageId": "P29"
+    },
+    {
+      "id": "Q58",
+      "kind": "paraphrase",
+      "question": "How can a malicious file take control of a chatbot?",
+      "relevantPassageId": "P29"
+    },
+    {
+      "id": "Q59",
+      "kind": "paraphrase",
+      "question": "How do I keep form fields from changing my database commands?",
+      "relevantPassageId": "P30"
+    },
+    {
+      "id": "Q60",
+      "kind": "keyword",
+      "question": "How do parameterized queries stop SQL injection?",
+      "relevantPassageId": "P30"
+    },
+    {
+      "id": "Q61",
+      "kind": "keyword",
+      "question": "Why must passwords be stored with a slow salted hash?",
+      "relevantPassageId": "P31"
+    },
+    {
+      "id": "Q62",
+      "kind": "paraphrase",
+      "question": "What is the safe way to keep user login secrets?",
+      "relevantPassageId": "P31"
+    },
+    {
+      "id": "Q63",
+      "kind": "paraphrase",
+      "question": "How can a comment on a page steal somebody's session?",
+      "relevantPassageId": "P32"
+    },
+    {
+      "id": "Q64",
+      "kind": "keyword",
+      "question": "What blocks most cross-site scripting attacks?",
+      "relevantPassageId": "P32"
+    },
+    {
+      "id": "Q65",
+      "kind": "keyword",
+      "question": "What water temperature in degrees extracts coffee evenly?",
+      "relevantPassageId": "P33"
+    },
+    {
+      "id": "Q66",
+      "kind": "paraphrase",
+      "question": "Why does my espresso taste harsh?",
+      "relevantPassageId": "P33"
+    },
+    {
+      "id": "Q67",
+      "kind": "paraphrase",
+      "question": "How do I get a tangier loaf of bread?",
+      "relevantPassageId": "P34"
+    },
+    {
+      "id": "Q68",
+      "kind": "keyword",
+      "question": "What ferments sourdough slowly?",
+      "relevantPassageId": "P34"
+    },
+    {
+      "id": "Q69",
+      "kind": "keyword",
+      "question": "Why do glaciers flow under their own weight?",
+      "relevantPassageId": "P35"
+    },
+    {
+      "id": "Q70",
+      "kind": "paraphrase",
+      "question": "What makes frozen rivers on mountains go faster in warm months?",
+      "relevantPassageId": "P35"
+    },
+    {
+      "id": "Q71",
+      "kind": "paraphrase",
+      "question": "Why do reefs turn white during marine heat waves?",
+      "relevantPassageId": "P36"
+    },
+    {
+      "id": "Q72",
+      "kind": "keyword",
+      "question": "Why do corals expel their symbiotic algae?",
+      "relevantPassageId": "P36"
+    },
+    {
+      "id": "Q73",
+      "kind": "keyword",
+      "question": "How do tuned mass dampers keep a bridge deck still?",
+      "relevantPassageId": "P37"
+    },
+    {
+      "id": "Q74",
+      "kind": "paraphrase",
+      "question": "What stops a footbridge from swaying when crowds walk over it?",
+      "relevantPassageId": "P37"
+    },
+    {
+      "id": "Q75",
+      "kind": "paraphrase",
+      "question": "How can I make my phone last more years before its capacity fades?",
+      "relevantPassageId": "P38"
+    },
+    {
+      "id": "Q76",
+      "kind": "keyword",
+      "question": "When do lithium cells age fastest?",
+      "relevantPassageId": "P38"
+    },
+    {
+      "id": "Q77",
+      "kind": "keyword",
+      "question": "What does a vaccine show the immune system?",
+      "relevantPassageId": "P39"
+    },
+    {
+      "id": "Q78",
+      "kind": "paraphrase",
+      "question": "How does the body remember a disease it never had?",
+      "relevantPassageId": "P39"
+    },
+    {
+      "id": "Q79",
+      "kind": "paraphrase",
+      "question": "Why is it better to begin saving early in life?",
+      "relevantPassageId": "P40"
+    },
+    {
+      "id": "Q80",
+      "kind": "keyword",
+      "question": "What is compound interest paid on?",
+      "relevantPassageId": "P40"
+    }
+  ]
+}

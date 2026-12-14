@@ -37,7 +37,7 @@
   body {
     background-color: var(--surface-bg);
     color: var(--text-primary);
-    font-family: var(--font-sans), 'IBM Plex Sans', -apple-system, sans-serif;
+    font-family: 'IBM Plex Sans', -apple-system, sans-serif;
     -webkit-font-smoothing: antialiased;
     overflow: hidden;
     user-select: none;

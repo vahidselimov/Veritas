@@ -129,4 +129,6 @@ export interface HybridSearchResponseDto {
   lookupMs: number;
   totalCandidatesConsidered: number;
   candidates: SearchCandidateDto[];
+  /** Ids of the candidates an answer may cite, best first. */
+  sourceChunkIds: string[];
 }

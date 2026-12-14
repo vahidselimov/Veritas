@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Veritas.Core.Domain.Entities;
+using Veritas.Core.Domain.Interfaces;
 using Veritas.Core.Infrastructure.Services;
 using Xunit;
 
@@ -145,6 +146,69 @@ namespace Veritas.Core.Tests
                 "pinned memory ring buffer",
                 enableRerank: false);
             Assert.Equal(scattered.Id, rawOrder[0].Chunk.Id);
+        }
+
+        private static SearchCandidate Candidate(string content, double finalScore, string blockType = "paragraph") => new()
+        {
+            Chunk = new DocumentChunk { Id = Guid.NewGuid(), Content = content, BlockType = blockType },
+            FinalScore = finalScore,
+        };
+
+        [Fact]
+        public void FinalSourcesAreCappedAtLimitAndKeepRankOrder()
+        {
+            var ranked = new List<SearchCandidate>();
+            for (int i = 0; i < 12; i++) ranked.Add(Candidate($"Passage {i}", 1.0 - i * 0.01));
+
+            var sources = RrfFusionEngine.SelectFinalSources(ranked, 5);
+
+            Assert.Equal(ranked.GetRange(0, 5), sources);
+        }
+
+        [Fact]
+        public void FinalSourcesSkipDuplicatePassagesAndPageFurniture()
+        {
+            var first = Candidate("Pinned memory  avoids faults.", 0.9);
+            var copy = Candidate("pinned memory avoids\nfaults.", 0.8);
+            var footer = Candidate("Page 4", 0.7, "header_footer");
+            var second = Candidate("DMA needs page-locked buffers.", 0.6);
+
+            var sources = RrfFusionEngine.SelectFinalSources(
+                new List<SearchCandidate> { first, copy, footer, second }, 5);
+
+            Assert.Equal(new[] { first, second }, sources);
+        }
+
+        [Fact]
+        public void RerankerCanPromoteCandidatesFromBelowTheTopKCutoff()
+        {
+            var dense = new List<RrfFusionEngine.RankedEntry>();
+            for (int rank = 1; rank <= 5; rank++)
+            {
+                dense.Add(new(new DocumentChunk { Id = Guid.NewGuid(), ChunkIndex = rank, Content = $"Unrelated filler {rank}" }, "doc.pdf", rank, 0.9));
+            }
+            var exact = new DocumentChunk { Id = Guid.NewGuid(), ChunkIndex = 6, Content = "The pinned memory ring buffer is reused." };
+            dense.Add(new(exact, "doc.pdf", 6, 0.8));
+
+            var ranked = RrfFusionEngine.RankCandidates(
+                dense, new List<RrfFusionEngine.RankedEntry>(), "pinned memory ring buffer", 1.0, topK: 3);
+
+            Assert.Equal(3, ranked.Count);
+            Assert.Equal(exact.Id, ranked[0].Chunk.Id);
+        }
+
+        [Fact]
+        public void RerankerIgnoresStopWordsButKeepsQueriesMadeOnlyOfThem()
+        {
+            var chunk = Candidate("The log is written to disk before the page.", 0.0);
+            chunk.RrfScore = 0.01;
+            var list = new List<SearchCandidate> { chunk };
+
+            RrfFusionEngine.ApplySecondStageRerank(list, "Why is the log written before the page?");
+            Assert.Equal(new[] { "log", "written", "before", "page" }, chunk.MatchedTerms);
+
+            RrfFusionEngine.ApplySecondStageRerank(list, "is the");
+            Assert.Equal(new[] { "is", "the" }, chunk.MatchedTerms);
         }
     }
 }

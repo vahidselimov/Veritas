@@ -12,6 +12,7 @@ interface HybridSearchPayload {
   blockTypes?: string[] | null;
   enableRerank?: boolean;
   rrfK?: number;
+  sourceLimit?: number;
 }
 
 export async function POST(req: NextRequest) {
@@ -70,6 +71,7 @@ export async function POST(req: NextRequest) {
     blockTypes: body.blockTypes ?? null,
     enableRerank: body.enableRerank,
     rrfK: body.rrfK,
+    sourceLimit: body.sourceLimit,
   });
 
   return NextResponse.json(cloudResult, {

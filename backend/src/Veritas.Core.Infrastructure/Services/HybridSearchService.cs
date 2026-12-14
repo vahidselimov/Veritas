@@ -23,6 +23,8 @@ namespace Veritas.Core.Infrastructure.Services
     public static class RrfFusionEngine
     {
         public const int DefaultRrfK = 60;
+        public const int DefaultSourceLimit = 5;
+        public const int MaxSourceLimit = 10;
 
         public sealed record RankedEntry(
             DocumentChunk Chunk,
@@ -105,7 +107,53 @@ namespace Veritas.Core.Infrastructure.Services
                 .ToList();
         }
 
+        /// <summary>
+        /// Reranks the whole fused pool and only then cuts to topK, so the reranker can promote
+        /// passages that RRF alone would have dropped.
+        /// </summary>
+        public static List<SearchCandidate> RankCandidates(
+            IReadOnlyList<RankedEntry> denseResults,
+            IReadOnlyList<RankedEntry> sparseResults,
+            string query,
+            double rawDenseWeight = 0.65,
+            int topK = 40,
+            int rrfK = DefaultRrfK,
+            bool enableRerank = true)
+        {
+            var pool = Fuse(denseResults, sparseResults, rawDenseWeight, denseResults.Count + sparseResults.Count, rrfK);
+            return ApplySecondStageRerank(pool, query, enableRerank).Take(Math.Max(1, topK)).ToList();
+        }
+
+        /// <summary>
+        /// Picks the passages an answer may cite: best ranked first, without page furniture or repeated text.
+        /// </summary>
+        public static List<SearchCandidate> SelectFinalSources(
+            IReadOnlyList<SearchCandidate> ranked,
+            int limit = DefaultSourceLimit)
+        {
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            return ranked
+                .Where(c => !string.Equals(c.Chunk.BlockType?.Trim(), "header_footer", StringComparison.OrdinalIgnoreCase))
+                .Where(c => seen.Add(Regex.Replace((c.Chunk.Content ?? string.Empty).Trim().ToLowerInvariant(), @"\s+", " ")))
+                .Take(Math.Clamp(limit, 1, MaxSourceLimit))
+                .ToList();
+        }
+
         private static readonly Regex RerankTokenRegex = new("[a-z0-9]{2,}", RegexOptions.Compiled);
+
+        /// <summary>Question words and fillers that carry no topic. Synced with STOP_WORDS in hybrid-search.ts.</summary>
+        private static readonly HashSet<string> StopWords = new(
+            ("an and are as at be by can do does for from how if in is it its of on " +
+             "or that the their this to was what when where which who why will with you your").Split(' '),
+            StringComparer.Ordinal);
+
+        /// <summary>Distinct query terms without stop words; a query made only of stop words keeps them all.</summary>
+        private static List<string> ExtractQueryTerms(string lowerQuery)
+        {
+            var terms = RerankTokenRegex.Matches(lowerQuery).Select(m => m.Value).Distinct(StringComparer.Ordinal).ToList();
+            var content = terms.Where(t => !StopWords.Contains(t)).ToList();
+            return content.Count > 0 ? content : terms;
+        }
 
         public static List<SearchCandidate> ApplySecondStageRerank(
             List<SearchCandidate> candidates,
@@ -115,10 +163,7 @@ namespace Veritas.Core.Infrastructure.Services
             if (candidates.Count == 0) return candidates;
 
             string safeLower = Regex.Replace((query ?? string.Empty).Trim().ToLowerInvariant(), @"\s+", " ");
-            var queryTerms = RerankTokenRegex.Matches(safeLower)
-                .Select(m => m.Value)
-                .Distinct(StringComparer.Ordinal)
-                .ToList();
+            var queryTerms = ExtractQueryTerms(safeLower);
 
             double maxRrf = candidates.Max(c => c.RrfScore);
             if (maxRrf <= 0.0) maxRrf = 1.0;
@@ -270,6 +315,7 @@ namespace Veritas.Core.Infrastructure.Services
             IReadOnlyCollection<string>? blockTypes = null,
             bool enableRerank = true,
             int rrfK = RrfFusionEngine.DefaultRrfK,
+            int sourceLimit = RrfFusionEngine.DefaultSourceLimit,
             CancellationToken cancellationToken = default)
         {
             var sw = Stopwatch.StartNew();
@@ -331,14 +377,15 @@ namespace Veritas.Core.Infrastructure.Services
                 }
             }
 
-            var fused = RrfFusionEngine.Fuse(
+            var ranked = RrfFusionEngine.RankCandidates(
                 denseResults,
                 sparseResults,
+                safeQuery,
                 wDense,
                 boundedTopK,
-                boundedRrfK);
-
-            var ranked = RrfFusionEngine.ApplySecondStageRerank(fused, safeQuery, enableRerank);
+                boundedRrfK,
+                enableRerank);
+            var sources = RrfFusionEngine.SelectFinalSources(ranked, sourceLimit);
 
             sw.Stop();
 
@@ -360,6 +407,7 @@ namespace Veritas.Core.Infrastructure.Services
                 LookupMs = Math.Round(sw.Elapsed.TotalMilliseconds, 3),
                 TotalCandidatesConsidered = totalConsidered,
                 Candidates = ranked,
+                SourceChunkIds = sources.Select(s => s.Chunk.Id).ToList(),
             };
         }
 
@@ -390,6 +438,17 @@ namespace Veritas.Core.Infrastructure.Services
             var blockClause = blockTypes != null && blockTypes.Length > 0
                 ? " AND LOWER(c.block_type) = ANY(@blockTypes)"
                 : string.Empty;
+
+            // HNSW returns at most ef_search rows (default 40), and filters run after the index scan.
+            // Npgsql resets these session settings when the connection goes back to the pool.
+            await using (var tune = conn.CreateCommand())
+            {
+                tune.CommandText = @"
+                    SELECT set_config('hnsw.ef_search', @ef, false),
+                           set_config('hnsw.iterative_scan', 'strict_order', false)";
+                AddParam(tune, "@ef", Math.Clamp(poolSize, 40, 1000).ToString(CultureInfo.InvariantCulture));
+                await tune.ExecuteNonQueryAsync(ct);
+            }
 
             cmd.CommandText = $@"
                 SELECT c.id, c.document_id, d.name, c.chunk_index, c.page_number, c.column_index,
@@ -451,9 +510,9 @@ namespace Veritas.Core.Infrastructure.Services
                        c.reading_order, c.char_start_index, c.char_end_index, c.block_type,
                        c.content, c.bbox::text, c.line_bboxes::text, c.token_count, c.created_at,
                        (
-                         ts_rank_cd(COALESCE(c.search_tsv, to_tsvector('english', c.content)), q.or_tsq, 32)
-                         + CASE WHEN numnode(q.exact_tsq) > 0 AND COALESCE(c.search_tsv, to_tsvector('english', c.content)) @@ q.exact_tsq
-                                THEN ts_rank_cd(COALESCE(c.search_tsv, to_tsvector('english', c.content)), q.exact_tsq, 32) * 1.5
+                         ts_rank_cd(c.search_tsv, q.or_tsq, 32)
+                         + CASE WHEN numnode(q.exact_tsq) > 0 AND c.search_tsv @@ q.exact_tsq
+                                THEN ts_rank_cd(c.search_tsv, q.exact_tsq, 32) * 1.5
                                 ELSE 0.0
                            END
                        ) AS sparse_score
@@ -461,7 +520,7 @@ namespace Veritas.Core.Infrastructure.Services
                 INNER JOIN documents d ON d.id = c.document_id
                 CROSS JOIN q
                 WHERE numnode(q.or_tsq) > 0
-                  AND COALESCE(c.search_tsv, to_tsvector('english', c.content)) @@ q.or_tsq
+                  AND c.search_tsv @@ q.or_tsq
                   {docClause}
                   {blockClause}
                 ORDER BY sparse_score DESC, c.page_number ASC, c.chunk_index ASC

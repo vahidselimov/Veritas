@@ -7,11 +7,27 @@ import { getCloudCorpusChunks } from '@/lib/cloud-store';
 
 export const EMBEDDING_DIMENSIONS = 1536;
 export const DEFAULT_RRF_K = 60;
+export const DEFAULT_SOURCE_LIMIT = 5;
+export const MAX_SOURCE_LIMIT = 10;
 
 const FNV_OFFSET_BASIS = 0x811c9dc5;
 const FNV_PRIME = 0x01000193;
 const TOKEN_REGEX = /[a-z0-9_]{2,}/g;
 const LEXICAL_TOKEN_REGEX = /[a-z0-9]{2,}/g;
+
+/** Question words and fillers that carry no topic. Synced with .NET RrfFusionEngine.StopWords. */
+const STOP_WORDS = new Set(
+  'an and are as at be by can do does for from how if in is it its of on or that the their this to was what when where which who why will with you your'.split(
+    ' '
+  )
+);
+
+/** Distinct query terms without stop words; a query made only of stop words keeps them all. */
+function extractQueryTerms(query: string): string[] {
+  const terms = Array.from(new Set(query.toLowerCase().match(LEXICAL_TOKEN_REGEX) ?? []));
+  const content = terms.filter((t) => !STOP_WORDS.has(t));
+  return content.length > 0 ? content : terms;
+}
 
 const textEncoder = new TextEncoder();
 
@@ -199,7 +215,7 @@ export function applySecondStageRerank(
   if (candidates.length === 0) return candidates;
 
   const safeLower = (query || '').trim().toLowerCase().replace(/\s+/g, ' ');
-  const queryTerms = Array.from(new Set(safeLower.match(LEXICAL_TOKEN_REGEX) ?? []));
+  const queryTerms = extractQueryTerms(safeLower);
 
   let maxRrf = 0;
   for (const c of candidates) {
@@ -304,6 +320,48 @@ export function applySecondStageRerank(
   });
 }
 
+/**
+ * Reranks the whole fused pool and only then cuts to topK. Synced with .NET RrfFusionEngine.RankCandidates.
+ */
+export function rankCandidates(
+  denseResults: RankedCorpusItem[],
+  sparseResults: RankedCorpusItem[],
+  query: string,
+  options: { denseWeight?: number; topK?: number; rrfK?: number; enableRerank?: boolean } = {}
+): SearchCandidateDto[] {
+  const pool = fuseRrfResults(
+    denseResults,
+    sparseResults,
+    options.denseWeight ?? 0.65,
+    denseResults.length + sparseResults.length,
+    options.rrfK ?? DEFAULT_RRF_K
+  );
+  return applySecondStageRerank(pool, query, options.enableRerank !== false).slice(
+    0,
+    Math.max(1, options.topK ?? 40)
+  );
+}
+
+/**
+ * Picks the passages an answer may cite: best ranked first, without page furniture or repeated text.
+ * Synced with .NET RrfFusionEngine.SelectFinalSources.
+ */
+export function selectFinalSources(
+  ranked: SearchCandidateDto[],
+  limit = DEFAULT_SOURCE_LIMIT
+): SearchCandidateDto[] {
+  const seen = new Set<string>();
+  return ranked
+    .filter(({ chunk }) => {
+      if ((chunk.blockType || '').trim().toLowerCase() === 'header_footer') return false;
+      const key = (chunk.content || '').trim().toLowerCase().replace(/\s+/g, ' ');
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .slice(0, Math.max(1, Math.min(MAX_SOURCE_LIMIT, Math.round(limit))));
+}
+
 export function searchHybridInMemoryCorpus(
   corpus: Array<{ chunk: DocumentChunkDto; documentName: string }>,
   options: {
@@ -315,6 +373,7 @@ export function searchHybridInMemoryCorpus(
     blockTypes?: string[] | null;
     enableRerank?: boolean;
     rrfK?: number;
+    sourceLimit?: number;
   }
 ): HybridSearchResponseDto {
   const startMs = performance.now();
@@ -369,7 +428,7 @@ export function searchHybridInMemoryCorpus(
 
   let sparseRanked: RankedCorpusItem[] = [];
   if (wSparse > 0 && safeQuery) {
-    const queryTerms = Array.from(new Set(safeQuery.toLowerCase().match(LEXICAL_TOKEN_REGEX) ?? []));
+    const queryTerms = extractQueryTerms(safeQuery);
     if (queryTerms.length > 0) {
       const tokenizedDocs = eligible.map((entry) => {
         const terms = entry.chunk.content.toLowerCase().match(LEXICAL_TOKEN_REGEX) ?? [];
@@ -431,8 +490,13 @@ export function searchHybridInMemoryCorpus(
     }
   }
 
-  const fused = fuseRrfResults(denseRanked, sparseRanked, wDense, boundedTopK, boundedRrfK);
-  const candidates = applySecondStageRerank(fused, safeQuery, enableRerank);
+  const candidates = rankCandidates(denseRanked, sparseRanked, safeQuery, {
+    denseWeight: wDense,
+    topK: boundedTopK,
+    rrfK: boundedRrfK,
+    enableRerank,
+  });
+  const sources = selectFinalSources(candidates, options.sourceLimit);
   const consideredIds = new Set<string>();
   for (const d of denseRanked) consideredIds.add(d.chunk.id);
   for (const s of sparseRanked) consideredIds.add(s.chunk.id);
@@ -450,6 +514,7 @@ export function searchHybridInMemoryCorpus(
     lookupMs,
     totalCandidatesConsidered: consideredIds.size,
     candidates,
+    sourceChunkIds: sources.map((s) => s.chunk.id),
   };
 }
 
@@ -462,6 +527,7 @@ export function searchCloudCorpusHybrid(options: {
   blockTypes?: string[] | null;
   enableRerank?: boolean;
   rrfK?: number;
+  sourceLimit?: number;
 }): HybridSearchResponseDto {
   return searchHybridInMemoryCorpus(getCloudCorpusChunks(), options);
 }

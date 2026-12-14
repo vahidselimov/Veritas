@@ -17,6 +17,7 @@ namespace Veritas.Core.Api.Controllers
         public List<string>? BlockTypes { get; set; }
         public bool EnableRerank { get; set; } = true;
         public int RrfK { get; set; } = 60;
+        public int SourceLimit { get; set; } = 5;
     }
 
     [ApiController]
@@ -49,6 +50,7 @@ namespace Veritas.Core.Api.Controllers
                 request.BlockTypes,
                 request.EnableRerank,
                 request.RrfK,
+                request.SourceLimit,
                 cancellationToken);
 
             Response.Headers["X-Veritas-RRF-K"] = result.RrfK.ToString();
