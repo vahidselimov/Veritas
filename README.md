@@ -7,9 +7,9 @@
 [![Framework](https://img.shields.io/badge/.NET-9.0%20(C%23%2013)-blue?style=flat-square)](https://dotnet.microsoft.com)
 [![Frontend](https://img.shields.io/badge/Next.js-14.2%20App%20Router-black?style=flat-square)](https://nextjs.org)
 [![Database](https://img.shields.io/badge/PostgreSQL-16%20%2B%20pgvector-blueviolet?style=flat-square)](https://github.com/pgvector/pgvector)
-[![E2E Tests](https://img.shields.io/badge/Playwright-17%2F17%20Passing-success?style=flat-square)](e2e/veritas-workspace.spec.ts)
-[![Backend Tests](https://img.shields.io/badge/.NET%20xUnit-30%2F30%20Passing-success?style=flat-square)](backend/tests/Veritas.Core.Tests)
-[![Dual-Engine Parity](https://img.shields.io/badge/Dual--Engine%20Parity-12%2F12%20Verified-success?style=flat-square)](scripts/verify-parity.ts)
+[![E2E Tests](https://img.shields.io/badge/Playwright-19%2F19%20Passing-success?style=flat-square)](e2e/veritas-workspace.spec.ts)
+[![Backend Tests](https://img.shields.io/badge/.NET%20xUnit-32%2F32%20Passing-success?style=flat-square)](backend/tests/Veritas.Core.Tests)
+[![Dual-Engine Parity](https://img.shields.io/badge/Dual--Engine%20Parity-13%2F13%20Verified-success?style=flat-square)](scripts/verify-parity.ts)
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-ocaq.dev-orange?style=flat-square)](https://veritas-7297.ocaq.dev/)
 [![Architecture](https://img.shields.io/badge/UI%20Design-Swiss%20Grid%20Obsidian-orange?style=flat-square)]()
 [![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
@@ -198,14 +198,14 @@ Everything is routed through the single unified gateway:
 
 | Engine | Recall@5 | Keyword | Paraphrase | MRR@10 | Hit@1 | Search p95 |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| .NET 9 + pgvector | 68.8% | 100.0% | 37.5% | 0.590 | 51.2% | 9.9 ms |
-| Node.js fallback | 70.0% | 100.0% | 40.0% | 0.589 | 51.2% | 6.8 ms |
+| .NET 9 + pgvector | 68.8% | 100.0% | 37.5% | 0.584 | 50.0% | 9.8 ms |
+| Node.js fallback | 70.0% | 100.0% | 40.0% | 0.589 | 51.2% | 8.0 ms |
 
 These runs use the default deterministic embeddings, which match word forms and not meaning. That is why paraphrased questions score low. Latency was measured on an 80-chunk document on a development machine.
 
 ### End-to-End Tests (Playwright)
 ```bash
-# Run headless E2E verification (17/17 Playwright specs across .NET 9 & Cloud Parity)
+# Run headless E2E verification (19/19 Playwright specs across .NET 9 & Cloud Parity)
 npm run test:e2e
 
 # Run with interactive UI
@@ -217,7 +217,7 @@ npx playwright test --ui
 # Verify .NET solution compiles cleanly
 dotnet build backend/Veritas.slnx
 
-# Run .NET 9 xUnit regression suite (30/30 tests)
+# Run .NET 9 xUnit regression suite (32/32 tests)
 npm run test:backend
 
 # Verify Node.js pdfjs-dist & RRF <-> .NET 9 PdfPig & pgvector parity (13/13 fixtures)
@@ -282,7 +282,7 @@ veritas/
   - [x] Day 2: Live `ResearchStream` hybrid search pipeline (`POST /api/v1/hybridsearch`), global `Cmd/Ctrl+K` focus, `ALL DOCS / THIS DOC` scope toggle, dynamic `Retrieval Trace` (`D#rank`, `S#rank`, `RRF k=60`, `AbortController` sequence guard + debounce cancellation hardening), live debounced re-scoring on `Hybrid balance` slider / `Top-k` changes, grounded candidate click-to-jump BBox optical reticle lock (`EvidenceCanvas`), & `25/25` xUnit + `11/11` Dual Parity + `14/14` Playwright E2E + live `ocaq.dev` verification.
   - [x] Day 3: Deterministic Second-Stage Cross-Proximity Reranker (`veritas-cross-proximity-v1` across `.NET 9 RrfFusionEngine.ApplySecondStageRerank` & `Node.js applySecondStageRerank` with `enableRerank` + configurable `rrfK`), Workspace `Block filter` chips (`ALL | HEAD | EQ | TBL | CODE`), `Reranker` toggle (`RERANK: ON/OFF`), `ResearchStream` excerpt + `EvidenceCanvas` `#F59E0B` `query-hit-highlight` sub-line highlighting, & `26/26` xUnit + `12/12` Parity + `15/15` Playwright E2E passing.
   - [x] Day 4: Final source selection in both engines (`sourceLimit`, `sourceChunkIds`: best 5 passages, no repeated text or page headers), reranking before the `Top-k` cut, stop-word filtering in the reranker and the Node.js BM25, golden question set (`evals/golden-set.json`, 80 questions), and `npm run eval:retrieval`. The Benchmarks screen now shows these measurements instead of placeholder numbers.
-  - [x] Day 5: Lexical search uses the `GIN` index, `hnsw.ef_search` follows the candidate pool size, IBM Plex fonts load again, & Week 3 milestone freeze (`30/30` xUnit + `13/13` dual parity + `17/17` Playwright E2E with the `.NET 9` engine and with the `Node.js` fallback).
+  - [x] Day 5: Lexical search uses the `GIN` index, `hnsw.ef_search` follows the candidate pool size, IBM Plex fonts load again, & Week 3 milestone freeze (`32/32` xUnit + `13/13` dual parity + `19/19` Playwright E2E with the `.NET 9` engine and with the `Node.js` fallback).
 - [ ] **Week 4: Grounded Synthesis & Interactive Streaming**
 - [ ] **Week 5: Corpus Management & Visual Coordinate Inspector**
 - [ ] **Week 6: Grounding Benchmarks, Hardening & Production Release**

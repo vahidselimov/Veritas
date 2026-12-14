@@ -26,7 +26,7 @@ interface ResearchStreamProps {
   activeDocumentName?: string;
   denseWeight?: number;
   topK?: number;
-  activeCandidateIdx?: number | null;
+  activeCandidateId?: string | null;
   onSelectCandidate?: (candidate: SearchCandidateDto, index: number) => void;
   className?: string;
 }
@@ -75,7 +75,7 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
   activeDocumentName = 'cuda_kernel.pdf',
   denseWeight = 65,
   topK = 40,
-  activeCandidateIdx = null,
+  activeCandidateId = null,
   onSelectCandidate,
   className = '',
 }) => {
@@ -261,7 +261,7 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
                 className="text-sm text-zinc-200 leading-relaxed space-y-3.5 font-sans font-normal"
               >
                 {sources.map(({ cand, index }, idx) => {
-                  const isActive = activeCandidateIdx === index;
+                  const isActive = activeCandidateId === cand.chunk.id;
                   const excerpt =
                     cand.chunk.content.length > 260
                       ? `${cand.chunk.content.slice(0, 260).trimEnd()}...`
@@ -269,6 +269,8 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
                   return (
                     <div
                       key={cand.chunk.id}
+                      data-source-id={cand.chunk.id}
+                      data-selected={isActive}
                       className={`p-2.5 rounded-[2px] border transition ${
                         isActive
                           ? 'border-accent/60 bg-obsidian/90'
@@ -429,8 +431,11 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
 
                       {candidates.length > 0 && (
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1 text-[11px]">
-                          {candidates.slice(0, 6).map((cand, idx) => {
-                            const isSelected = activeCandidateIdx === idx;
+                          {candidates
+                            .map((cand, idx) => ({ cand, idx }))
+                            .filter(({ cand, idx }) => idx < 6 || cand.chunk.id === activeCandidateId)
+                            .map(({ cand, idx }) => {
+                            const isSelected = activeCandidateId === cand.chunk.id;
                             return (
                               <button
                                 key={`trace-${cand.chunk.id}`}

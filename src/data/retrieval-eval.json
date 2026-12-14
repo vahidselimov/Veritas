@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-14T06:28:51.891Z",
+  "generatedAt": "2026-12-14T06:58:16.785Z",
   "dataset": "veritas-golden-v1",
   "passages": 40,
   "questions": 80,
@@ -15,8 +15,8 @@
       "scores": {
         "hybridRerank": {
           "recallAt5": 0.6875,
-          "mrrAt10": 0.5901,
-          "hitAt1": 0.5125
+          "mrrAt10": 0.5839,
+          "hitAt1": 0.5
         },
         "hybrid": {
           "recallAt5": 0.6875,
@@ -37,8 +37,8 @@
       "byKind": {
         "keyword": {
           "recallAt5": 1,
-          "mrrAt10": 0.9,
-          "hitAt1": 0.8
+          "mrrAt10": 0.8875,
+          "hitAt1": 0.775
         },
         "paraphrase": {
           "recallAt5": 0.375,
@@ -48,69 +48,69 @@
       },
       "latency": {
         "samples": 400,
-        "p50": 6.42,
-        "p95": 9.88,
-        "p99": 12.35,
+        "p50": 7.08,
+        "p95": 9.76,
+        "p99": 11.59,
         "histogram": [
           {
             "fromMs": 0,
-            "toMs": 1.5,
+            "toMs": 1,
             "count": 0
           },
           {
-            "fromMs": 1.5,
+            "fromMs": 1,
+            "toMs": 2,
+            "count": 0
+          },
+          {
+            "fromMs": 2,
             "toMs": 3,
             "count": 0
           },
           {
             "fromMs": 3,
-            "toMs": 4.5,
+            "toMs": 4,
             "count": 0
           },
           {
-            "fromMs": 4.5,
+            "fromMs": 4,
+            "toMs": 5,
+            "count": 0
+          },
+          {
+            "fromMs": 5,
             "toMs": 6,
-            "count": 95
+            "count": 14
           },
           {
             "fromMs": 6,
-            "toMs": 7.5,
-            "count": 225
+            "toMs": 7,
+            "count": 170
           },
           {
-            "fromMs": 7.5,
+            "fromMs": 7,
+            "toMs": 8,
+            "count": 117
+          },
+          {
+            "fromMs": 8,
             "toMs": 9,
-            "count": 39
+            "count": 46
           },
           {
             "fromMs": 9,
-            "toMs": 10.5,
-            "count": 31
+            "toMs": 10,
+            "count": 36
           },
           {
-            "fromMs": 10.5,
+            "fromMs": 10,
+            "toMs": 11,
+            "count": 12
+          },
+          {
+            "fromMs": 11,
             "toMs": 12,
-            "count": 4
-          },
-          {
-            "fromMs": 12,
-            "toMs": 13.5,
-            "count": 4
-          },
-          {
-            "fromMs": 13.5,
-            "toMs": 15,
-            "count": 1
-          },
-          {
-            "fromMs": 15,
-            "toMs": 16.5,
-            "count": 0
-          },
-          {
-            "fromMs": 16.5,
-            "toMs": 18,
-            "count": 1
+            "count": 5
           }
         ]
       },
@@ -129,7 +129,7 @@
           "sparseScore": 0.375,
           "sparseRank": 1,
           "rrfScore": 0.01639,
-          "rerankScore": 0.3856,
+          "rerankScore": 0.3669,
           "matchedTerms": [
             "too",
             "many",
@@ -170,7 +170,7 @@
           "sparseScore": 0.2308,
           "sparseRank": 1,
           "rrfScore": 0.01622,
-          "rerankScore": 0.3464,
+          "rerankScore": 0.3776,
           "matchedTerms": [
             "runtime",
             "data",
@@ -191,7 +191,7 @@
           "sparseScore": 0.4444,
           "sparseRank": 1,
           "rrfScore": 0.01622,
-          "rerankScore": 0.4733,
+          "rerankScore": 0.4305,
           "matchedTerms": [
             "unified",
             "virtual",
@@ -275,7 +275,7 @@
           "sparseScore": 0.522,
           "sparseRank": 1,
           "rrfScore": 0.01639,
-          "rerankScore": 0.5064,
+          "rerankScore": 0.4529,
           "matchedTerms": [
             "cost",
             "each",
@@ -358,7 +358,7 @@
           "sparseScore": 0.4329,
           "sparseRank": 1,
           "rrfScore": 0.01639,
-          "rerankScore": 0.4826,
+          "rerankScore": 0.493,
           "matchedTerms": [
             "stored",
             "response",
@@ -382,7 +382,7 @@
           "sparseScore": 0.2909,
           "sparseRank": 1,
           "rrfScore": 0.01639,
-          "rerankScore": 0.3183,
+          "rerankScore": 0.4121,
           "matchedTerms": [
             "put",
             "delete",
@@ -462,7 +462,7 @@
           "sparseScore": 0.4444,
           "sparseRank": 1,
           "rrfScore": 0.01622,
-          "rerankScore": 0.5421,
+          "rerankScore": 0.585,
           "matchedTerms": [
             "write",
             "ahead",
@@ -516,14 +516,14 @@
           "expectedTitle": "Multiversion Concurrency",
           "expectedText": "Multiversion concurrency control keeps several versions of each row. Readers see the snapshot taken when their transaction began, so they never block writers and writers never block them.",
           "page": 2,
-          "rank": 1,
+          "rank": 2,
           "inSources": true,
           "denseScore": 0.3878,
           "denseRank": 2,
           "sparseScore": 0.3935,
           "sparseRank": 1,
           "rrfScore": 0.01622,
-          "rerankScore": 0.5243,
+          "rerankScore": 0.493,
           "matchedTerms": [
             "snapshot",
             "readers",
@@ -547,7 +547,7 @@
           "sparseScore": 0.4044,
           "sparseRank": 1,
           "rrfScore": 0.01639,
-          "rerankScore": 0.5975,
+          "rerankScore": 0.535,
           "matchedTerms": [
             "vacuum",
             "dead",
@@ -607,7 +607,7 @@
           "sparseScore": 0.3333,
           "sparseRank": 1,
           "rrfScore": 0.01639,
-          "rerankScore": 0.4475,
+          "rerankScore": 0.51,
           "matchedTerms": [
             "index",
             "only",
@@ -629,7 +629,7 @@
           "sparseScore": 0.483,
           "sparseRank": 1,
           "rrfScore": 0.01639,
-          "rerankScore": 0.5064,
+          "rerankScore": 0.5377,
           "matchedTerms": [
             "reciprocal",
             "rank",
@@ -690,7 +690,7 @@
           "sparseScore": 0.4282,
           "sparseRank": 1,
           "rrfScore": 0.01639,
-          "rerankScore": 0.5719,
+          "rerankScore": 0.5511,
           "matchedTerms": [
             "hnsw",
             "search",
@@ -713,7 +713,7 @@
           "sparseScore": 0.2456,
           "sparseRank": 1,
           "rrfScore": 0.01639,
-          "rerankScore": 0.4588,
+          "rerankScore": 0.3963,
           "matchedTerms": [
             "parameter",
             "bm25"
@@ -764,14 +764,14 @@
           "expectedTitle": "Cross-Encoder Reranking",
           "expectedText": "A cross-encoder reads the query and one passage together and returns a relevance score. It is accurate but slow, so it only rescores the few dozen passages found by a cheaper first stage.",
           "page": 4,
-          "rank": 1,
+          "rank": 2,
           "inSources": true,
           "denseScore": 0.3526,
           "denseRank": 1,
           "sparseScore": 0.3818,
           "sparseRank": 1,
           "rrfScore": 0.01639,
-          "rerankScore": 0.4593,
+          "rerankScore": 0.4414,
           "matchedTerms": [
             "cross",
             "encoder",
@@ -795,7 +795,7 @@
           "sparseScore": 0.3817,
           "sparseRank": 1,
           "rrfScore": 0.01639,
-          "rerankScore": 0.5808,
+          "rerankScore": 0.56,
           "matchedTerms": [
             "raft",
             "follower",
@@ -872,7 +872,7 @@
           "sparseScore": 0.3935,
           "sparseRank": 1,
           "rrfScore": 0.01622,
-          "rerankScore": 0.4379,
+          "rerankScore": 0.4066,
           "matchedTerms": [
             "moves",
             "server",
@@ -928,7 +928,7 @@
           "sparseScore": 0.4234,
           "sparseRank": 1,
           "rrfScore": 0.01639,
-          "rerankScore": 0.6326,
+          "rerankScore": 0.6612,
           "matchedTerms": [
             "backpressure",
             "slow",
@@ -951,7 +951,7 @@
           "sparseScore": 0.4048,
           "sparseRank": 1,
           "rrfScore": 0.01639,
-          "rerankScore": 0.635,
+          "rerankScore": 0.61,
           "matchedTerms": [
             "xy",
             "cut",
@@ -1010,7 +1010,7 @@
           "sparseScore": 0.4412,
           "sparseRank": 1,
           "rrfScore": 0.01639,
-          "rerankScore": 0.56,
+          "rerankScore": 0.6767,
           "matchedTerms": [
             "bounding",
             "boxes",
@@ -1035,7 +1035,7 @@
           "sparseScore": 0.5221,
           "sparseRank": 1,
           "rrfScore": 0.01639,
-          "rerankScore": 0.6046,
+          "rerankScore": 0.6364,
           "matchedTerms": [
             "must",
             "extraction",
@@ -1121,7 +1121,7 @@
           "sparseScore": 0.3825,
           "sparseRank": 1,
           "rrfScore": 0.01639,
-          "rerankScore": 0.3783,
+          "rerankScore": 0.3596,
           "matchedTerms": [
             "cost",
             "self",
@@ -1178,7 +1178,7 @@
           "sparseScore": 0.5707,
           "sparseRank": 1,
           "rrfScore": 0.01639,
-          "rerankScore": 0.5558,
+          "rerankScore": 0.6433,
           "matchedTerms": [
             "quantization",
             "weights",
@@ -1201,7 +1201,7 @@
           "sparseScore": 0.4116,
           "sparseRank": 1,
           "rrfScore": 0.01622,
-          "rerankScore": 0.7118,
+          "rerankScore": 0.6493,
           "matchedTerms": [
             "draft",
             "model",
@@ -1224,7 +1224,7 @@
           "sparseScore": 0.0909,
           "sparseRank": 2,
           "rrfScore": 0.01613,
-          "rerankScore": 0.21,
+          "rerankScore": 0.2457,
           "matchedTerms": [
             "generation"
           ]
@@ -1260,7 +1260,7 @@
           "sparseScore": 0.2857,
           "sparseRank": 1,
           "rrfScore": 0.01639,
-          "rerankScore": 0.4642,
+          "rerankScore": 0.4856,
           "matchedTerms": [
             "model",
             "state",
@@ -1282,7 +1282,7 @@
           "sparseScore": 0.5481,
           "sparseRank": 1,
           "rrfScore": 0.01639,
-          "rerankScore": 0.7326,
+          "rerankScore": 0.7029,
           "matchedTerms": [
             "prompt",
             "injection",
@@ -1342,7 +1342,7 @@
           "sparseScore": 0.2857,
           "sparseRank": 1,
           "rrfScore": 0.01622,
-          "rerankScore": 0.5004,
+          "rerankScore": 0.4754,
           "matchedTerms": [
             "parameterized",
             "queries",
@@ -1364,7 +1364,7 @@
           "sparseScore": 0.481,
           "sparseRank": 1,
           "rrfScore": 0.01639,
-          "rerankScore": 0.6243,
+          "rerankScore": 0.6493,
           "matchedTerms": [
             "must",
             "passwords",
@@ -1422,7 +1422,7 @@
           "sparseScore": 0.3829,
           "sparseRank": 1,
           "rrfScore": 0.01622,
-          "rerankScore": 0.3808,
+          "rerankScore": 0.3725,
           "matchedTerms": [
             "most",
             "cross",
@@ -1445,7 +1445,7 @@
           "sparseScore": 0.375,
           "sparseRank": 1,
           "rrfScore": 0.01639,
-          "rerankScore": 0.585,
+          "rerankScore": 0.5421,
           "matchedTerms": [
             "water",
             "degrees",
@@ -1502,7 +1502,7 @@
           "sparseScore": 0.3671,
           "sparseRank": 1,
           "rrfScore": 0.01622,
-          "rerankScore": 0.6517,
+          "rerankScore": 0.61,
           "matchedTerms": [
             "sourdough",
             "slowly"
@@ -1522,7 +1522,7 @@
           "sparseScore": 0.2519,
           "sparseRank": 1,
           "rrfScore": 0.01639,
-          "rerankScore": 0.6017,
+          "rerankScore": 0.56,
           "matchedTerms": [
             "glaciers",
             "flow",
@@ -1581,7 +1581,7 @@
           "sparseScore": 0.4048,
           "sparseRank": 1,
           "rrfScore": 0.01639,
-          "rerankScore": 0.7267,
+          "rerankScore": 0.76,
           "matchedTerms": [
             "corals",
             "expel",
@@ -1603,7 +1603,7 @@
           "sparseScore": 0.4205,
           "sparseRank": 1,
           "rrfScore": 0.01639,
-          "rerankScore": 0.5064,
+          "rerankScore": 0.4886,
           "matchedTerms": [
             "tuned",
             "mass",
@@ -1662,7 +1662,7 @@
           "sparseScore": 0.4221,
           "sparseRank": 1,
           "rrfScore": 0.01639,
-          "rerankScore": 0.86,
+          "rerankScore": 0.7975,
           "matchedTerms": [
             "lithium",
             "cells",
@@ -1684,7 +1684,7 @@
           "sparseScore": 0.3571,
           "sparseRank": 1,
           "rrfScore": 0.01639,
-          "rerankScore": 0.6285,
+          "rerankScore": 0.6118,
           "matchedTerms": [
             "vaccine",
             "immune",
@@ -1732,7 +1732,7 @@
           "expectedTitle": "Compound Interest",
           "expectedText": "Compound interest is paid on both the deposit and earlier interest. Over decades the time invested matters more than the amount added in any single year.",
           "page": 8,
-          "rank": 2,
+          "rank": 1,
           "inSources": true,
           "denseScore": 0.4005,
           "denseRank": 2,
@@ -1787,9 +1787,9 @@
       },
       "latency": {
         "samples": 400,
-        "p50": 5.17,
-        "p95": 6.75,
-        "p99": 7.13,
+        "p50": 5.46,
+        "p95": 8.02,
+        "p99": 9.12,
         "histogram": [
           {
             "fromMs": 0,
@@ -1814,37 +1814,37 @@
           {
             "fromMs": 4,
             "toMs": 5,
-            "count": 153
+            "count": 55
           },
           {
             "fromMs": 5,
             "toMs": 6,
-            "count": 190
+            "count": 237
           },
           {
             "fromMs": 6,
             "toMs": 7,
-            "count": 47
+            "count": 66
           },
           {
             "fromMs": 7,
             "toMs": 8,
-            "count": 9
+            "count": 21
           },
           {
             "fromMs": 8,
             "toMs": 9,
-            "count": 1
+            "count": 16
           },
           {
             "fromMs": 9,
             "toMs": 10,
-            "count": 0
+            "count": 4
           },
           {
             "fromMs": 10,
             "toMs": 11,
-            "count": 0
+            "count": 1
           },
           {
             "fromMs": 11,
@@ -1868,7 +1868,7 @@
           "sparseScore": 13.5901,
           "sparseRank": 1,
           "rrfScore": 0.01639,
-          "rerankScore": 0.3856,
+          "rerankScore": 0.3669,
           "matchedTerms": [
             "too",
             "many",
@@ -1909,7 +1909,7 @@
           "sparseScore": 7.6958,
           "sparseRank": 1,
           "rrfScore": 0.01622,
-          "rerankScore": 0.3464,
+          "rerankScore": 0.3776,
           "matchedTerms": [
             "runtime",
             "data",
@@ -1930,7 +1930,7 @@
           "sparseScore": 18.0316,
           "sparseRank": 1,
           "rrfScore": 0.01622,
-          "rerankScore": 0.4733,
+          "rerankScore": 0.4305,
           "matchedTerms": [
             "unified",
             "virtual",
@@ -2014,7 +2014,7 @@
           "sparseScore": 17.7376,
           "sparseRank": 1,
           "rrfScore": 0.01639,
-          "rerankScore": 0.5064,
+          "rerankScore": 0.4529,
           "matchedTerms": [
             "cost",
             "each",
@@ -2097,7 +2097,7 @@
           "sparseScore": 16.5799,
           "sparseRank": 1,
           "rrfScore": 0.01639,
-          "rerankScore": 0.4826,
+          "rerankScore": 0.493,
           "matchedTerms": [
             "stored",
             "response",
@@ -2121,7 +2121,7 @@
           "sparseScore": 13.7115,
           "sparseRank": 1,
           "rrfScore": 0.01639,
-          "rerankScore": 0.3183,
+          "rerankScore": 0.4121,
           "matchedTerms": [
             "put",
             "delete",
@@ -2174,7 +2174,7 @@
           "expectedTitle": "Content Negotiation",
           "expectedText": "The Accept header lists the media types a client can handle together with quality weights. The server picks the best available representation and names the chosen fields in Vary.",
           "page": 2,
-          "rank": 2,
+          "rank": 1,
           "inSources": true,
           "denseScore": 0.2756,
           "denseRank": 2,
@@ -2201,7 +2201,7 @@
           "sparseScore": 16.6549,
           "sparseRank": 1,
           "rrfScore": 0.01622,
-          "rerankScore": 0.5421,
+          "rerankScore": 0.585,
           "matchedTerms": [
             "write",
             "ahead",
@@ -2255,14 +2255,14 @@
           "expectedTitle": "Multiversion Concurrency",
           "expectedText": "Multiversion concurrency control keeps several versions of each row. Readers see the snapshot taken when their transaction began, so they never block writers and writers never block them.",
           "page": 2,
-          "rank": 1,
+          "rank": 2,
           "inSources": true,
           "denseScore": 0.3878,
           "denseRank": 2,
           "sparseScore": 16.4443,
           "sparseRank": 1,
           "rrfScore": 0.01622,
-          "rerankScore": 0.5243,
+          "rerankScore": 0.493,
           "matchedTerms": [
             "snapshot",
             "readers",
@@ -2286,7 +2286,7 @@
           "sparseScore": 11.0342,
           "sparseRank": 1,
           "rrfScore": 0.01639,
-          "rerankScore": 0.5975,
+          "rerankScore": 0.535,
           "matchedTerms": [
             "vacuum",
             "dead",
@@ -2346,7 +2346,7 @@
           "sparseScore": 11.3317,
           "sparseRank": 1,
           "rrfScore": 0.01639,
-          "rerankScore": 0.4475,
+          "rerankScore": 0.51,
           "matchedTerms": [
             "index",
             "only",
@@ -2368,7 +2368,7 @@
           "sparseScore": 26.3179,
           "sparseRank": 1,
           "rrfScore": 0.01639,
-          "rerankScore": 0.5064,
+          "rerankScore": 0.5377,
           "matchedTerms": [
             "reciprocal",
             "rank",
@@ -2429,7 +2429,7 @@
           "sparseScore": 13.8911,
           "sparseRank": 1,
           "rrfScore": 0.01639,
-          "rerankScore": 0.5719,
+          "rerankScore": 0.5511,
           "matchedTerms": [
             "hnsw",
             "search",
@@ -2452,7 +2452,7 @@
           "sparseScore": 6.098,
           "sparseRank": 1,
           "rrfScore": 0.01639,
-          "rerankScore": 0.4588,
+          "rerankScore": 0.3963,
           "matchedTerms": [
             "parameter",
             "bm25"
@@ -2503,14 +2503,14 @@
           "expectedTitle": "Cross-Encoder Reranking",
           "expectedText": "A cross-encoder reads the query and one passage together and returns a relevance score. It is accurate but slow, so it only rescores the few dozen passages found by a cheaper first stage.",
           "page": 4,
-          "rank": 1,
+          "rank": 2,
           "inSources": true,
           "denseScore": 0.3526,
           "denseRank": 1,
           "sparseScore": 14.4357,
           "sparseRank": 1,
           "rrfScore": 0.01639,
-          "rerankScore": 0.4593,
+          "rerankScore": 0.4414,
           "matchedTerms": [
             "cross",
             "encoder",
@@ -2534,7 +2534,7 @@
           "sparseScore": 8.7641,
           "sparseRank": 1,
           "rrfScore": 0.01639,
-          "rerankScore": 0.5808,
+          "rerankScore": 0.56,
           "matchedTerms": [
             "raft",
             "follower",
@@ -2611,7 +2611,7 @@
           "sparseScore": 10.1937,
           "sparseRank": 2,
           "rrfScore": 0.01613,
-          "rerankScore": 0.4379,
+          "rerankScore": 0.4066,
           "matchedTerms": [
             "moves",
             "server",
@@ -2667,7 +2667,7 @@
           "sparseScore": 15.1789,
           "sparseRank": 1,
           "rrfScore": 0.01639,
-          "rerankScore": 0.6326,
+          "rerankScore": 0.6612,
           "matchedTerms": [
             "backpressure",
             "slow",
@@ -2690,7 +2690,7 @@
           "sparseScore": 10.7566,
           "sparseRank": 1,
           "rrfScore": 0.01639,
-          "rerankScore": 0.635,
+          "rerankScore": 0.61,
           "matchedTerms": [
             "xy",
             "cut",
@@ -2749,7 +2749,7 @@
           "sparseScore": 23.0302,
           "sparseRank": 1,
           "rrfScore": 0.01639,
-          "rerankScore": 0.56,
+          "rerankScore": 0.6767,
           "matchedTerms": [
             "bounding",
             "boxes",
@@ -2774,7 +2774,7 @@
           "sparseScore": 28.2236,
           "sparseRank": 1,
           "rrfScore": 0.01639,
-          "rerankScore": 0.6046,
+          "rerankScore": 0.6364,
           "matchedTerms": [
             "must",
             "extraction",
@@ -2860,7 +2860,7 @@
           "sparseScore": 13.8632,
           "sparseRank": 1,
           "rrfScore": 0.01639,
-          "rerankScore": 0.3783,
+          "rerankScore": 0.3596,
           "matchedTerms": [
             "cost",
             "self",
@@ -2917,7 +2917,7 @@
           "sparseScore": 14.4766,
           "sparseRank": 1,
           "rrfScore": 0.01639,
-          "rerankScore": 0.5558,
+          "rerankScore": 0.6433,
           "matchedTerms": [
             "quantization",
             "weights",
@@ -2940,7 +2940,7 @@
           "sparseScore": 19.217,
           "sparseRank": 1,
           "rrfScore": 0.01622,
-          "rerankScore": 0.7118,
+          "rerankScore": 0.6493,
           "matchedTerms": [
             "draft",
             "model",
@@ -2963,7 +2963,7 @@
           "sparseScore": 2.6608,
           "sparseRank": 3,
           "rrfScore": 0.01604,
-          "rerankScore": 0.21,
+          "rerankScore": 0.2457,
           "matchedTerms": [
             "generation"
           ]
@@ -2999,7 +2999,7 @@
           "sparseScore": 11.0342,
           "sparseRank": 1,
           "rrfScore": 0.01639,
-          "rerankScore": 0.4642,
+          "rerankScore": 0.4856,
           "matchedTerms": [
             "model",
             "state",
@@ -3021,7 +3021,7 @@
           "sparseScore": 18.2241,
           "sparseRank": 1,
           "rrfScore": 0.01639,
-          "rerankScore": 0.7326,
+          "rerankScore": 0.7029,
           "matchedTerms": [
             "prompt",
             "injection",
@@ -3081,7 +3081,7 @@
           "sparseScore": 11.4583,
           "sparseRank": 1,
           "rrfScore": 0.01622,
-          "rerankScore": 0.5004,
+          "rerankScore": 0.4754,
           "matchedTerms": [
             "parameterized",
             "queries",
@@ -3103,7 +3103,7 @@
           "sparseScore": 22.3398,
           "sparseRank": 1,
           "rrfScore": 0.01639,
-          "rerankScore": 0.6243,
+          "rerankScore": 0.6493,
           "matchedTerms": [
             "must",
             "passwords",
@@ -3161,7 +3161,7 @@
           "sparseScore": 13.8282,
           "sparseRank": 2,
           "rrfScore": 0.01613,
-          "rerankScore": 0.3808,
+          "rerankScore": 0.3725,
           "matchedTerms": [
             "most",
             "cross",
@@ -3184,7 +3184,7 @@
           "sparseScore": 15.1875,
           "sparseRank": 1,
           "rrfScore": 0.01639,
-          "rerankScore": 0.585,
+          "rerankScore": 0.5421,
           "matchedTerms": [
             "water",
             "degrees",
@@ -3241,7 +3241,7 @@
           "sparseScore": 6.098,
           "sparseRank": 1,
           "rrfScore": 0.01622,
-          "rerankScore": 0.6517,
+          "rerankScore": 0.61,
           "matchedTerms": [
             "sourdough",
             "slowly"
@@ -3261,7 +3261,7 @@
           "sparseScore": 20.36,
           "sparseRank": 1,
           "rrfScore": 0.01639,
-          "rerankScore": 0.6017,
+          "rerankScore": 0.56,
           "matchedTerms": [
             "glaciers",
             "flow",
@@ -3320,7 +3320,7 @@
           "sparseScore": 16.4698,
           "sparseRank": 1,
           "rrfScore": 0.01639,
-          "rerankScore": 0.7267,
+          "rerankScore": 0.76,
           "matchedTerms": [
             "corals",
             "expel",
@@ -3342,7 +3342,7 @@
           "sparseScore": 27.9825,
           "sparseRank": 1,
           "rrfScore": 0.01639,
-          "rerankScore": 0.5064,
+          "rerankScore": 0.4886,
           "matchedTerms": [
             "tuned",
             "mass",
@@ -3401,7 +3401,7 @@
           "sparseScore": 13.9864,
           "sparseRank": 1,
           "rrfScore": 0.01639,
-          "rerankScore": 0.86,
+          "rerankScore": 0.7975,
           "matchedTerms": [
             "lithium",
             "cells",
@@ -3423,7 +3423,7 @@
           "sparseScore": 9.5854,
           "sparseRank": 1,
           "rrfScore": 0.01639,
-          "rerankScore": 0.6285,
+          "rerankScore": 0.6118,
           "matchedTerms": [
             "vaccine",
             "immune",
@@ -3471,7 +3471,7 @@
           "expectedTitle": "Compound Interest",
           "expectedText": "Compound interest is paid on both the deposit and earlier interest. Over decades the time invested matters more than the amount added in any single year.",
           "page": 8,
-          "rank": 2,
+          "rank": 1,
           "inSources": true,
           "denseScore": 0.4005,
           "denseRank": 2,

@@ -1012,4 +1012,35 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
     expect(json.sourceChunkIds.length).toBeLessThanOrEqual(5);
     await expect(page.locator('[data-testid^="search-citation-"]')).toHaveCount(json.sourceChunkIds.length);
   });
+
+  test('should bring the trace into view when opened from the bottom of the question table', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Benchmarks' }).click();
+    await page.getByTestId('eval-row').last().getByRole('button').click();
+    await expect(page.getByTestId('eval-trace')).toBeInViewport();
+  });
+
+  test('should keep the same passage selected when the ranking is recomputed', async ({ page }) => {
+    await page.goto('/');
+    const search = () =>
+      page.waitForResponse((res) => res.url().includes('/api/v1/hybridsearch') && res.request().method() === 'POST');
+    await page.getByTestId('research-query-input').fill('memory buffer allocation cache');
+    let pending = search();
+    await page.getByTestId('run-query-button').click();
+    const first = await (await pending).json();
+    const chosen: string = first.sourceChunkIds[first.sourceChunkIds.length - 1];
+    await page.getByTestId(`search-citation-${first.sourceChunkIds.length}`).click();
+
+    await expect(page.locator(`[data-source-id="${chosen}"]`)).toHaveAttribute('data-selected', 'true');
+
+    pending = search();
+    await page.getByTestId('hybrid-balance-slider').fill('0');
+    await pending;
+
+    const selected = page.locator('[data-testid="live-grounded-passages"] [data-selected="true"]');
+    const stillCited = (await page.locator(`[data-source-id="${chosen}"]`).count()) > 0;
+    if (stillCited) await expect(selected).toHaveAttribute('data-source-id', chosen);
+    else await expect(selected).toHaveCount(0);
+  });
 });
+

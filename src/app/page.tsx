@@ -48,7 +48,7 @@ export default function Home() {
   const [searchResult, setSearchResult] = useState<HybridSearchResponseDto | null>(null);
   const [isSearching, setIsSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
-  const [activeCandidateIdx, setActiveCandidateIdx] = useState<number | null>(null);
+  const [activeCandidateId, setActiveCandidateId] = useState<string | null>(null);
   const lastSubmittedQueryRef = useRef<string | null>(null);
   const searchSeqRef = useRef(0);
   const searchAbortRef = useRef<AbortController | null>(null);
@@ -135,7 +135,7 @@ export default function Home() {
   };
 
   const handleJumpToCandidate = async (candidate: SearchCandidateDto, index: number) => {
-    setActiveCandidateIdx(index);
+    setActiveCandidateId(candidate.chunk.id);
     setMobilePane('canvas');
     preferredChunkIdRef.current = candidate.chunk.id;
 
@@ -226,7 +226,7 @@ export default function Home() {
           );
           await handleJumpToCandidateRef.current(data.candidates[firstSource], firstSource);
         } else if (data.candidates.length === 0) {
-          setActiveCandidateIdx(null);
+          setActiveCandidateId(null);
         }
       } catch (err: unknown) {
         if (err instanceof Error && err.name === 'AbortError') return;
@@ -302,7 +302,7 @@ export default function Home() {
     setIsSearching(false);
     setSearchResult(null);
     setSearchError(null);
-    setActiveCandidateIdx(null);
+    setActiveCandidateId(null);
     setActiveCitation(null);
   };
 
@@ -459,7 +459,7 @@ export default function Home() {
                 activeDocumentName={documentName}
                 denseWeight={denseWeight}
                 topK={topK}
-                activeCandidateIdx={activeCandidateIdx}
+                activeCandidateId={activeCandidateId}
                 onSelectCandidate={handleJumpToCandidate}
                 className={mobilePane === 'chat' ? 'flex' : 'hidden md:flex'}
               />
@@ -483,7 +483,7 @@ export default function Home() {
                 onSelectChunk={setSelectedChunkId}
                 queryHitTerms={
                   searchResult
-                    ? searchResult.candidates[activeCandidateIdx ?? 0]?.matchedTerms ??
+                    ? searchResult.candidates.find((c) => c.chunk.id === activeCandidateId)?.matchedTerms ??
                       (searchResult.query.toLowerCase().match(/[a-z0-9]{2,}/g) ?? [])
                     : []
                 }

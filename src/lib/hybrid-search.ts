@@ -239,15 +239,17 @@ export function applySecondStageRerank(
       if (contentLower.includes(safeLower)) {
         phraseScore = 0.35;
       } else {
-        let bigramHits = 0;
-        const totalBigrams = queryTerms.length - 1;
-        for (let i = 0; i < totalBigrams; i++) {
-          if (contentLower.includes(`${queryTerms[i]} ${queryTerms[i + 1]}`)) {
-            bigramHits++;
-          }
-        }
-        if (totalBigrams > 0) {
-          phraseScore = 0.25 * (bigramHits / totalBigrams);
+        // Pairs come from the original wording, so "rate of change" still counts.
+        const words = safeLower.match(LEXICAL_TOKEN_REGEX) ?? [];
+        const bigrams = Array.from(
+          new Set(
+            words
+              .slice(1)
+              .flatMap((word, i) => (STOP_WORDS.has(words[i]) && STOP_WORDS.has(word) ? [] : [`${words[i]} ${word}`]))
+          )
+        );
+        if (bigrams.length > 0) {
+          phraseScore = 0.25 * (bigrams.filter((b) => contentLower.includes(b)).length / bigrams.length);
         }
       }
     } else if (matched.length === 1) {
@@ -348,7 +350,7 @@ export function rankCandidates(
  */
 export function selectFinalSources(
   ranked: SearchCandidateDto[],
-  limit = DEFAULT_SOURCE_LIMIT
+  limit: number | null = DEFAULT_SOURCE_LIMIT
 ): SearchCandidateDto[] {
   const seen = new Set<string>();
   return ranked
@@ -359,7 +361,12 @@ export function selectFinalSources(
       seen.add(key);
       return true;
     })
-    .slice(0, Math.max(1, Math.min(MAX_SOURCE_LIMIT, Math.round(limit))));
+    .slice(
+      0,
+      Number.isFinite(limit) && limit !== null
+        ? Math.max(1, Math.min(MAX_SOURCE_LIMIT, Math.round(limit)))
+        : DEFAULT_SOURCE_LIMIT
+    );
 }
 
 export function searchHybridInMemoryCorpus(

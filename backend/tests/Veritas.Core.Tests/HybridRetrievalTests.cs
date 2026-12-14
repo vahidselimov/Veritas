@@ -84,7 +84,7 @@ namespace Veritas.Core.Tests
         public void HybridQuerySanitizersBuildSafeTsQueryAndVectorLiterals()
         {
             string tsQuery = HybridSearchService.BuildOrTsQueryText("How does CUDA_DMA / ring-buffer work?!! --");
-            Assert.Equal("how | does | cuda | dma | ring | buffer | work", tsQuery);
+            Assert.Equal("cuda | dma | ring | buffer | work", tsQuery);
             Assert.Equal(string.Empty, HybridSearchService.BuildOrTsQueryText("!!!   ---"));
 
             var vec = DeterministicEmbeddingService.ComputeDeterministicEmbedding("veritas hybrid search");
@@ -210,5 +210,25 @@ namespace Veritas.Core.Tests
             RrfFusionEngine.ApplySecondStageRerank(list, "is the");
             Assert.Equal(new[] { "is", "the" }, chunk.MatchedTerms);
         }
+
+        [Fact]
+        public void PhraseScoreSurvivesStopWordsInsideThePhrase()
+        {
+            var exact = Candidate("The rate of change is measured.", 0.0);
+            var scattered = Candidate("The change rate is measured.", 0.0);
+            exact.RrfScore = scattered.RrfScore = 0.01;
+
+            RrfFusionEngine.ApplySecondStageRerank(new List<SearchCandidate> { exact, scattered }, "How is the rate of change computed?");
+
+            Assert.True(exact.RerankScore > scattered.RerankScore + 0.1, $"exact={exact.RerankScore} scattered={scattered.RerankScore}");
+        }
+
+        [Fact]
+        public void TsQueryDropsStopWordsBeforeTheSixteenTermLimit()
+        {
+            string filler = string.Join(' ', System.Linq.Enumerable.Repeat("how does the", 3)) + " a1 a2 a3 a4 a5 a6 a7 a8 a9 b1 b2 b3 b4 b5 b6 topic";
+            Assert.EndsWith("topic", HybridSearchService.BuildOrTsQueryText(filler));
+        }
     }
 }
+

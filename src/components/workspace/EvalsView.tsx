@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BarChart2, Download, X } from 'lucide-react';
 import reportJson from '@/data/retrieval-eval.json';
 import type { RetrievalEvalCase, RetrievalEvalReport } from '@/types/retrieval-eval';
@@ -55,6 +55,13 @@ export const EvalsView: React.FC = () => {
   const [status, setStatus] = useState<StatusFilter>('all');
   const [search, setSearch] = useState('');
   const [openCase, setOpenCase] = useState<RetrievalEvalCase | null>(null);
+
+  const traceRef = useRef<HTMLDivElement>(null);
+
+  // The trace opens above the table, which can be far above the row that was clicked.
+  useEffect(() => {
+    traceRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [openCase]);
 
   const engine = report.engines.find((e) => e.id === engineId) ?? report.engines[0];
   const { hybridRerank } = engine.scores;
@@ -259,7 +266,7 @@ export const EvalsView: React.FC = () => {
           </div>
 
           {openCase && (
-            <div data-testid="eval-trace" className="p-4 border-b border-panelBorder bg-obsidian">
+            <div ref={traceRef} data-testid="eval-trace" className="p-4 border-b border-panelBorder bg-obsidian">
               <div className="flex items-start justify-between gap-3 mb-3">
                 <h3 className="text-sm font-medium text-textPrimary">
                   <span className="font-mono text-textSecondary mr-2">{openCase.id}</span>

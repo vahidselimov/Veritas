@@ -58,13 +58,19 @@ app.UseCors("AllowNextJs");
 app.UseAuthorization();
 app.MapControllers();
 
-try
+// Lexical search depends on the search_tsv trigger, so wait for a database that is still starting.
+for (int attempt = 1; attempt <= 5; attempt++)
 {
-    await HybridIndexInitializer.EnsureInitializedAndBackfillAsync(app.Services);
-}
-catch (Exception ex)
-{
-    app.Logger.LogWarning(ex, "PostgreSQL hybrid search index/backfill initialization skipped on startup.");
+    try
+    {
+        await HybridIndexInitializer.EnsureInitializedAndBackfillAsync(app.Services);
+        break;
+    }
+    catch (Exception ex)
+    {
+        app.Logger.LogWarning(ex, "PostgreSQL hybrid search initialization failed (attempt {Attempt}/5).", attempt);
+        if (attempt < 5) await Task.Delay(TimeSpan.FromSeconds(3));
+    }
 }
 
 // Convenience endpoints: Redirect root to Swagger and provide /health

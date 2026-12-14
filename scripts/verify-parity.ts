@@ -636,6 +636,21 @@ async function main() {
     assert.deepEqual(stop.candidates[0].matchedTerms, ['log', 'written', 'before', 'page']);
     assert.equal(stop.candidates.find((c) => c.chunk.id === 's-1')?.sparseRank, null, 'stop words must not score');
 
+    const phrase = searchHybridInMemoryCorpus(
+      [makeEntry(0, 'The rate of change is measured.'), makeEntry(1, 'The change rate is measured.')],
+      { query: 'How is the rate of change computed?' }
+    );
+    const score = (id: string) => phrase.candidates.find((c) => c.chunk.id === id)?.rerankScore ?? 0;
+    assert.ok(score('s-0') > score('s-1') + 0.1, 'phrase with stop words must still count');
+
+    for (const bad of ['abc', null]) {
+      const res2 = searchHybridInMemoryCorpus(corpus, {
+        query: 'pinned memory buffers',
+        sourceLimit: bad as unknown as number,
+      });
+      assert.equal(res2.sourceChunkIds.length, 5, `sourceLimit=${bad} must fall back to the default`);
+    }
+
     if (dotnetAvailable) {
       const paragraphs = Array.from({ length: 4 }, (_, i) =>
         [

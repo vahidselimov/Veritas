@@ -151,6 +151,12 @@ namespace Veritas.Core.Infrastructure.Services
         private static List<string> ExtractQueryTerms(string lowerQuery)
         {
             var terms = RerankTokenRegex.Matches(lowerQuery).Select(m => m.Value).Distinct(StringComparer.Ordinal).ToList();
+            return WithoutStopWords(terms);
+        }
+
+        /// <summary>Removes stop words unless nothing else would be left.</summary>
+        internal static List<string> WithoutStopWords(List<string> terms)
+        {
             var content = terms.Where(t => !StopWords.Contains(t)).ToList();
             return content.Count > 0 ? content : terms;
         }
@@ -190,18 +196,17 @@ namespace Veritas.Core.Infrastructure.Services
                     }
                     else
                     {
-                        int bigramHits = 0;
-                        int totalBigrams = queryTerms.Count - 1;
-                        for (int i = 0; i < totalBigrams; i++)
+                        // Pairs come from the original wording, so "rate of change" still counts.
+                        var words = RerankTokenRegex.Matches(safeLower).Select(m => m.Value).ToList();
+                        var bigrams = words.Zip(words.Skip(1))
+                            .Where(p => !StopWords.Contains(p.First) || !StopWords.Contains(p.Second))
+                            .Select(p => $"{p.First} {p.Second}")
+                            .Distinct(StringComparer.Ordinal)
+                            .ToList();
+                        if (bigrams.Count > 0)
                         {
-                            if (contentLower.Contains($"{queryTerms[i]} {queryTerms[i + 1]}", StringComparison.Ordinal))
-                            {
-                                bigramHits++;
-                            }
-                        }
-                        if (totalBigrams > 0)
-                        {
-                            phraseScore = 0.25 * ((double)bigramHits / totalBigrams);
+                            int bigramHits = bigrams.Count(b => contentLower.Contains(b, StringComparison.Ordinal));
+                            phraseScore = 0.25 * ((double)bigramHits / bigrams.Count);
                         }
                     }
                 }
@@ -417,11 +422,11 @@ namespace Veritas.Core.Infrastructure.Services
         public static string BuildOrTsQueryText(string rawQuery)
         {
             if (string.IsNullOrWhiteSpace(rawQuery)) return string.Empty;
-            var tokens = AlnumTokenRegex.Matches(rawQuery.ToLowerInvariant())
+            var all = AlnumTokenRegex.Matches(rawQuery.ToLowerInvariant())
                 .Select(m => m.Value)
                 .Distinct(StringComparer.Ordinal)
-                .Take(16)
                 .ToList();
+            var tokens = RrfFusionEngine.WithoutStopWords(all).Take(16).ToList();
             return string.Join(" | ", tokens);
         }
 
@@ -441,11 +446,14 @@ namespace Veritas.Core.Infrastructure.Services
 
             // HNSW returns at most ef_search rows (default 40), and filters run after the index scan.
             // Npgsql resets these session settings when the connection goes back to the pool.
+            // hnsw.iterative_scan exists from pgvector 0.8 on.
             await using (var tune = conn.CreateCommand())
             {
                 tune.CommandText = @"
-                    SELECT set_config('hnsw.ef_search', @ef, false),
-                           set_config('hnsw.iterative_scan', 'strict_order', false)";
+                    SELECT set_config('hnsw.ef_search', @ef, false);
+                    SELECT set_config('hnsw.iterative_scan', 'strict_order', false)
+                    FROM pg_extension
+                    WHERE extname = 'vector' AND string_to_array(extversion, '.')::int[] >= ARRAY[0, 8]";
                 AddParam(tune, "@ef", Math.Clamp(poolSize, 40, 1000).ToString(CultureInfo.InvariantCulture));
                 await tune.ExecuteNonQueryAsync(ct);
             }
