@@ -34,6 +34,7 @@ interface DocumentSidebarProps {
   onDenseWeightChange: (weight: number) => void;
   topK: number;
   onTopKChange: (k: number) => void;
+  rrfK?: number;
   selectedBlockTypes?: string[];
   onBlockTypesChange?: (types: string[]) => void;
   enableRerank?: boolean;
@@ -58,6 +59,7 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
   onDenseWeightChange,
   topK,
   onTopKChange,
+  rrfK = 60,
   selectedBlockTypes = [],
   onBlockTypesChange,
   enableRerank = true,
@@ -512,7 +514,7 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
                   className="min-w-0 bg-panel border border-panelBorder rounded-[1px] px-1.5 py-0.5 text-zinc-300 font-mono focus:outline-none focus:border-zinc-500 text-[10px]"
                 >
                   <option value="on">cross-proximity-v1</option>
-                  <option value="off">{t('sidebar.off_rrf_k_60')}</option>
+                  <option value="off">{t('sidebar.off_rrf_k', { k: rrfK })}</option>
                 </select>
               ) : (
                 <span className="text-zinc-300 font-mono text-[10px]">

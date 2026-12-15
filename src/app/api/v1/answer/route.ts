@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createTextStreamResponse, streamText, toTextStream } from 'ai';
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
+import { isEmbeddingModel } from '@/lib/embeddings';
 import { buildGroundedPrompt, type GroundingSource, type PreviousTurn } from '@/lib/grounded-answer';
 
 /** Any OpenAI-compatible server works; the default is a local Ollama. */
@@ -36,7 +37,7 @@ async function listModels(): Promise<string[] | null> {
     const data = (await res.json()) as { data?: Array<{ id?: unknown }> };
     return (data.data ?? [])
       .map((m) => m.id)
-      .filter((id): id is string => typeof id === 'string' && !/embed/i.test(id));
+      .filter((id): id is string => typeof id === 'string' && !isEmbeddingModel(id));
   } catch {
     return null;
   }

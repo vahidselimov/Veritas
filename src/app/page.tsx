@@ -7,6 +7,7 @@ import { AppChrome, NavTab } from '@/components/workspace/AppChrome';
 import { DocumentSidebar } from '@/components/workspace/DocumentSidebar';
 import { ResearchStream } from '@/components/workspace/ResearchStream';
 import { useGroundedChat } from '@/components/workspace/useGroundedChat';
+import { useSearchSettings } from '@/lib/search-settings';
 import { shouldOfferTour, startOnboardingTour } from '@/lib/onboarding-tour';
 import { EvidenceCanvas } from '@/components/workspace/EvidenceCanvas';
 import { CorpusView } from '@/components/workspace/CorpusView';
@@ -27,8 +28,8 @@ export default function Home() {
   const [selectedDocId, setSelectedDocId] = useState('cuda_kernel');
   const [documentName, setDocumentName] = useState('cuda_kernel.pdf');
   const [activeCitation, setActiveCitation] = useState<number | null>(1);
-  const [denseWeight, setDenseWeight] = useState(65);
-  const [topK, setTopK] = useState(40);
+  const { settings, changeSettings } = useSearchSettings();
+  const { denseWeight, topK, rrfK, enableRerank } = settings;
   const [currentPage, setCurrentPage] = useState(4);
   const [totalPages, setTotalPages] = useState(18);
   const [showAllBboxes, setShowAllBboxes] = useState(false);
@@ -49,7 +50,6 @@ export default function Home() {
 
   const [searchScope, setSearchScope] = useState<'corpus' | 'document'>('corpus');
   const [selectedBlockTypes, setSelectedBlockTypes] = useState<string[]>([]);
-  const [enableRerank, setEnableRerank] = useState<boolean>(true);
   const [searchResult, setSearchResult] = useState<HybridSearchResponseDto | null>(null);
   const [isSearching, setIsSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
@@ -227,6 +227,7 @@ export default function Home() {
       weights: {
         denseWeight: number;
         topK: number;
+        rrfK: number;
         scope: 'corpus' | 'document';
         docId: string;
         documentIds: string[];
@@ -253,6 +254,7 @@ export default function Home() {
             query: trimmed,
             denseWeight: weights.denseWeight,
             topK: weights.topK,
+            rrfK: weights.rrfK,
             documentId: weights.scope === 'document' && weights.docId !== 'cuda_kernel'
               ? weights.docId
               : null,
@@ -312,6 +314,7 @@ export default function Home() {
       {
         denseWeight,
         topK,
+        rrfK,
         scope: searchScope,
         docId: selectedDocId,
         documentIds: includedDocIds,
@@ -340,6 +343,7 @@ export default function Home() {
         {
           denseWeight,
           topK,
+          rrfK,
           scope: searchScope,
           docId: scopedDocKey ?? 'cuda_kernel',
           documentIds: includedKey ? includedKey.split(',') : [],
@@ -350,7 +354,7 @@ export default function Home() {
       );
     }, 180);
     return clearPendingReweightTimer;
-  }, [denseWeight, topK, searchScope, scopedDocKey, blockTypesKey, includedKey, enableRerank, executeHybridSearch]);
+  }, [denseWeight, topK, rrfK, searchScope, scopedDocKey, blockTypesKey, includedKey, enableRerank, executeHybridSearch]);
 
   const handleClearSession = () => {
     clearPendingReweightTimer();
@@ -511,13 +515,14 @@ export default function Home() {
                 includedDocIds={includedDocIds}
                 onIncludedDocIdsChange={setIncludedDocIds}
                 denseWeight={denseWeight}
-                onDenseWeightChange={setDenseWeight}
+                onDenseWeightChange={(value) => changeSettings({ denseWeight: value })}
                 topK={topK}
-                onTopKChange={setTopK}
+                onTopKChange={(value) => changeSettings({ topK: value })}
+                rrfK={rrfK}
                 selectedBlockTypes={selectedBlockTypes}
                 onBlockTypesChange={setSelectedBlockTypes}
                 enableRerank={enableRerank}
-                onEnableRerankChange={setEnableRerank}
+                onEnableRerankChange={(value) => changeSettings({ enableRerank: value })}
                 onCloseDrawer={() => setIsTabletDrawerOpen(false)}
                 className={
                   isTabletDrawerOpen
@@ -542,6 +547,7 @@ export default function Home() {
                 activeDocumentName={documentName}
                 denseWeight={denseWeight}
                 topK={topK}
+                rrfK={rrfK}
                 activeCandidateId={activeCandidateId}
                 chat={chat}
                 onSelectCandidate={handleJumpToCandidate}
@@ -590,7 +596,7 @@ export default function Home() {
         {activeTab === 'EVALS' && <EvalsView />}
 
         {/* VIEW 4: SYSTEM CONFIGURATION & HYPERPARAMETERS */}
-        {activeTab === 'CONFIG' && <ConfigView />}
+        {activeTab === 'CONFIG' && <ConfigView settings={settings} onChange={changeSettings} chat={chat} />}
       </main>
     </div>
   );

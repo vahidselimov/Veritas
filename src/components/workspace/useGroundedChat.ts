@@ -27,6 +27,7 @@ export interface CurrentAnswer extends ChatTurn {
 const MAX_SOURCES = 8;
 const KEPT_TURNS = 20;
 const SENT_TURNS = 3;
+const MODEL_KEY = 'veritas.answer-model';
 
 function citedSources(turn: ChatTurn): ChatSource[] {
   const cited = new Set(
@@ -64,8 +65,10 @@ export function useGroundedChat(searchResult: HybridSearchResponseDto | null, sc
       .then((res) => res.json())
       .then((data: { model?: string; models?: string[] }) => {
         if (cancelled || !data.models?.length) return;
-        setModels(data.models);
-        setModel((chosen) => chosen || data.model || '');
+        const offered = data.models;
+        const saved = window.localStorage.getItem(MODEL_KEY);
+        setModels(offered);
+        setModel((chosen) => chosen || (saved && offered.includes(saved) ? saved : data.model) || '');
       })
       .catch(() => undefined);
     return () => {
@@ -177,7 +180,12 @@ export function useGroundedChat(searchResult: HybridSearchResponseDto | null, sc
 
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
 
-  return { turns, current, models, model, setModel, stop, retry };
+  const chooseModel = useCallback((name: string) => {
+    window.localStorage.setItem(MODEL_KEY, name);
+    setModel(name);
+  }, []);
+
+  return { turns, current, models, model, setModel: chooseModel, stop, retry };
 }
 
 export type GroundedChat = ReturnType<typeof useGroundedChat>;

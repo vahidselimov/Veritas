@@ -5,7 +5,7 @@ import ts from 'typescript';
 
 /** Brand, identifiers and units that read the same in every language. */
 const SAME_EVERYWHERE =
-  /VERITAS|\/\/ CORPUS|\b(VK|ms|MB|pt|FP16|RRF|RR|BM25|UTC|ID|COL|XY-CUT|GEOM|BBox|CHUNK|Score|Cosine|Live|searches|wD|wS|138ms|142ms|OPENAI_API_KEY|DATABASE_URL|PINNED_DIRECT_DMA|cross-proximity-v1|gpt-4o|context|claude-3-5-sonnet-\d+|local-vllm|Llama-[\d.]+-\d+B|text-embedding-3-(large|small)|bge-large-en-v1\.5|dim|stream|0x9af4|Δt)\b|pinned memory ring buffer cuda bypass|DMA physical host registers asynchronous tensor|Span chars|Chars|Col|k=|X:/g;
+  /VERITAS|\/\/ CORPUS|\b(VK|ms|MB|pt|FP16|RRF|RR|BM25|UTC|ID|COL|XY-CUT|GEOM|BBox|CHUNK|Score|Cosine|Live|searches|wD|wS|138ms|142ms|PINNED_DIRECT_DMA|cross-proximity-v1|NET|PostgreSQL|pgvector|stream|0x9af4|Δt)\b|pinned memory ring buffer cuda bypass|DMA physical host registers asynchronous tensor|Span chars|Chars|Col|k=|X:/g;
 
 /** The sample paper on the Evidence Canvas is document content, not interface text. */
 const SAMPLE_DOCUMENT = { file: 'EvidenceCanvas.tsx', from: 'MIT CSAIL', to: 'MIT CSAIL Systems' };

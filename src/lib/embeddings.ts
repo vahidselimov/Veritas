@@ -1,4 +1,5 @@
 import type { DocumentChunkDto } from '@/types/document';
+import type { EmbeddingState } from '@/types/system';
 
 /** The size of the database column. */
 export const EMBEDDING_DIMENSIONS = 1536;
@@ -73,6 +74,47 @@ export async function embedTexts(
   const { data } = (await res.json()) as { data: Array<{ embedding: number[] }> };
   if (data?.length !== texts.length) throw new Error('The embedding server returned a different number of vectors.');
   return data.map((d) => toStoredVector(d.embedding, settings.model));
+}
+
+/** Ollama lists "bge-m3" as "bge-m3:latest". */
+const isSameModel = (listed: string, name: string) => listed === name || listed === `${name}:latest`;
+
+/** Model servers list both kinds together, and an embedding model cannot write an answer. */
+export function isEmbeddingModel(listed: string, configured = embeddingSettings()?.model): boolean {
+  return (
+    /embed|(^|\/)(bge|gte|e5|multilingual-e5|all-minilm)\b/i.test(listed) ||
+    (configured !== undefined && isSameModel(listed, configured))
+  );
+}
+
+export type EmbeddingProbe = 'ready' | 'missing' | 'offline';
+
+/** Asks the server for its models, which costs nothing, instead of embedding a text. */
+export async function probeEmbeddingModel(settings: EmbeddingSettings): Promise<EmbeddingProbe> {
+  try {
+    const res = await fetch(`${settings.baseUrl}/models`, {
+      headers: settings.apiKey ? { Authorization: `Bearer ${settings.apiKey}` } : undefined,
+      signal: AbortSignal.timeout(2000),
+      cache: 'no-store',
+    });
+    if (!res.ok) return 'offline';
+    const { data } = (await res.json()) as { data?: Array<{ id: string }> };
+    return data?.some(({ id }) => isSameModel(id, settings.model)) ? 'ready' : 'missing';
+  } catch {
+    return 'offline';
+  }
+}
+
+/** A null probe means that no model is configured. */
+export function embeddingState(input: {
+  sameModel: boolean;
+  probe: EmbeddingProbe | null;
+  pending: number;
+}): EmbeddingState {
+  if (!input.sameModel) return 'mismatch';
+  if (input.probe === null) return 'builtin';
+  if (input.probe !== 'ready') return input.probe;
+  return input.pending > 0 ? 'indexing' : 'ready';
 }
 
 interface StoredVector {

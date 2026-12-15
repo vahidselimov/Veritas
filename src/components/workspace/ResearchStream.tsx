@@ -31,6 +31,7 @@ interface ResearchStreamProps {
   includedCount?: number;
   onClearIncluded?: () => void;
   denseWeight?: number;
+  rrfK?: number;
   topK?: number;
   activeCandidateId?: string | null;
   chat: GroundedChat;
@@ -83,6 +84,7 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
   includedCount = 0,
   onClearIncluded,
   denseWeight = 65,
+  rrfK = 60,
   topK = 40,
   chat,
   activeCandidateId = null,
@@ -663,7 +665,7 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2 mt-1.5 px-1 text-[11px] font-sans text-zinc-500">
             <span>{t('stream.model')}{' '}{chat.model || t('stream.none_reachable')}</span>
             <span className="font-mono text-[10px]">
-              {t('stream.rrf_k_60_deterministic')}
+              {t('stream.rrf_k_deterministic', { k: rrfK })}
             </span>
           </div>
         </form>

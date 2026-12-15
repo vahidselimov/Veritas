@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
-import { EMBEDDING_DIMENSIONS, embeddingSettings, embedTexts, semanticVectorsFor } from '@/lib/embeddings';
+import { EMBEDDING_DIMENSIONS, embeddingSettings, embedTexts, isEmbeddingModel, semanticVectorsFor } from '@/lib/embeddings';
 import { rankCandidates, searchHybridInMemoryCorpus, type RankedCorpusItem } from '@/lib/hybrid-search';
 import type { DocumentChunkDto } from '@/types/document';
 
@@ -111,6 +111,14 @@ test('without its model the search uses words alone and says so', async () => {
   assert.equal(result.semanticStatus, 'unavailable');
   assert.equal(result.effectiveDenseWeight, 0);
   assert.deepEqual(result.candidates.map((c) => c.chunk.id), ['c1']);
+});
+
+test('embedding models are not offered for answers', () => {
+  for (const id of ['bge-m3:latest', 'embeddinggemma:latest', 'nomic-embed-text', 'BAAI/bge-large-en', 'all-minilm']) {
+    assert.ok(isEmbeddingModel(id, undefined), id);
+  }
+  assert.ok(isEmbeddingModel('my-vectors:latest', 'my-vectors'));
+  for (const id of ['qwen2.5:7b', 'llama3.1', 'gpt-4o', 'gemma3:4b']) assert.ok(!isEmbeddingModel(id, 'bge-m3'), id);
 });
 
 // The same case with the same numbers is in backend/tests/Veritas.Core.Tests/EmbeddingTests.cs.

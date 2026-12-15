@@ -212,6 +212,7 @@ Everything is routed through the single unified gateway:
 | **Reparse API** | `POST /api/v1/documents/{id}/reparse` | Re-run XY-Cut layout parsing & warm coordinate cache |
 | **Hybrid Search RRF API** | `POST /api/v1/hybridsearch` | Dual-engine `pgvector` + BM25 `tsvector` RRF (`k=60`) with weight & doc filters |
 | **Grounded Answer API** | `POST /api/v1/answer` | Streams an answer with numbered citations from the retrieved passages |
+| **System Status API** | `GET /api/v1/system` | Engine, storage and embedding model state for the Configuration screen |
 | **Health Check** | [http://localhost:3000/health](http://localhost:3000/health) | .NET 9 runtime & database telemetry |
 
 ---
@@ -455,6 +456,7 @@ veritas/
   - [x] Day 2: Performance. `npm run eval:performance` measures both engines up to 50,000 passages. One user stays under the 140 ms p95 target at every size; vector search became exact, because the `HNSW` index missed most of the nearest passages. `43/43` xUnit + `15/15` dual parity + `30/30` unit + `58/58` Playwright E2E with and without the `.NET 9` engine.
   - [x] Day 3: Production package. `docker-compose.prod.yml` starts everything on an empty machine; `/health` now fails when the database is down. Scanned PDFs are read with OCR in both engines (`npm run eval:ocr`). Slow uploads no longer switch engines halfway. `46/46` xUnit + `15/15` dual parity + `33/33` unit + `65/65` Playwright E2E in the package. The document bar no longer hides the file name on wide screens.
   - [x] Day 4: Search by meaning. `EMBEDDING_MODEL` (recommended: `bge-m3` in Ollama) raises Recall@5 on paraphrased questions from 37.5% to 92.5% in the `.NET 9` engine and finds English passages from Azerbaijani and Russian questions. Vectors are made in the background, vectors of different models are never mixed, and the workspace says when a search used words only. `52/52` xUnit + `15/15` dual parity + `41/41` unit + `66/66` Playwright E2E with and without the model and the `.NET 9` engine.
+  - [x] Day 5: Configuration screen. It was a mock-up; now its search settings drive the Workspace and stay in the browser, the answer model is a real choice, and the screen shows the state of the embedding model, the engine and the storage (`GET /api/v1/system`, which holds no keys or addresses). `45/45` unit + `75/75` Playwright E2E in the production package.
 
 ---
 
