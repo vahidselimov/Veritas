@@ -1,0 +1,266 @@
+[
+  {
+    "passageId": "P01",
+    "claim": "Reserving too much page-locked memory leaves other programs short of physical RAM.",
+    "supported": true
+  },
+  {
+    "passageId": "P02",
+    "claim": "Because all devices share an address space, the copy direction can be worked out from the pointer.",
+    "supported": true
+  },
+  {
+    "passageId": "P03",
+    "claim": "Operations in separate CUDA streams can run at the same time.",
+    "supported": true
+  },
+  {
+    "passageId": "P05",
+    "claim": "If the resource has not changed, the server replies with status 304.",
+    "supported": true
+  },
+  {
+    "passageId": "P06",
+    "claim": "A cache has to check a response again once its age passes max-age, unless serving stale content is allowed.",
+    "supported": true
+  },
+  {
+    "passageId": "P07",
+    "claim": "Retrying a POST after a lost connection is not safe in the way that retrying a PUT is.",
+    "supported": true
+  },
+  {
+    "passageId": "P09",
+    "claim": "No committed transaction is lost in a crash, because the log reached the disk first.",
+    "supported": true
+  },
+  {
+    "passageId": "P10",
+    "claim": "Writers are not blocked by readers.",
+    "supported": true
+  },
+  {
+    "passageId": "P11",
+    "claim": "A table can keep growing when a transaction is left open for a long time.",
+    "supported": true
+  },
+  {
+    "passageId": "P12",
+    "claim": "An index-only scan needs all requested columns to be present in the index.",
+    "supported": true
+  },
+  {
+    "passageId": "P13",
+    "claim": "Reciprocal rank fusion does not need the scores of the two lists to be on the same scale.",
+    "supported": true
+  },
+  {
+    "passageId": "P15",
+    "claim": "The b parameter sets how much long documents are penalized.",
+    "supported": true
+  },
+  {
+    "passageId": "P16",
+    "claim": "Cross-encoders are too slow to score everything, so they only rescore a short list.",
+    "supported": true
+  },
+  {
+    "passageId": "P17",
+    "claim": "Randomized timeouts make it unlikely that the vote is split.",
+    "supported": true
+  },
+  {
+    "passageId": "P19",
+    "claim": "When a server joins the ring, only part of the keys have to move.",
+    "supported": true
+  },
+  {
+    "passageId": "P20",
+    "claim": "Without backpressure, queues can grow until memory is exhausted.",
+    "supported": true
+  },
+  {
+    "passageId": "P24",
+    "claim": "A page made of images with hardly any extractable text goes to OCR.",
+    "supported": true
+  },
+  {
+    "passageId": "P25",
+    "claim": "Doubling the sequence length makes self-attention about four times as expensive.",
+    "supported": true
+  },
+  {
+    "passageId": "P26",
+    "claim": "Storing weights in eight or four bits cuts memory use with little loss of accuracy.",
+    "supported": true
+  },
+  {
+    "passageId": "P30",
+    "claim": "With parameterized queries, user input is never treated as SQL code.",
+    "supported": true
+  },
+  {
+    "passageId": "P33",
+    "claim": "Grinding too finely makes coffee bitter.",
+    "supported": true
+  },
+  {
+    "passageId": "P35",
+    "claim": "Glaciers usually slide faster in summer because of melting.",
+    "supported": true
+  },
+  {
+    "passageId": "P38",
+    "claim": "Keeping a lithium battery between 20% and 80% charge slows its ageing.",
+    "supported": true
+  },
+  {
+    "passageId": "P39",
+    "claim": "Memory cells created by a vaccine can respond to a real infection within days.",
+    "supported": true
+  },
+  {
+    "passageId": "P01",
+    "claim": "Page-locked buffers can be swapped out when the system runs low on memory.",
+    "supported": false,
+    "kind": "contradiction"
+  },
+  {
+    "passageId": "P04",
+    "claim": "Each kernel launch costs several milliseconds of driver work.",
+    "supported": false,
+    "kind": "changed number"
+  },
+  {
+    "passageId": "P05",
+    "claim": "If the resource has not changed, the server replies with status 404.",
+    "supported": false,
+    "kind": "changed number"
+  },
+  {
+    "passageId": "P06",
+    "claim": "A cache may always serve a stale response without checking it again.",
+    "supported": false,
+    "kind": "contradiction"
+  },
+  {
+    "passageId": "P07",
+    "claim": "POST is idempotent, so it can be retried safely.",
+    "supported": false,
+    "kind": "contradiction"
+  },
+  {
+    "passageId": "P08",
+    "claim": "The Accept header was introduced in HTTP/1.1 in 1997.",
+    "supported": false,
+    "kind": "added fact"
+  },
+  {
+    "passageId": "P09",
+    "claim": "The data page is written to disk before the log record.",
+    "supported": false,
+    "kind": "contradiction"
+  },
+  {
+    "passageId": "P10",
+    "claim": "Readers block writers until their transaction ends.",
+    "supported": false,
+    "kind": "contradiction"
+  },
+  {
+    "passageId": "P12",
+    "claim": "An index-only scan is always ten times faster than a normal index scan.",
+    "supported": false,
+    "kind": "added fact"
+  },
+  {
+    "passageId": "P13",
+    "claim": "Reciprocal rank fusion normalizes the raw scores before adding them.",
+    "supported": false,
+    "kind": "contradiction"
+  },
+  {
+    "passageId": "P14",
+    "claim": "An HNSW search starts in the dense bottom layer and moves up.",
+    "supported": false,
+    "kind": "contradiction"
+  },
+  {
+    "passageId": "P16",
+    "claim": "A cross-encoder is fast enough to score the whole collection.",
+    "supported": false,
+    "kind": "contradiction"
+  },
+  {
+    "passageId": "P17",
+    "claim": "Raft was designed by Diego Ongaro and John Ousterhout at Stanford.",
+    "supported": false,
+    "kind": "added fact"
+  },
+  {
+    "passageId": "P18",
+    "claim": "Read and write quorums overlap when R plus W is smaller than N.",
+    "supported": false,
+    "kind": "contradiction"
+  },
+  {
+    "passageId": "P19",
+    "claim": "Adding a server moves every key on the ring.",
+    "supported": false,
+    "kind": "contradiction"
+  },
+  {
+    "passageId": "P23",
+    "claim": "The precise but expensive second step of search is mapping the glyph back to separate letters.",
+    "supported": false,
+    "kind": "misapplied"
+  },
+  {
+    "passageId": "P25",
+    "claim": "The cost of self-attention grows linearly with the sequence length.",
+    "supported": false,
+    "kind": "contradiction"
+  },
+  {
+    "passageId": "P26",
+    "claim": "Quantization to four bits is done with the GPTQ algorithm.",
+    "supported": false,
+    "kind": "added fact"
+  },
+  {
+    "passageId": "P28",
+    "claim": "Grounded generation completely eliminates hallucinations in every model.",
+    "supported": false,
+    "kind": "overstated"
+  },
+  {
+    "passageId": "P31",
+    "claim": "Passwords should be stored with MD5 because it is fast.",
+    "supported": false,
+    "kind": "contradiction"
+  },
+  {
+    "passageId": "P33",
+    "claim": "Water between 70 and 80 degrees extracts coffee evenly.",
+    "supported": false,
+    "kind": "changed number"
+  },
+  {
+    "passageId": "P34",
+    "claim": "A night in the refrigerator makes the bread taste milder.",
+    "supported": false,
+    "kind": "contradiction"
+  },
+  {
+    "passageId": "P36",
+    "claim": "Bleached corals always recover within one year.",
+    "supported": false,
+    "kind": "added fact"
+  },
+  {
+    "passageId": "P39",
+    "claim": "A vaccine gives the patient antibodies taken from another person.",
+    "supported": false,
+    "kind": "contradiction"
+  }
+]

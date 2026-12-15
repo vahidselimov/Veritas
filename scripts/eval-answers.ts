@@ -11,18 +11,14 @@ interface GoldenSet {
 }
 
 const APP = process.env.APP_URL || 'http://localhost:3000';
-const ANSWERABLE = 24;
-const UNANSWERABLE = 12;
 const SOURCES = 5;
 
 async function main() {
   const golden = JSON.parse(await readFile('evals/golden-set.json', 'utf8')) as GoldenSet;
-  const step = Math.floor(golden.questions.length / ANSWERABLE);
-  const cases = golden.questions
-    .filter((_, i) => i % step === 0)
-    .slice(0, ANSWERABLE)
-    .flatMap((q, i) => (i % 2 === 0 ? [{ q, answerable: true }, { q, answerable: false }] : [{ q, answerable: true }]))
-    .filter((c, i, all) => c.answerable || all.slice(0, i).filter((x) => !x.answerable).length < UNANSWERABLE);
+  // Questions come in keyword/paraphrase pairs; every other pair is also asked without its passage.
+  const cases = golden.questions.flatMap((q, i) =>
+    i % 4 < 2 ? [{ q, answerable: true }, { q, answerable: false }] : [{ q, answerable: true }]
+  );
 
   const rows = [];
   let model = '';
@@ -58,6 +54,7 @@ async function main() {
       cited: cited.length,
       invalid: written.filter((w) => w < 1 || w > passages.length).length,
       seconds: Number(seconds.toFixed(1)),
+      passageIds: passages.map((p) => p.id),
       answer,
     });
     console.log(`${n + 1}/${cases.length} ${q.id} answerable=${answerable} cited=[${cited}] ${seconds.toFixed(1)}s`);

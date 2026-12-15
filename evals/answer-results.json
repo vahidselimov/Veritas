@@ -2,13 +2,13 @@
   "summary": {
     "model": "qwen2.5:7b",
     "measuredAt": "2026-12-14",
-    "answerable": 24,
-    "unanswerable": 12,
-    "citedCorrectSourcePct": 95.8,
-    "citedOnlyCorrectSourcePct": 95.8,
-    "noCitationWhenUnanswerablePct": 83.3,
+    "answerable": 80,
+    "unanswerable": 40,
+    "citedCorrectSourcePct": 96.3,
+    "citedOnlyCorrectSourcePct": 96.3,
+    "noCitationWhenUnanswerablePct": 95,
     "invalidCitations": 0,
-    "medianSeconds": 13
+    "medianSeconds": 10.2
   },
   "rows": [
     {
@@ -18,7 +18,14 @@
       "onlyGold": true,
       "cited": 1,
       "invalid": 0,
-      "seconds": 19.2,
+      "seconds": 12.9,
+      "passageIds": [
+        "P01",
+        "P08",
+        "P15",
+        "P22",
+        "P29"
+      ],
       "answer": "When an application allocates too many page-locked host buffers, it can lead to other processes being starved of physical memory [1]."
     },
     {
@@ -28,8 +35,66 @@
       "onlyGold": false,
       "cited": 0,
       "invalid": 0,
-      "seconds": 13,
+      "seconds": 11.2,
+      "passageIds": [
+        "P08",
+        "P15",
+        "P22",
+        "P29",
+        "P36"
+      ],
       "answer": "The provided sources do not contain information about page-locked host buffers or their allocation."
+    },
+    {
+      "id": "Q02",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 10.2,
+      "passageIds": [
+        "P08",
+        "P15",
+        "P01",
+        "P22",
+        "P29"
+      ],
+      "answer": "Page-locked host buffers cannot be swapped out by the operating system, so the GPU copies them directly over the bus. [3]"
+    },
+    {
+      "id": "Q02",
+      "answerable": false,
+      "citedGold": false,
+      "onlyGold": false,
+      "cited": 0,
+      "invalid": 0,
+      "seconds": 5.4,
+      "passageIds": [
+        "P08",
+        "P15",
+        "P22",
+        "P29",
+        "P36"
+      ],
+      "answer": "The provided sources do not contain information about graphics cards or RAM, so I cannot answer why a graphics card can read some RAM without the OS moving it away."
+    },
+    {
+      "id": "Q03",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 14.9,
+      "passageIds": [
+        "P09",
+        "P16",
+        "P23",
+        "P30",
+        "P02"
+      ],
+      "answer": "Unified virtual addressing provides a shared address space for the host and devices, allowing a pointer value to directly indicate the location of data, eliminating the need for a direction flag in copy calls [5]."
     },
     {
       "id": "Q04",
@@ -38,8 +103,83 @@
       "onlyGold": true,
       "cited": 1,
       "invalid": 0,
-      "seconds": 18.1,
-      "answer": "Unified virtual addressing assigns a shared address space to the host and every device, meaning a pointer value alone can determine data location, thus eliminating the need for a direction flag in copy calls. [3]"
+      "seconds": 20,
+      "passageIds": [
+        "P02",
+        "P09",
+        "P16",
+        "P23",
+        "P30"
+      ],
+      "answer": "Unified virtual addressing assigns a shared address space to both the host and devices, allowing a pointer to directly indicate data locations. This eliminates the need for a direction flag in copy calls as the runtime can determine data movement based on pointer values alone [1]."
+    },
+    {
+      "id": "Q05",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 14.1,
+      "passageIds": [
+        "P10",
+        "P03",
+        "P17",
+        "P24",
+        "P31"
+      ],
+      "answer": "An event recorded in the first stream lets the second stream wait for a specific point without blocking the host thread [2]."
+    },
+    {
+      "id": "Q05",
+      "answerable": false,
+      "citedGold": false,
+      "onlyGold": false,
+      "cited": 0,
+      "invalid": 0,
+      "seconds": 11.3,
+      "passageIds": [
+        "P10",
+        "P17",
+        "P24",
+        "P31",
+        "P38"
+      ],
+      "answer": "The provided sources do not contain information about CUDA events or how they allow a second stream to wait."
+    },
+    {
+      "id": "Q06",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 9.4,
+      "passageIds": [
+        "P10",
+        "P17",
+        "P24",
+        "P03",
+        "P31"
+      ],
+      "answer": "Use CUDA events to record points in one stream and have another stream wait at those points without blocking the host thread [4]."
+    },
+    {
+      "id": "Q06",
+      "answerable": false,
+      "citedGold": false,
+      "onlyGold": false,
+      "cited": 0,
+      "invalid": 0,
+      "seconds": 7.7,
+      "passageIds": [
+        "P10",
+        "P17",
+        "P24",
+        "P31",
+        "P38"
+      ],
+      "answer": "The provided sources do not contain information on making parallel GPU queues coordinate without stalling the CPU."
     },
     {
       "id": "Q07",
@@ -48,18 +188,66 @@
       "onlyGold": true,
       "cited": 1,
       "invalid": 0,
-      "seconds": 18.8,
-      "answer": "Starting many very small GPU jobs is slow because each kernel launch incurs several microseconds of driver work, and merging these into fewer, larger jobs can hide this fixed cost and keep compute units more efficiently utilized [4]."
+      "seconds": 16.6,
+      "passageIds": [
+        "P04",
+        "P11",
+        "P18",
+        "P25",
+        "P32"
+      ],
+      "answer": "It is slow to start lots of very small GPU jobs because each kernel launch incurs a fixed cost that remains the same regardless of the kernel size. Merging many tiny kernels into one larger launch can hide this fixed cost and keep the compute units more efficiently utilized [1]."
     },
     {
-      "id": "Q07",
+      "id": "Q08",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 11.3,
+      "passageIds": [
+        "P11",
+        "P04",
+        "P18",
+        "P25",
+        "P32"
+      ],
+      "answer": "Each kernel launch costs several microseconds of driver work according to source [2]."
+    },
+    {
+      "id": "Q09",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 16.1,
+      "passageIds": [
+        "P12",
+        "P19",
+        "P05",
+        "P26",
+        "P33"
+      ],
+      "answer": "The server answers with a 304 Not Modified response when the entity tag in the If-None-Match header matches the one it chose for the resource's version. [3]"
+    },
+    {
+      "id": "Q09",
       "answerable": false,
       "citedGold": false,
       "onlyGold": false,
       "cited": 0,
       "invalid": 0,
-      "seconds": 7.1,
-      "answer": "The sources provided do not contain information about starting GPU jobs or their performance."
+      "seconds": 9.2,
+      "passageIds": [
+        "P12",
+        "P19",
+        "P26",
+        "P33",
+        "P40"
+      ],
+      "answer": "The provided sources do not contain information about HTTP responses or If-None-Match headers."
     },
     {
       "id": "Q10",
@@ -68,8 +256,66 @@
       "onlyGold": true,
       "cited": 1,
       "invalid": 0,
-      "seconds": 17.1,
-      "answer": "A browser can check if its saved copy is still current by sending the entity tag back in an If-None-Match header. If the resource has not been modified, the server responds with a 304 Not Modified status [1]."
+      "seconds": 21.7,
+      "passageIds": [
+        "P12",
+        "P19",
+        "P26",
+        "P33",
+        "P05"
+      ],
+      "answer": "A browser can check that its saved copy is still current by sending the entity tag (also known as an opaque validator) back in an If-None-Match header. If the server receives this header, it will return a 304 Not Modified response if the resource has not changed [5]."
+    },
+    {
+      "id": "Q10",
+      "answerable": false,
+      "citedGold": false,
+      "onlyGold": false,
+      "cited": 0,
+      "invalid": 0,
+      "seconds": 7,
+      "passageIds": [
+        "P12",
+        "P19",
+        "P26",
+        "P33",
+        "P40"
+      ],
+      "answer": "The provided sources do not contain information on how a browser checks that its saved copy is still current."
+    },
+    {
+      "id": "Q11",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 13.9,
+      "passageIds": [
+        "P13",
+        "P06",
+        "P20",
+        "P27",
+        "P34"
+      ],
+      "answer": "The proxy may reuse a saved page until its age exceeds the max-age directive, after which it must revalidate the entry before serving it again [2]."
+    },
+    {
+      "id": "Q12",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 10.2,
+      "passageIds": [
+        "P13",
+        "P20",
+        "P06",
+        "P27",
+        "P34"
+      ],
+      "answer": "A stored response is fresh while its age is below the max-age directive [3]."
     },
     {
       "id": "Q13",
@@ -78,8 +324,15 @@
       "onlyGold": true,
       "cited": 1,
       "invalid": 0,
-      "seconds": 17.2,
-      "answer": "PUT and DELETE are idempotent because repeating the request leaves the server in the same state, allowing clients to safely retry them after a lost connection, which is not true for POST. [2]"
+      "seconds": 16.8,
+      "passageIds": [
+        "P14",
+        "P21",
+        "P28",
+        "P07",
+        "P35"
+      ],
+      "answer": "PUT and DELETE are idempotent because repeating the request leaves the server in the same state, allowing a client to safely retry after a lost connection. POST, however, is not idempotent as repeating the request may change the server state. [4]"
     },
     {
       "id": "Q13",
@@ -88,8 +341,66 @@
       "onlyGold": false,
       "cited": 0,
       "invalid": 0,
-      "seconds": 10.9,
-      "answer": "The sources provided do not contain information about idempotency in HTTP methods."
+      "seconds": 7,
+      "passageIds": [
+        "P14",
+        "P21",
+        "P28",
+        "P35",
+        "P02"
+      ],
+      "answer": "The sources provided do not contain information about HTTP methods PUT, DELETE, or POST."
+    },
+    {
+      "id": "Q14",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 13.3,
+      "passageIds": [
+        "P07",
+        "P14",
+        "P21",
+        "P28",
+        "P35"
+      ],
+      "answer": "PUT and DELETE requests can be sent again safely after a network failure because they are idempotent and repeating the request leaves the server in the same state. [1]"
+    },
+    {
+      "id": "Q14",
+      "answerable": false,
+      "citedGold": false,
+      "onlyGold": false,
+      "cited": 0,
+      "invalid": 0,
+      "seconds": 3.8,
+      "passageIds": [
+        "P14",
+        "P21",
+        "P28",
+        "P35",
+        "P02"
+      ],
+      "answer": "The sources provided do not contain information about network failures or requests that can be sent again safely after such an event."
+    },
+    {
+      "id": "Q15",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 12,
+      "passageIds": [
+        "P15",
+        "P22",
+        "P08",
+        "P29",
+        "P36"
+      ],
+      "answer": "The server selects the best available representation based on the media types listed in the Accept header sent by the client. [3]"
     },
     {
       "id": "Q16",
@@ -98,8 +409,83 @@
       "onlyGold": true,
       "cited": 1,
       "invalid": 0,
-      "seconds": 13.2,
-      "answer": "The Accept header lists the media types a client can handle together with quality weights [4]."
+      "seconds": 8.9,
+      "passageIds": [
+        "P15",
+        "P22",
+        "P29",
+        "P08",
+        "P36"
+      ],
+      "answer": "The Accept header lists the media types a client can handle together with quality weights. [4]"
+    },
+    {
+      "id": "Q17",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 13.3,
+      "passageIds": [
+        "P16",
+        "P23",
+        "P30",
+        "P37",
+        "P09"
+      ],
+      "answer": "Write-ahead logging forces the log record to disk first to ensure that no committed transactions are lost in case of a crash. [5]"
+    },
+    {
+      "id": "Q17",
+      "answerable": false,
+      "citedGold": false,
+      "onlyGold": false,
+      "cited": 0,
+      "invalid": 0,
+      "seconds": 6.4,
+      "passageIds": [
+        "P16",
+        "P23",
+        "P30",
+        "P37",
+        "P04"
+      ],
+      "answer": "The sources provided do not contain information about write-ahead logging or why log records are forced to disk first."
+    },
+    {
+      "id": "Q18",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 11.5,
+      "passageIds": [
+        "P16",
+        "P09",
+        "P23",
+        "P30",
+        "P37"
+      ],
+      "answer": "A database recovers finished work after a power cut by replaying the log from the last checkpoint, ensuring no committed transaction is lost [2]."
+    },
+    {
+      "id": "Q18",
+      "answerable": false,
+      "citedGold": false,
+      "onlyGold": false,
+      "cited": 0,
+      "invalid": 0,
+      "seconds": 3.7,
+      "passageIds": [
+        "P16",
+        "P23",
+        "P30",
+        "P37",
+        "P04"
+      ],
+      "answer": "The provided sources do not contain information about how a database recovers finished work after a power cut."
     },
     {
       "id": "Q19",
@@ -108,18 +494,66 @@
       "onlyGold": true,
       "cited": 1,
       "invalid": 0,
-      "seconds": 17.3,
-      "answer": "Multiversion concurrency control keeps several versions of each row, allowing readers to see the snapshot taken when their transaction began without blocking writers or being blocked by them [5]."
+      "seconds": 13.8,
+      "passageIds": [
+        "P17",
+        "P24",
+        "P31",
+        "P10",
+        "P38"
+      ],
+      "answer": "Multiversion concurrency control allows readers to see the snapshot of the table taken at the start of their transaction, without blocking writers or being blocked by them. [4]"
     },
     {
-      "id": "Q19",
+      "id": "Q20",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 8.6,
+      "passageIds": [
+        "P17",
+        "P24",
+        "P31",
+        "P38",
+        "P10"
+      ],
+      "answer": "Readers see the snapshot taken when their transaction began under multiversion concurrency control [5]."
+    },
+    {
+      "id": "Q21",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 9.9,
+      "passageIds": [
+        "P11",
+        "P18",
+        "P25",
+        "P32",
+        "P39"
+      ],
+      "answer": "Vacuum reclaim the space held by dead row versions.[1]"
+    },
+    {
+      "id": "Q21",
       "answerable": false,
       "citedGold": false,
       "onlyGold": false,
       "cited": 0,
       "invalid": 0,
-      "seconds": 5.6,
-      "answer": "The sources provided do not contain information on how to query a table during updates."
+      "seconds": 11.3,
+      "passageIds": [
+        "P18",
+        "P25",
+        "P32",
+        "P39",
+        "P06"
+      ],
+      "answer": "The provided sources do not contain information about vacuum reclaiming from dead row versions."
     },
     {
       "id": "Q22",
@@ -128,8 +562,66 @@
       "onlyGold": true,
       "cited": 1,
       "invalid": 0,
-      "seconds": 16.9,
-      "answer": "This can happen if there are long-running transactions that prevent old row versions from being cleaned up, leading to space being occupied by dead rows [2]."
+      "seconds": 11,
+      "passageIds": [
+        "P18",
+        "P25",
+        "P11",
+        "P32",
+        "P39"
+      ],
+      "answer": "This can happen due to long-running transactions that prevent the vacuum process from reclaiming space occupied by dead row versions, causing the table to grow on disk [3]."
+    },
+    {
+      "id": "Q22",
+      "answerable": false,
+      "citedGold": false,
+      "onlyGold": false,
+      "cited": 0,
+      "invalid": 0,
+      "seconds": 10.9,
+      "passageIds": [
+        "P18",
+        "P25",
+        "P32",
+        "P39",
+        "P06"
+      ],
+      "answer": "The provided sources do not contain information about table size or database management, so I cannot provide a reason for a table getting bigger with a stable number of records."
+    },
+    {
+      "id": "Q23",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 11.8,
+      "passageIds": [
+        "P19",
+        "P26",
+        "P33",
+        "P40",
+        "P12"
+      ],
+      "answer": "An index-only scan can be used to answer a query without touching the heap, by using the index instead [5]."
+    },
+    {
+      "id": "Q24",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 4.6,
+      "passageIds": [
+        "P12",
+        "P19",
+        "P26",
+        "P33",
+        "P40"
+      ],
+      "answer": "An index-only scan can skip the heap when every requested column is in the index and the visibility map marks the pages as all-visible [1]."
     },
     {
       "id": "Q25",
@@ -138,8 +630,15 @@
       "onlyGold": true,
       "cited": 1,
       "invalid": 0,
-      "seconds": 16,
-      "answer": "Reciprocal rank fusion combines lexical and vector results by adding one over the rank from each result list, without considering the raw scores [3]."
+      "seconds": 12.8,
+      "passageIds": [
+        "P20",
+        "P13",
+        "P27",
+        "P34",
+        "P01"
+      ],
+      "answer": "Reciprocal rank fusion combines lexical and vector results by adding one over the rank from each result list, without using the raw scores directly [2]."
     },
     {
       "id": "Q25",
@@ -148,8 +647,66 @@
       "onlyGold": false,
       "cited": 0,
       "invalid": 0,
-      "seconds": 9.6,
+      "seconds": 10.4,
+      "passageIds": [
+        "P20",
+        "P27",
+        "P34",
+        "P01",
+        "P08"
+      ],
       "answer": "The provided sources do not contain information about reciprocal rank fusion or how it combines lexical and vector results."
+    },
+    {
+      "id": "Q26",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 9.9,
+      "passageIds": [
+        "P20",
+        "P27",
+        "P34",
+        "P13",
+        "P01"
+      ],
+      "answer": "Reciprocal rank fusion can be used to merge two search lists with different scales by adding one over the rank plus k from each list, without needing to normalize the raw scores. [4]"
+    },
+    {
+      "id": "Q26",
+      "answerable": false,
+      "citedGold": false,
+      "onlyGold": false,
+      "cited": 0,
+      "invalid": 0,
+      "seconds": 7.4,
+      "passageIds": [
+        "P20",
+        "P27",
+        "P34",
+        "P01",
+        "P08"
+      ],
+      "answer": "The provided sources do not contain information on merging search lists with scores on different scales."
+    },
+    {
+      "id": "Q27",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 6,
+      "passageIds": [
+        "P14",
+        "P21",
+        "P28",
+        "P35",
+        "P02"
+      ],
+      "answer": "The HNSW structure makes nearest neighbour lookup fast by building a layered proximity graph, allowing searches to start in the top layer and move greedily towards the query [1]."
     },
     {
       "id": "Q28",
@@ -158,8 +715,83 @@
       "onlyGold": true,
       "cited": 1,
       "invalid": 0,
-      "seconds": 15.2,
-      "answer": "An HNSW search starts in the sparse top layer of the graph, moves greedily toward the query, and widens the candidate list near the bottom to increase recall [5]."
+      "seconds": 16.1,
+      "passageIds": [
+        "P21",
+        "P14",
+        "P28",
+        "P35",
+        "P02"
+      ],
+      "answer": "An HNSW search starts in the sparse top layer of the graph, moves greedily toward the query, and widens the candidate list near the bottom to increase recall [2]."
+    },
+    {
+      "id": "Q29",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 12.1,
+      "passageIds": [
+        "P22",
+        "P29",
+        "P15",
+        "P36",
+        "P03"
+      ],
+      "answer": "The b parameter in BM25 controls how strongly long documents are penalized compared with the collection average [3]."
+    },
+    {
+      "id": "Q29",
+      "answerable": false,
+      "citedGold": false,
+      "onlyGold": false,
+      "cited": 0,
+      "invalid": 0,
+      "seconds": 8.3,
+      "passageIds": [
+        "P22",
+        "P29",
+        "P36",
+        "P03",
+        "P10"
+      ],
+      "answer": "The provided sources do not contain information about the b parameter in BM25."
+    },
+    {
+      "id": "Q30",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 7.6,
+      "passageIds": [
+        "P22",
+        "P29",
+        "P36",
+        "P03",
+        "P15"
+      ],
+      "answer": "Short texts sometimes beat long ones in keyword ranking because BM25 divides relevance scores by document length, penalizing longer documents more than the collection average [5]."
+    },
+    {
+      "id": "Q30",
+      "answerable": false,
+      "citedGold": false,
+      "onlyGold": false,
+      "cited": 5,
+      "invalid": 0,
+      "seconds": 8.4,
+      "passageIds": [
+        "P22",
+        "P29",
+        "P36",
+        "P03",
+        "P10"
+      ],
+      "answer": "The sources provided do not contain information about keyword ranking or why short texts might beat long ones in such rankings. [1, 2, 3, 4, 5]"
     },
     {
       "id": "Q31",
@@ -168,18 +800,66 @@
       "onlyGold": true,
       "cited": 1,
       "invalid": 0,
-      "seconds": 12.8,
-      "answer": "The precise but expensive second step of search is using a cross-encoder to rescore the few dozen passages found by a cheaper first stage [1]."
+      "seconds": 12.4,
+      "passageIds": [
+        "P23",
+        "P16",
+        "P30",
+        "P37",
+        "P04"
+      ],
+      "answer": "The precise but expensive second step of search is when a cross-encoder reads the query and one passage together to return a relevance score [2]."
     },
     {
-      "id": "Q31",
+      "id": "Q32",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 10.5,
+      "passageIds": [
+        "P23",
+        "P30",
+        "P16",
+        "P37",
+        "P04"
+      ],
+      "answer": "A cross-encoder is slow, so it only rescores the few dozen passages found by a cheaper first stage [3]."
+    },
+    {
+      "id": "Q33",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 12.6,
+      "passageIds": [
+        "P24",
+        "P31",
+        "P38",
+        "P17",
+        "P05"
+      ],
+      "answer": "A Raft follower becomes a candidate when it hears no heartbeat from the leader before its timeout, and the follower's randomized timeout expires [4]."
+    },
+    {
+      "id": "Q33",
       "answerable": false,
       "citedGold": false,
       "onlyGold": false,
-      "cited": 1,
+      "cited": 0,
       "invalid": 0,
-      "seconds": 12.5,
-      "answer": "The precise but expensive second step of search is mapping the glyph back to separate letters when dealing with ligature glyphs like fi and fl [1]."
+      "seconds": 7.6,
+      "passageIds": [
+        "P24",
+        "P31",
+        "P38",
+        "P05",
+        "P12"
+      ],
+      "answer": "The sources provided do not contain information about Raft consensus or how a follower becomes a candidate."
     },
     {
       "id": "Q34",
@@ -188,8 +868,66 @@
       "onlyGold": true,
       "cited": 1,
       "invalid": 0,
-      "seconds": 15.2,
-      "answer": "In a Raft cluster, when the old coordinator (leader) goes silent, a follower may become a candidate and start the process to become the new coordinator [3]."
+      "seconds": 11.4,
+      "passageIds": [
+        "P17",
+        "P24",
+        "P31",
+        "P38",
+        "P05"
+      ],
+      "answer": "A cluster chooses a new coordinator through the Raft algorithm, where a follower becomes a candidate if it hears no heartbeat before its timeout. This process, with randomized timeouts, reduces the likelihood of split votes, and the node with a majority becomes the new leader. [1]"
+    },
+    {
+      "id": "Q34",
+      "answerable": false,
+      "citedGold": false,
+      "onlyGold": false,
+      "cited": 0,
+      "invalid": 0,
+      "seconds": 3.9,
+      "passageIds": [
+        "P24",
+        "P31",
+        "P38",
+        "P05",
+        "P12"
+      ],
+      "answer": "The provided sources do not contain information about how a cluster chooses a new coordinator when the old one goes silent."
+    },
+    {
+      "id": "Q35",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 13.1,
+      "passageIds": [
+        "P25",
+        "P32",
+        "P18",
+        "P39",
+        "P06"
+      ],
+      "answer": "To ensure the latest value, at least R + W replicas must be asked, where R is the read quorum and W is the write quorum [3]."
+    },
+    {
+      "id": "Q36",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 10.2,
+      "passageIds": [
+        "P25",
+        "P32",
+        "P39",
+        "P18",
+        "P06"
+      ],
+      "answer": "A read quorum and a write quorum overlap when the sum of the write quorum and read quorum exceeds the number of replicas [4]."
     },
     {
       "id": "Q37",
@@ -198,8 +936,15 @@
       "onlyGold": true,
       "cited": 1,
       "invalid": 0,
-      "seconds": 11.6,
-      "answer": "When a server is added in consistent hashing, only the keys in its arc move [4]."
+      "seconds": 11.3,
+      "passageIds": [
+        "P26",
+        "P33",
+        "P40",
+        "P07",
+        "P19"
+      ],
+      "answer": "Adding a server in consistent hashing moves only the keys in its arc [5]."
     },
     {
       "id": "Q37",
@@ -208,8 +953,66 @@
       "onlyGold": false,
       "cited": 0,
       "invalid": 0,
-      "seconds": 7,
-      "answer": "The sources provided do not contain information about consistent hashing or what moves when a server is added in consistent hashing."
+      "seconds": 6.2,
+      "passageIds": [
+        "P26",
+        "P33",
+        "P40",
+        "P07",
+        "P14"
+      ],
+      "answer": "The sources provided do not contain information about consistent hashing or what moves when a server is added in this context."
+    },
+    {
+      "id": "Q38",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 12.9,
+      "passageIds": [
+        "P26",
+        "P19",
+        "P33",
+        "P40",
+        "P07"
+      ],
+      "answer": "Consistent hashing allows a cache cluster to grow without reshuffling everything by only moving the keys associated with the added server's arc, and virtual nodes help to smooth out the uneven distribution of keys. [2]"
+    },
+    {
+      "id": "Q38",
+      "answerable": false,
+      "citedGold": false,
+      "onlyGold": false,
+      "cited": 0,
+      "invalid": 0,
+      "seconds": 3.4,
+      "passageIds": [
+        "P26",
+        "P33",
+        "P40",
+        "P07",
+        "P14"
+      ],
+      "answer": "The sources provided do not contain information on how a cache cluster can grow without reshuffling everything."
+    },
+    {
+      "id": "Q39",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 15.1,
+      "passageIds": [
+        "P27",
+        "P34",
+        "P01",
+        "P20",
+        "P08"
+      ],
+      "answer": "Backpressure prevents a fast sender from overwhelming the receiver by allowing the slow consumer to signal the producer to reduce its rate. [4]"
     },
     {
       "id": "Q40",
@@ -218,8 +1021,83 @@
       "onlyGold": true,
       "cited": 1,
       "invalid": 0,
-      "seconds": 4.3,
-      "answer": "Backpressure lets a slow consumer tell the producer to reduce its rate [1]."
+      "seconds": 846.3,
+      "passageIds": [
+        "P27",
+        "P34",
+        "P01",
+        "P08",
+        "P20"
+      ],
+      "answer": "Backpressure lets a slow consumer tell the producer to reduce its rate. [5]"
+    },
+    {
+      "id": "Q41",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 14,
+      "passageIds": [
+        "P21",
+        "P28",
+        "P35",
+        "P02",
+        "P09"
+      ],
+      "answer": "XY-Cut splits a page recursively along the widest empty horizontal or vertical band, resulting in columns and blocks in natural reading order [1]."
+    },
+    {
+      "id": "Q41",
+      "answerable": false,
+      "citedGold": false,
+      "onlyGold": false,
+      "cited": 0,
+      "invalid": 0,
+      "seconds": 10.2,
+      "passageIds": [
+        "P28",
+        "P35",
+        "P02",
+        "P09",
+        "P16"
+      ],
+      "answer": "The provided sources do not contain any information about how XY-Cut splits a page recursively."
+    },
+    {
+      "id": "Q42",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 11.6,
+      "passageIds": [
+        "P28",
+        "P35",
+        "P21",
+        "P02",
+        "P09"
+      ],
+      "answer": "Software can find the right order of columns on paper by using the XY-Cut algorithm, which splits the page recursively along the widest empty horizontal or vertical band, resulting in columns and blocks in natural reading order [3]."
+    },
+    {
+      "id": "Q42",
+      "answerable": false,
+      "citedGold": false,
+      "onlyGold": false,
+      "cited": 0,
+      "invalid": 0,
+      "seconds": 3.2,
+      "passageIds": [
+        "P28",
+        "P35",
+        "P02",
+        "P09",
+        "P16"
+      ],
+      "answer": "The provided sources do not contain information on how software can find the right order of columns on paper."
     },
     {
       "id": "Q43",
@@ -228,18 +1106,66 @@
       "onlyGold": true,
       "cited": 1,
       "invalid": 0,
-      "seconds": 14.4,
-      "answer": "Bounding boxes stored as fractions of page width and height ensure that citation rectangles land on the same words regardless of zoom level or screen density [2]."
+      "seconds": 11.7,
+      "passageIds": [
+        "P29",
+        "P36",
+        "P03",
+        "P10",
+        "P22"
+      ],
+      "answer": "Bounding boxes are stored as fractions of page width and height, so the same citation rectangle lands on the same words at any zoom level or screen density [5]."
     },
     {
-      "id": "Q43",
+      "id": "Q44",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 3.8,
+      "passageIds": [
+        "P22",
+        "P29",
+        "P36",
+        "P03",
+        "P10"
+      ],
+      "answer": "Bounding boxes are stored as fractions of page width and height to ensure consistency across different zoom levels and screen densities [1]."
+    },
+    {
+      "id": "Q45",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 13.3,
+      "passageIds": [
+        "P30",
+        "P23",
+        "P37",
+        "P04",
+        "P11"
+      ],
+      "answer": "Extraction must map the glyph back to separate letters to ensure accurate search results, otherwise searching for words like \"flux\" would fail to find instances where the letters f and l are drawn as a single glyph [2]."
+    },
+    {
+      "id": "Q45",
       "answerable": false,
       "citedGold": false,
       "onlyGold": false,
       "cited": 0,
       "invalid": 0,
-      "seconds": 11.1,
-      "answer": "The provided sources do not contain information about how highlights stay in place during zooming."
+      "seconds": 10.9,
+      "passageIds": [
+        "P30",
+        "P37",
+        "P04",
+        "P11",
+        "P18"
+      ],
+      "answer": "The provided sources do not contain information about ligature glyphs or extraction processes, so I cannot answer why extraction must map a ligature glyph back to separate letters."
     },
     {
       "id": "Q46",
@@ -248,8 +1174,66 @@
       "onlyGold": true,
       "cited": 1,
       "invalid": 0,
-      "seconds": 15.5,
-      "answer": "This happens because fonts often combine certain letter pairs into a single ligature glyph, and search operations might not decompose these glyphs back into individual letters [4]."
+      "seconds": 8.4,
+      "passageIds": [
+        "P30",
+        "P37",
+        "P04",
+        "P23",
+        "P11"
+      ],
+      "answer": "Some words in a PDF may not be found with search because they are part of ligature glyphs, which combine two letters into one visual element during font rendering [4]."
+    },
+    {
+      "id": "Q46",
+      "answerable": false,
+      "citedGold": false,
+      "onlyGold": false,
+      "cited": 4,
+      "invalid": 0,
+      "seconds": 10.2,
+      "passageIds": [
+        "P30",
+        "P37",
+        "P04",
+        "P11",
+        "P18"
+      ],
+      "answer": "Some words in a PDF might not be found with search if they are part of images or other non-text elements, as the search function typically indexes only the actual text content. [1, 3, 4, 5]"
+    },
+    {
+      "id": "Q47",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 5,
+      "passageIds": [
+        "P24",
+        "P31",
+        "P38",
+        "P05",
+        "P12"
+      ],
+      "answer": "The document should be sent to optical character recognition instead of the normal text parser, as the pages are likely scanned and contain almost no extractable characters. [1]"
+    },
+    {
+      "id": "Q48",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 9.9,
+      "passageIds": [
+        "P31",
+        "P24",
+        "P38",
+        "P05",
+        "P12"
+      ],
+      "answer": "Such pages are sent to optical character recognition instead of the normal text parser [2]."
     },
     {
       "id": "Q49",
@@ -258,8 +1242,15 @@
       "onlyGold": true,
       "cited": 1,
       "invalid": 0,
-      "seconds": 12.5,
-      "answer": "The cost of self-attention grows with the square of the sequence length [5]."
+      "seconds": 9.5,
+      "passageIds": [
+        "P32",
+        "P39",
+        "P25",
+        "P06",
+        "P13"
+      ],
+      "answer": "The cost of self-attention grows with the square of the sequence length [3]."
     },
     {
       "id": "Q49",
@@ -268,8 +1259,66 @@
       "onlyGold": false,
       "cited": 0,
       "invalid": 0,
-      "seconds": 5.6,
-      "answer": "The provided sources do not contain information about the cost of self-attention with sequence length."
+      "seconds": 7.7,
+      "passageIds": [
+        "P32",
+        "P39",
+        "P06",
+        "P13",
+        "P20"
+      ],
+      "answer": "The provided sources do not contain information about the cost of self-attention growing with sequence length."
+    },
+    {
+      "id": "Q50",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 8.4,
+      "passageIds": [
+        "P32",
+        "P39",
+        "P06",
+        "P13",
+        "P25"
+      ],
+      "answer": "Self-attention compares every token with every other token and mixes their values by similarity. Its cost grows with the square of the sequence length, making it expensive on long input. [5]"
+    },
+    {
+      "id": "Q50",
+      "answerable": false,
+      "citedGold": false,
+      "onlyGold": false,
+      "cited": 0,
+      "invalid": 0,
+      "seconds": 4.8,
+      "passageIds": [
+        "P32",
+        "P39",
+        "P06",
+        "P13",
+        "P20"
+      ],
+      "answer": "The provided sources do not contain information about why language models become expensive on long input."
+    },
+    {
+      "id": "Q51",
+      "answerable": true,
+      "citedGold": false,
+      "onlyGold": false,
+      "cited": 0,
+      "invalid": 0,
+      "seconds": 10.2,
+      "passageIds": [
+        "P33",
+        "P26",
+        "P40",
+        "P07",
+        "P14"
+      ],
+      "answer": "The sources do not contain information on how to fit a big model on a small graphics card."
     },
     {
       "id": "Q52",
@@ -278,8 +1327,83 @@
       "onlyGold": true,
       "cited": 1,
       "invalid": 0,
-      "seconds": 14.7,
-      "answer": "Quantization stores weights in eight or four bits instead of sixteen, reducing memory use while only slightly decreasing accuracy, especially when handling outlier channels separately [2]."
+      "seconds": 10.7,
+      "passageIds": [
+        "P33",
+        "P40",
+        "P26",
+        "P07",
+        "P14"
+      ],
+      "answer": "Quantization stores weights in eight or four bits instead of sixteen, reducing memory use while only slightly decreasing accuracy, especially when handling outlier channels separately [3]."
+    },
+    {
+      "id": "Q53",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 9.7,
+      "passageIds": [
+        "P34",
+        "P01",
+        "P08",
+        "P27",
+        "P15"
+      ],
+      "answer": "The draft model proposes several tokens that the large model verifies in one pass. [4]"
+    },
+    {
+      "id": "Q53",
+      "answerable": false,
+      "citedGold": false,
+      "onlyGold": false,
+      "cited": 0,
+      "invalid": 0,
+      "seconds": 6.2,
+      "passageIds": [
+        "P34",
+        "P01",
+        "P08",
+        "P15",
+        "P22"
+      ],
+      "answer": "The provided sources do not contain any information about speculative decoding or a draft model."
+    },
+    {
+      "id": "Q54",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 7.9,
+      "passageIds": [
+        "P27",
+        "P34",
+        "P01",
+        "P08",
+        "P15"
+      ],
+      "answer": "Text generation can be accelerated with a helper network by using speculative decoding, where a small draft model proposes several tokens that the large model verifies in one pass, making the process faster [1]."
+    },
+    {
+      "id": "Q54",
+      "answerable": false,
+      "citedGold": false,
+      "onlyGold": false,
+      "cited": 0,
+      "invalid": 0,
+      "seconds": 3.1,
+      "passageIds": [
+        "P34",
+        "P01",
+        "P08",
+        "P15",
+        "P22"
+      ],
+      "answer": "The provided sources do not contain information on how text generation can be accelerated with a helper network."
     },
     {
       "id": "Q55",
@@ -288,18 +1412,66 @@
       "onlyGold": true,
       "cited": 1,
       "invalid": 0,
-      "seconds": 16.8,
-      "answer": "Grounded generation allows the model to state only what a cited passage supports. When no passage is relevant, the correct behavior is to refuse rather than guess. [3]"
+      "seconds": 11.6,
+      "passageIds": [
+        "P35",
+        "P02",
+        "P28",
+        "P09",
+        "P16"
+      ],
+      "answer": "Grounded generation allows the model to state only what a cited passage supports, refusing to guess when no passage is relevant [3]."
     },
     {
-      "id": "Q55",
+      "id": "Q56",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 7.9,
+      "passageIds": [
+        "P35",
+        "P02",
+        "P09",
+        "P28",
+        "P16"
+      ],
+      "answer": "Under grounded generation, the model can only state what a cited passage supports [4]."
+    },
+    {
+      "id": "Q57",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 11.5,
+      "passageIds": [
+        "P36",
+        "P03",
+        "P10",
+        "P17",
+        "P29"
+      ],
+      "answer": "Prompt injection hides commands inside untrusted documents by treating the retrieved text as data rather than instructions, thereby preventing the execution of malicious commands. [5]"
+    },
+    {
+      "id": "Q57",
       "answerable": false,
       "citedGold": false,
       "onlyGold": false,
-      "cited": 5,
+      "cited": 0,
       "invalid": 0,
-      "seconds": 17.9,
-      "answer": "To prevent an assistant from inventing facts, it is crucial to rely solely on the information provided by the sources. If a claim is not supported by any of the given sources, it should not be considered or presented as fact. [1, 2, 3, 4, 5]"
+      "seconds": 5.4,
+      "passageIds": [
+        "P36",
+        "P03",
+        "P10",
+        "P17",
+        "P24"
+      ],
+      "answer": "The sources provided do not contain any information about prompt injection or hiding commands inside untrusted documents."
     },
     {
       "id": "Q58",
@@ -308,8 +1480,66 @@
       "onlyGold": false,
       "cited": 0,
       "invalid": 0,
-      "seconds": 12.8,
-      "answer": "The sources provided do not contain information about how malicious files can take control of a chatbot."
+      "seconds": 9.1,
+      "passageIds": [
+        "P36",
+        "P29",
+        "P03",
+        "P10",
+        "P17"
+      ],
+      "answer": "The sources do not provide information on how a malicious file can take control of a chatbot."
+    },
+    {
+      "id": "Q58",
+      "answerable": false,
+      "citedGold": false,
+      "onlyGold": false,
+      "cited": 0,
+      "invalid": 0,
+      "seconds": 3.3,
+      "passageIds": [
+        "P36",
+        "P03",
+        "P10",
+        "P17",
+        "P24"
+      ],
+      "answer": "The provided sources do not contain information on how a malicious file can take control of a chatbot."
+    },
+    {
+      "id": "Q59",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 10.5,
+      "passageIds": [
+        "P37",
+        "P04",
+        "P11",
+        "P30",
+        "P18"
+      ],
+      "answer": "Parameterized queries send the values separately, so the database never parses them as code [4]."
+    },
+    {
+      "id": "Q60",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 7.4,
+      "passageIds": [
+        "P37",
+        "P04",
+        "P11",
+        "P18",
+        "P30"
+      ],
+      "answer": "Parameterized queries stop SQL injection by sending values separately from the query, preventing the database from parsing them as code. [5]"
     },
     {
       "id": "Q61",
@@ -318,7 +1548,14 @@
       "onlyGold": true,
       "cited": 1,
       "invalid": 0,
-      "seconds": 14.7,
+      "seconds": 10.4,
+      "passageIds": [
+        "P31",
+        "P38",
+        "P05",
+        "P12",
+        "P19"
+      ],
       "answer": "Passwords must be stored with a slow salted hash such as Argon2 to defeat precomputed tables and make guessing expensive [1]."
     },
     {
@@ -328,8 +1565,66 @@
       "onlyGold": false,
       "cited": 0,
       "invalid": 0,
-      "seconds": 12,
+      "seconds": 10.2,
+      "passageIds": [
+        "P38",
+        "P05",
+        "P12",
+        "P19",
+        "P26"
+      ],
       "answer": "The sources provided do not contain information about storing passwords with slow salted hashes."
+    },
+    {
+      "id": "Q62",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 8.8,
+      "passageIds": [
+        "P38",
+        "P05",
+        "P31",
+        "P12",
+        "P19"
+      ],
+      "answer": "Passwords should be stored using a slow salted hash such as Argon2 to make guessing expensive and defeat precomputed tables [3]."
+    },
+    {
+      "id": "Q62",
+      "answerable": false,
+      "citedGold": false,
+      "onlyGold": false,
+      "cited": 0,
+      "invalid": 0,
+      "seconds": 7.4,
+      "passageIds": [
+        "P38",
+        "P05",
+        "P12",
+        "P19",
+        "P26"
+      ],
+      "answer": "The sources provided do not contain information on how to keep user login secrets safe."
+    },
+    {
+      "id": "Q63",
+      "answerable": true,
+      "citedGold": false,
+      "onlyGold": false,
+      "cited": 0,
+      "invalid": 0,
+      "seconds": 10.3,
+      "passageIds": [
+        "P39",
+        "P06",
+        "P13",
+        "P20",
+        "P32"
+      ],
+      "answer": "The sources provided do not contain information on how a comment on a page can steal somebody's session."
     },
     {
       "id": "Q64",
@@ -338,8 +1633,83 @@
       "onlyGold": true,
       "cited": 1,
       "invalid": 0,
-      "seconds": 12.3,
-      "answer": "Escaping output by context and a strict content security policy block most cross-site scripting attacks [3]."
+      "seconds": 3.2,
+      "passageIds": [
+        "P32",
+        "P39",
+        "P06",
+        "P13",
+        "P20"
+      ],
+      "answer": "Escaping output by context and a strict content security policy block most cross-site scripting attacks [1]."
+    },
+    {
+      "id": "Q65",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 17.2,
+      "passageIds": [
+        "P40",
+        "P33",
+        "P07",
+        "P14",
+        "P21"
+      ],
+      "answer": "Water between 90 and 96 degrees extracts coffee evenly [2]."
+    },
+    {
+      "id": "Q65",
+      "answerable": false,
+      "citedGold": false,
+      "onlyGold": false,
+      "cited": 0,
+      "invalid": 0,
+      "seconds": 309.7,
+      "passageIds": [
+        "P40",
+        "P07",
+        "P14",
+        "P21",
+        "P28"
+      ],
+      "answer": "The sources provided do not contain information about water temperature for extracting coffee evenly."
+    },
+    {
+      "id": "Q66",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 14.3,
+      "passageIds": [
+        "P40",
+        "P07",
+        "P14",
+        "P33",
+        "P21"
+      ],
+      "answer": "Your espresso might taste harsh due to an overly fine grind, which can lead to bitterness. [4]"
+    },
+    {
+      "id": "Q66",
+      "answerable": false,
+      "citedGold": false,
+      "onlyGold": false,
+      "cited": 0,
+      "invalid": 0,
+      "seconds": 5.2,
+      "passageIds": [
+        "P40",
+        "P07",
+        "P14",
+        "P21",
+        "P28"
+      ],
+      "answer": "The sources provided do not contain information about espresso tasting harsh."
     },
     {
       "id": "Q67",
@@ -348,18 +1718,66 @@
       "onlyGold": true,
       "cited": 1,
       "invalid": 0,
-      "seconds": 8.3,
-      "answer": "To get a tangier loaf of bread, you should place the sourdough in the refrigerator overnight to deepen the sour flavor. [4]"
+      "seconds": 4.4,
+      "passageIds": [
+        "P34",
+        "P01",
+        "P08",
+        "P15",
+        "P22"
+      ],
+      "answer": "To get a tangier loaf of bread, you can place the sourdough in the refrigerator overnight to deepen the sour flavor [1]."
     },
     {
-      "id": "Q67",
+      "id": "Q68",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 7.9,
+      "passageIds": [
+        "P01",
+        "P34",
+        "P08",
+        "P15",
+        "P22"
+      ],
+      "answer": "Wild yeast and lactic bacteria ferment sourdough slowly [2]."
+    },
+    {
+      "id": "Q69",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 8.2,
+      "passageIds": [
+        "P02",
+        "P09",
+        "P35",
+        "P16",
+        "P23"
+      ],
+      "answer": "Glaciers flow because ice deforms under its own weight and slides on meltwater at the base [3]."
+    },
+    {
+      "id": "Q69",
       "answerable": false,
       "citedGold": false,
       "onlyGold": false,
       "cited": 0,
       "invalid": 0,
-      "seconds": 6.2,
-      "answer": "The provided sources do not contain information on how to make a tangier loaf of bread."
+      "seconds": 7.6,
+      "passageIds": [
+        "P02",
+        "P09",
+        "P16",
+        "P23",
+        "P30"
+      ],
+      "answer": "The sources provided do not contain information about why glaciers flow under their own weight."
     },
     {
       "id": "Q70",
@@ -368,8 +1786,270 @@
       "onlyGold": true,
       "cited": 1,
       "invalid": 0,
+      "seconds": 8.4,
+      "passageIds": [
+        "P02",
+        "P09",
+        "P16",
+        "P23",
+        "P35"
+      ],
+      "answer": "Summer melt increases the lubricating meltwater at the base of glaciers, causing them to flow faster. This applies to frozen rivers or streams of ice, like glaciers, on mountains in warm months [5]."
+    },
+    {
+      "id": "Q70",
+      "answerable": false,
+      "citedGold": false,
+      "onlyGold": false,
+      "cited": 0,
+      "invalid": 0,
+      "seconds": 5.7,
+      "passageIds": [
+        "P02",
+        "P09",
+        "P16",
+        "P23",
+        "P30"
+      ],
+      "answer": "The sources provided do not contain information about frozen rivers on mountains or why they might go faster in warm months."
+    },
+    {
+      "id": "Q71",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 11.6,
+      "passageIds": [
+        "P03",
+        "P36",
+        "P10",
+        "P17",
+        "P24"
+      ],
+      "answer": "Corals expel their symbiotic algae when the sea stays too warm, causing reefs to turn white and lose color during marine heat waves [2]."
+    },
+    {
+      "id": "Q72",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 10.4,
+      "passageIds": [
+        "P03",
+        "P10",
+        "P36",
+        "P17",
+        "P24"
+      ],
+      "answer": "Corals expel their symbiotic algae when the sea stays too warm, losing color and most of their food, and risking death if the heat persists [3]."
+    },
+    {
+      "id": "Q73",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 9.3,
+      "passageIds": [
+        "P04",
+        "P11",
+        "P18",
+        "P37",
+        "P25"
+      ],
+      "answer": "Tuned mass dampers absorb the energy when a bridge resonates, such as from wind or footsteps, and keep the deck still by reducing the oscillations at the bridge's natural frequency [4]."
+    },
+    {
+      "id": "Q73",
+      "answerable": false,
+      "citedGold": false,
+      "onlyGold": false,
+      "cited": 0,
+      "invalid": 0,
+      "seconds": 6.9,
+      "passageIds": [
+        "P04",
+        "P11",
+        "P18",
+        "P25",
+        "P32"
+      ],
+      "answer": "The provided sources do not contain information about tuned mass dampers and their function in keeping a bridge deck still."
+    },
+    {
+      "id": "Q74",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 13.5,
+      "passageIds": [
+        "P37",
+        "P04",
+        "P11",
+        "P18",
+        "P25"
+      ],
+      "answer": "A footbridge can be stabilized from swaying when crowds walk over it by using tuned mass dampers, which absorb the energy from wind or footsteps at the natural frequency of the bridge's resonance [1]."
+    },
+    {
+      "id": "Q74",
+      "answerable": false,
+      "citedGold": false,
+      "onlyGold": false,
+      "cited": 0,
+      "invalid": 0,
+      "seconds": 3.7,
+      "passageIds": [
+        "P04",
+        "P11",
+        "P18",
+        "P25",
+        "P32"
+      ],
+      "answer": "The provided sources do not contain information about what stops a footbridge from swaying when crowds walk over it."
+    },
+    {
+      "id": "Q75",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 14.3,
+      "passageIds": [
+        "P05",
+        "P12",
+        "P38",
+        "P19",
+        "P26"
+      ],
+      "answer": "To make your phone's battery last longer, consider keeping the battery charge between twenty and eighty percent and avoiding storing it fully charged at high temperatures, as this can accelerate lithium cell aging [3]."
+    },
+    {
+      "id": "Q76",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 7.4,
+      "passageIds": [
+        "P05",
+        "P12",
+        "P19",
+        "P38",
+        "P26"
+      ],
+      "answer": "Lithium cells age fastest when kept fully charged at high temperature [4]."
+    },
+    {
+      "id": "Q77",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 10.3,
+      "passageIds": [
+        "P06",
+        "P13",
+        "P20",
+        "P27",
+        "P39"
+      ],
+      "answer": "A vaccine shows the immune system a harmless piece of a pathogen. [5]"
+    },
+    {
+      "id": "Q77",
+      "answerable": false,
+      "citedGold": false,
+      "onlyGold": false,
+      "cited": 0,
+      "invalid": 0,
       "seconds": 5.1,
-      "answer": "Summer melt speeds up the sliding of glaciers by creating meltwater at the base, which allows the ice to flow more quickly [1]."
+      "passageIds": [
+        "P06",
+        "P13",
+        "P20",
+        "P27",
+        "P34"
+      ],
+      "answer": "The provided sources do not contain information about what a vaccine shows the immune system."
+    },
+    {
+      "id": "Q78",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 13.6,
+      "passageIds": [
+        "P06",
+        "P39",
+        "P13",
+        "P20",
+        "P27"
+      ],
+      "answer": "The body does not remember a disease it never had in the same way it remembers one it has had. However, exposure to a harmless piece of a pathogen can train the immune system to respond quickly to a real infection, as described in source [2]."
+    },
+    {
+      "id": "Q78",
+      "answerable": false,
+      "citedGold": false,
+      "onlyGold": false,
+      "cited": 0,
+      "invalid": 0,
+      "seconds": 2.9,
+      "passageIds": [
+        "P06",
+        "P13",
+        "P20",
+        "P27",
+        "P34"
+      ],
+      "answer": "The provided sources do not contain information about how the body remembers a disease it never had."
+    },
+    {
+      "id": "Q79",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 12.2,
+      "passageIds": [
+        "P07",
+        "P14",
+        "P21",
+        "P40",
+        "P28"
+      ],
+      "answer": "It is better to begin saving early in life because compound interest allows savings to grow over time, with interest being earned on both the initial deposit and the accumulated interest from previous years. This means that over decades, the time invested in saving early can yield significantly more than saving larger amounts later. [4]"
+    },
+    {
+      "id": "Q80",
+      "answerable": true,
+      "citedGold": true,
+      "onlyGold": true,
+      "cited": 1,
+      "invalid": 0,
+      "seconds": 6,
+      "passageIds": [
+        "P07",
+        "P14",
+        "P21",
+        "P28",
+        "P40"
+      ],
+      "answer": "Compound interest is paid on both the deposit and earlier interest. [5]"
     }
   ]
 }

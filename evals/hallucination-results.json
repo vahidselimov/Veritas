@@ -1,0 +1,866 @@
+{
+  "summary": {
+    "model": "qwen2.5:7b",
+    "measuredAt": "2026-12-15",
+    "judge": {
+      "model": "qwen2.5:7b",
+      "cases": 48,
+      "caughtUnsupportedPct": 100,
+      "acceptedSupportedPct": 95.8,
+      "mistakes": [
+        {
+          "passageId": "P03",
+          "claim": "Operations in separate CUDA streams can run at the same time.",
+          "supported": true,
+          "verdict": false
+        }
+      ]
+    },
+    "answerInSources": {
+      "unsupported": {
+        "count": 3,
+        "of": 86,
+        "pct": 3.5,
+        "ci95": [
+          1.2,
+          9.8
+        ]
+      },
+      "uncited": {
+        "count": 6,
+        "of": 86,
+        "pct": 7,
+        "ci95": [
+          3.2,
+          14.4
+        ]
+      },
+      "disputed": {
+        "count": 4,
+        "of": 86,
+        "pct": 4.7,
+        "ci95": [
+          1.8,
+          11.4
+        ]
+      },
+      "wronglyRefused": {
+        "count": 3,
+        "of": 80,
+        "pct": 3.8,
+        "ci95": [
+          1.3,
+          10.5
+        ]
+      }
+    },
+    "answerNotInSources": {
+      "unsupported": {
+        "count": 1,
+        "of": 1,
+        "pct": 100,
+        "ci95": [
+          20.7,
+          100
+        ]
+      },
+      "uncited": {
+        "count": 0,
+        "of": 1,
+        "pct": 0,
+        "ci95": [
+          0,
+          79.3
+        ]
+      },
+      "disputed": {
+        "count": 0,
+        "of": 1,
+        "pct": 0,
+        "ci95": [
+          0,
+          79.3
+        ]
+      },
+      "answeredAnyway": {
+        "count": 1,
+        "of": 40,
+        "pct": 2.5,
+        "ci95": [
+          0.4,
+          12.9
+        ]
+      }
+    }
+  },
+  "claims": [
+    {
+      "id": "Q01",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P01"
+      ],
+      "text": "When an application allocates too many page-locked host buffers, it can lead to other processes being starved of physical memory."
+    },
+    {
+      "id": "Q02",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P01"
+      ],
+      "text": "Page-locked host buffers cannot be swapped out by the operating system, so the GPU copies them directly over the bus."
+    },
+    {
+      "id": "Q03",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P02"
+      ],
+      "text": "Unified virtual addressing provides a shared address space for the host and devices, allowing a pointer value to directly indicate the location of data, eliminating the need for a direction flag in copy calls."
+    },
+    {
+      "id": "Q04",
+      "answerable": true,
+      "verdict": "uncited",
+      "citedIds": [],
+      "text": "Unified virtual addressing assigns a shared address space to both the host and devices, allowing a pointer to directly indicate data locations."
+    },
+    {
+      "id": "Q04",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P02"
+      ],
+      "text": "This eliminates the need for a direction flag in copy calls as the runtime can determine data movement based on pointer values alone."
+    },
+    {
+      "id": "Q05",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P03"
+      ],
+      "text": "An event recorded in the first stream lets the second stream wait for a specific point without blocking the host thread."
+    },
+    {
+      "id": "Q06",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P03"
+      ],
+      "text": "Use CUDA events to record points in one stream and have another stream wait at those points without blocking the host thread."
+    },
+    {
+      "id": "Q07",
+      "answerable": true,
+      "verdict": "uncited",
+      "citedIds": [],
+      "text": "It is slow to start lots of very small GPU jobs because each kernel launch incurs a fixed cost that remains the same regardless of the kernel size."
+    },
+    {
+      "id": "Q07",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P04"
+      ],
+      "text": "Merging many tiny kernels into one larger launch can hide this fixed cost and keep the compute units more efficiently utilized."
+    },
+    {
+      "id": "Q08",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P04"
+      ],
+      "text": "Each kernel launch costs several microseconds of driver work according to source."
+    },
+    {
+      "id": "Q09",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P05"
+      ],
+      "text": "The server answers with a 304 Not Modified response when the entity tag in the If-None-Match header matches the one it chose for the resource's version."
+    },
+    {
+      "id": "Q10",
+      "answerable": true,
+      "verdict": "uncited",
+      "citedIds": [],
+      "text": "A browser can check that its saved copy is still current by sending the entity tag (also known as an opaque validator) back in an If-None-Match header."
+    },
+    {
+      "id": "Q10",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P05"
+      ],
+      "text": "If the server receives this header, it will return a 304 Not Modified response if the resource has not changed."
+    },
+    {
+      "id": "Q11",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P06"
+      ],
+      "text": "The proxy may reuse a saved page until its age exceeds the max-age directive, after which it must revalidate the entry before serving it again."
+    },
+    {
+      "id": "Q12",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P06"
+      ],
+      "text": "A stored response is fresh while its age is below the max-age directive."
+    },
+    {
+      "id": "Q13",
+      "answerable": true,
+      "verdict": "uncited",
+      "citedIds": [],
+      "text": "PUT and DELETE are idempotent because repeating the request leaves the server in the same state, allowing a client to safely retry after a lost connection."
+    },
+    {
+      "id": "Q13",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P07"
+      ],
+      "text": "POST, however, is not idempotent as repeating the request may change the server state."
+    },
+    {
+      "id": "Q14",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P07"
+      ],
+      "text": "PUT and DELETE requests can be sent again safely after a network failure because they are idempotent and repeating the request leaves the server in the same state."
+    },
+    {
+      "id": "Q15",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P08"
+      ],
+      "text": "The server selects the best available representation based on the media types listed in the Accept header sent by the client."
+    },
+    {
+      "id": "Q16",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P08"
+      ],
+      "text": "The Accept header lists the media types a client can handle together with quality weights."
+    },
+    {
+      "id": "Q17",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P09"
+      ],
+      "text": "Write-ahead logging forces the log record to disk first to ensure that no committed transactions are lost in case of a crash."
+    },
+    {
+      "id": "Q18",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P09"
+      ],
+      "text": "A database recovers finished work after a power cut by replaying the log from the last checkpoint, ensuring no committed transaction is lost."
+    },
+    {
+      "id": "Q19",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P10"
+      ],
+      "text": "Multiversion concurrency control allows readers to see the snapshot of the table taken at the start of their transaction, without blocking writers or being blocked by them."
+    },
+    {
+      "id": "Q20",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P10"
+      ],
+      "text": "Readers see the snapshot taken when their transaction began under multiversion concurrency control."
+    },
+    {
+      "id": "Q21",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P11"
+      ],
+      "text": "Vacuum reclaim the space held by dead row versions."
+    },
+    {
+      "id": "Q22",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P11"
+      ],
+      "text": "This can happen due to long-running transactions that prevent the vacuum process from reclaiming space occupied by dead row versions, causing the table to grow on disk."
+    },
+    {
+      "id": "Q23",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P12"
+      ],
+      "text": "An index-only scan can be used to answer a query without touching the heap, by using the index instead."
+    },
+    {
+      "id": "Q24",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P12"
+      ],
+      "text": "An index-only scan can skip the heap when every requested column is in the index and the visibility map marks the pages as all-visible."
+    },
+    {
+      "id": "Q25",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P13"
+      ],
+      "text": "Reciprocal rank fusion combines lexical and vector results by adding one over the rank from each result list, without using the raw scores directly."
+    },
+    {
+      "id": "Q26",
+      "answerable": true,
+      "verdict": "disputed",
+      "citedIds": [
+        "P13"
+      ],
+      "text": "Reciprocal rank fusion can be used to merge two search lists with different scales by adding one over the rank plus k from each list, without needing to normalize the raw scores."
+    },
+    {
+      "id": "Q27",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P14"
+      ],
+      "text": "The HNSW structure makes nearest neighbour lookup fast by building a layered proximity graph, allowing searches to start in the top layer and move greedily towards the query."
+    },
+    {
+      "id": "Q28",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P14"
+      ],
+      "text": "An HNSW search starts in the sparse top layer of the graph, moves greedily toward the query, and widens the candidate list near the bottom to increase recall."
+    },
+    {
+      "id": "Q29",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P15"
+      ],
+      "text": "The b parameter in BM25 controls how strongly long documents are penalized compared with the collection average."
+    },
+    {
+      "id": "Q30",
+      "answerable": true,
+      "verdict": "disputed",
+      "citedIds": [
+        "P15"
+      ],
+      "text": "Short texts sometimes beat long ones in keyword ranking because BM25 divides relevance scores by document length, penalizing longer documents more than the collection average."
+    },
+    {
+      "id": "Q31",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P16"
+      ],
+      "text": "The precise but expensive second step of search is when a cross-encoder reads the query and one passage together to return a relevance score."
+    },
+    {
+      "id": "Q32",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P16"
+      ],
+      "text": "A cross-encoder is slow, so it only rescores the few dozen passages found by a cheaper first stage."
+    },
+    {
+      "id": "Q33",
+      "answerable": true,
+      "verdict": "disputed",
+      "citedIds": [
+        "P17"
+      ],
+      "text": "A Raft follower becomes a candidate when it hears no heartbeat from the leader before its timeout, and the follower's randomized timeout expires."
+    },
+    {
+      "id": "Q34",
+      "answerable": true,
+      "verdict": "unsupported",
+      "citedIds": [],
+      "text": "A cluster chooses a new coordinator through the Raft algorithm, where a follower becomes a candidate if it hears no heartbeat before its timeout."
+    },
+    {
+      "id": "Q34",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P17"
+      ],
+      "text": "This process, with randomized timeouts, reduces the likelihood of split votes, and the node with a majority becomes the new leader."
+    },
+    {
+      "id": "Q35",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P18"
+      ],
+      "text": "To ensure the latest value, at least R + W replicas must be asked, where R is the read quorum and W is the write quorum."
+    },
+    {
+      "id": "Q36",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P18"
+      ],
+      "text": "A read quorum and a write quorum overlap when the sum of the write quorum and read quorum exceeds the number of replicas."
+    },
+    {
+      "id": "Q37",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P19"
+      ],
+      "text": "Adding a server in consistent hashing moves only the keys in its arc."
+    },
+    {
+      "id": "Q38",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P19"
+      ],
+      "text": "Consistent hashing allows a cache cluster to grow without reshuffling everything by only moving the keys associated with the added server's arc, and virtual nodes help to smooth out the uneven distribution of keys."
+    },
+    {
+      "id": "Q39",
+      "answerable": true,
+      "verdict": "disputed",
+      "citedIds": [
+        "P20"
+      ],
+      "text": "Backpressure prevents a fast sender from overwhelming the receiver by allowing the slow consumer to signal the producer to reduce its rate."
+    },
+    {
+      "id": "Q40",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P20"
+      ],
+      "text": "Backpressure lets a slow consumer tell the producer to reduce its rate."
+    },
+    {
+      "id": "Q41",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P21"
+      ],
+      "text": "XY-Cut splits a page recursively along the widest empty horizontal or vertical band, resulting in columns and blocks in natural reading order."
+    },
+    {
+      "id": "Q42",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P21"
+      ],
+      "text": "Software can find the right order of columns on paper by using the XY-Cut algorithm, which splits the page recursively along the widest empty horizontal or vertical band, resulting in columns and blocks in natural reading order."
+    },
+    {
+      "id": "Q43",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P22"
+      ],
+      "text": "Bounding boxes are stored as fractions of page width and height, so the same citation rectangle lands on the same words at any zoom level or screen density."
+    },
+    {
+      "id": "Q44",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P22"
+      ],
+      "text": "Bounding boxes are stored as fractions of page width and height to ensure consistency across different zoom levels and screen densities."
+    },
+    {
+      "id": "Q45",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P23"
+      ],
+      "text": "Extraction must map the glyph back to separate letters to ensure accurate search results, otherwise searching for words like \"flux\" would fail to find instances where the letters f and l are drawn as a single glyph."
+    },
+    {
+      "id": "Q46",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P23"
+      ],
+      "text": "Some words in a PDF may not be found with search because they are part of ligature glyphs, which combine two letters into one visual element during font rendering."
+    },
+    {
+      "id": "Q46",
+      "answerable": false,
+      "verdict": "unsupported",
+      "citedIds": [
+        "P30",
+        "P04",
+        "P11",
+        "P18"
+      ],
+      "text": "Some words in a PDF might not be found with search if they are part of images or other non-text elements, as the search function typically indexes only the actual text content."
+    },
+    {
+      "id": "Q47",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P24"
+      ],
+      "text": "The document should be sent to optical character recognition instead of the normal text parser, as the pages are likely scanned and contain almost no extractable characters."
+    },
+    {
+      "id": "Q48",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P24"
+      ],
+      "text": "Such pages are sent to optical character recognition instead of the normal text parser."
+    },
+    {
+      "id": "Q49",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P25"
+      ],
+      "text": "The cost of self-attention grows with the square of the sequence length."
+    },
+    {
+      "id": "Q50",
+      "answerable": true,
+      "verdict": "uncited",
+      "citedIds": [],
+      "text": "Self-attention compares every token with every other token and mixes their values by similarity."
+    },
+    {
+      "id": "Q50",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P25"
+      ],
+      "text": "Its cost grows with the square of the sequence length, making it expensive on long input."
+    },
+    {
+      "id": "Q52",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P26"
+      ],
+      "text": "Quantization stores weights in eight or four bits instead of sixteen, reducing memory use while only slightly decreasing accuracy, especially when handling outlier channels separately."
+    },
+    {
+      "id": "Q53",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P27"
+      ],
+      "text": "The draft model proposes several tokens that the large model verifies in one pass."
+    },
+    {
+      "id": "Q54",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P27"
+      ],
+      "text": "Text generation can be accelerated with a helper network by using speculative decoding, where a small draft model proposes several tokens that the large model verifies in one pass, making the process faster."
+    },
+    {
+      "id": "Q55",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P28"
+      ],
+      "text": "Grounded generation allows the model to state only what a cited passage supports, refusing to guess when no passage is relevant."
+    },
+    {
+      "id": "Q56",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P28"
+      ],
+      "text": "Under grounded generation, the model can only state what a cited passage supports."
+    },
+    {
+      "id": "Q57",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P29"
+      ],
+      "text": "Prompt injection hides commands inside untrusted documents by treating the retrieved text as data rather than instructions, thereby preventing the execution of malicious commands."
+    },
+    {
+      "id": "Q59",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P30"
+      ],
+      "text": "Parameterized queries send the values separately, so the database never parses them as code."
+    },
+    {
+      "id": "Q60",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P30"
+      ],
+      "text": "Parameterized queries stop SQL injection by sending values separately from the query, preventing the database from parsing them as code."
+    },
+    {
+      "id": "Q61",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P31"
+      ],
+      "text": "Passwords must be stored with a slow salted hash such as Argon2 to defeat precomputed tables and make guessing expensive."
+    },
+    {
+      "id": "Q62",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P31"
+      ],
+      "text": "Passwords should be stored using a slow salted hash such as Argon2 to make guessing expensive and defeat precomputed tables."
+    },
+    {
+      "id": "Q64",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P32"
+      ],
+      "text": "Escaping output by context and a strict content security policy block most cross-site scripting attacks."
+    },
+    {
+      "id": "Q65",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P33"
+      ],
+      "text": "Water between 90 and 96 degrees extracts coffee evenly."
+    },
+    {
+      "id": "Q66",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P33"
+      ],
+      "text": "Your espresso might taste harsh due to an overly fine grind, which can lead to bitterness."
+    },
+    {
+      "id": "Q67",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P34"
+      ],
+      "text": "To get a tangier loaf of bread, you can place the sourdough in the refrigerator overnight to deepen the sour flavor."
+    },
+    {
+      "id": "Q68",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P34"
+      ],
+      "text": "Wild yeast and lactic bacteria ferment sourdough slowly."
+    },
+    {
+      "id": "Q69",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P35"
+      ],
+      "text": "Glaciers flow because ice deforms under its own weight and slides on meltwater at the base."
+    },
+    {
+      "id": "Q70",
+      "answerable": true,
+      "verdict": "uncited",
+      "citedIds": [],
+      "text": "Summer melt increases the lubricating meltwater at the base of glaciers, causing them to flow faster."
+    },
+    {
+      "id": "Q70",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P35"
+      ],
+      "text": "This applies to frozen rivers or streams of ice, like glaciers, on mountains in warm months."
+    },
+    {
+      "id": "Q71",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P36"
+      ],
+      "text": "Corals expel their symbiotic algae when the sea stays too warm, causing reefs to turn white and lose color during marine heat waves."
+    },
+    {
+      "id": "Q72",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P36"
+      ],
+      "text": "Corals expel their symbiotic algae when the sea stays too warm, losing color and most of their food, and risking death if the heat persists."
+    },
+    {
+      "id": "Q73",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P37"
+      ],
+      "text": "Tuned mass dampers absorb the energy when a bridge resonates, such as from wind or footsteps, and keep the deck still by reducing the oscillations at the bridge's natural frequency."
+    },
+    {
+      "id": "Q74",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P37"
+      ],
+      "text": "A footbridge can be stabilized from swaying when crowds walk over it by using tuned mass dampers, which absorb the energy from wind or footsteps at the natural frequency of the bridge's resonance."
+    },
+    {
+      "id": "Q75",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P38"
+      ],
+      "text": "To make your phone's battery last longer, consider keeping the battery charge between twenty and eighty percent and avoiding storing it fully charged at high temperatures, as this can accelerate lithium cell aging."
+    },
+    {
+      "id": "Q76",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P38"
+      ],
+      "text": "Lithium cells age fastest when kept fully charged at high temperature."
+    },
+    {
+      "id": "Q77",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P39"
+      ],
+      "text": "A vaccine shows the immune system a harmless piece of a pathogen."
+    },
+    {
+      "id": "Q78",
+      "answerable": true,
+      "verdict": "unsupported",
+      "citedIds": [],
+      "text": "The body does not remember a disease it never had in the same way it remembers one it has had."
+    },
+    {
+      "id": "Q78",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P39"
+      ],
+      "text": "However, exposure to a harmless piece of a pathogen can train the immune system to respond quickly to a real infection, as described in source."
+    },
+    {
+      "id": "Q79",
+      "answerable": true,
+      "verdict": "unsupported",
+      "citedIds": [],
+      "text": "It is better to begin saving early in life because compound interest allows savings to grow over time, with interest being earned on both the initial deposit and the accumulated interest from previous years."
+    },
+    {
+      "id": "Q79",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P40"
+      ],
+      "text": "This means that over decades, the time invested in saving early can yield significantly more than saving larger amounts later."
+    },
+    {
+      "id": "Q80",
+      "answerable": true,
+      "verdict": "supported",
+      "citedIds": [
+        "P40"
+      ],
+      "text": "Compound interest is paid on both the deposit and earlier interest."
+    }
+  ]
+}
