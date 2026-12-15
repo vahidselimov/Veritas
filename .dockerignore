@@ -1,0 +1,13 @@
+.git
+.env*
+.next
+node_modules
+test-results
+**/bin
+**/obj
+**/uploads
+*.mp4
+*.docx
+.agents
+.claude
+data

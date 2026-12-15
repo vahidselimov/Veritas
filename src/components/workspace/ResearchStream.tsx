@@ -273,7 +273,7 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
             </span>
             <span className="text-zinc-500 font-mono text-[11px]">
               {isSearching
-                ? t('stream.searching_hnsw_bm25')
+                ? t('stream.searching_vectors_bm25')
                 : searchResult
                 ? t('stream.sources_count', { n: sources.length, m: searchResult.totalCandidatesConsidered })
                 : t('stream.sample')}
@@ -456,7 +456,7 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
                       </div>
                       <div className="flex justify-between items-center pb-1.5 border-b border-panelBorder/50 text-[11px] gap-2">
                         <span className="text-zinc-400 truncate">
-                          {t('stream.semantic_1536d_hnsw')}{' '}
+                          {t('stream.semantic_1536d')}{' '}
                           <span className="text-zinc-200 font-mono">
                             wD={searchResult.effectiveDenseWeight.toFixed(2)} / wS=
                             {searchResult.effectiveSparseWeight.toFixed(2)}
@@ -600,6 +600,7 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
               ref={inputRef}
               type="text"
               data-testid="research-query-input"
+              maxLength={1000}
               value={queryInput}
               onChange={(e) => setQueryInput(e.target.value)}
               placeholder={t('stream.ask_a_research_question')}

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getCloudDocuments } from '@/lib/cloud-store';
+import { getCloudDocuments, toPublicDocument } from '@/lib/cloud-store';
 
 const CORE_API_URL = process.env.CORE_API_URL || 'http://localhost:5000';
 
@@ -22,5 +22,5 @@ export async function GET() {
     // Fallback if .NET API is in standby
   }
 
-  return NextResponse.json(getCloudDocuments());
+  return NextResponse.json(getCloudDocuments().map(toPublicDocument));
 }

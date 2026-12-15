@@ -1,13 +1,13 @@
 # VERITAS // CORPUS
 
 > **Visual Grounded Deep Research AI Platform (NotebookLM + Perplexity Hybrid)**  
-> *Deterministic Sub-Pixel PDF Bounding Box Verification with Dual-Engine Architecture (.NET 9 + Next.js 14).*
+> *Deterministic Sub-Pixel PDF Bounding Box Verification with Dual-Engine Architecture (.NET 9 + Next.js 15).*
 
 [![Build Status](https://img.shields.io/badge/build-passing-brightgreen?style=flat-square)](https://github.com)
 [![Framework](https://img.shields.io/badge/.NET-9.0%20(C%23%2013)-blue?style=flat-square)](https://dotnet.microsoft.com)
-[![Frontend](https://img.shields.io/badge/Next.js-14.2%20App%20Router-black?style=flat-square)](https://nextjs.org)
+[![Frontend](https://img.shields.io/badge/Next.js-15.5%20App%20Router-black?style=flat-square)](https://nextjs.org)
 [![Database](https://img.shields.io/badge/PostgreSQL-16%20%2B%20pgvector-blueviolet?style=flat-square)](https://github.com/pgvector/pgvector)
-[![E2E Tests](https://img.shields.io/badge/Playwright-50%2F50%20Passing-success?style=flat-square)](e2e/veritas-workspace.spec.ts)
+[![E2E Tests](https://img.shields.io/badge/Playwright-58%2F58%20Passing-success?style=flat-square)](e2e/veritas-workspace.spec.ts)
 [![Backend Tests](https://img.shields.io/badge/.NET%20xUnit-33%2F33%20Passing-success?style=flat-square)](backend/tests/Veritas.Core.Tests)
 [![Dual-Engine Parity](https://img.shields.io/badge/Dual--Engine%20Parity-13%2F13%20Verified-success?style=flat-square)](scripts/verify-parity.ts)
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-ocaq.dev-orange?style=flat-square)](https://veritas-7297.ocaq.dev/)
@@ -47,7 +47,7 @@ flowchart LR
         UI["Swiss Grid Workspace (Port 3000)"]
     end
 
-    subgraph Gateway ["Next.js 14 App Router (BFF & Reverse Proxy)"]
+    subgraph Gateway ["Next.js 15 App Router (BFF & Reverse Proxy)"]
         Pages["React 18 / Tailwind CSS UI"]
         Proxy["Transparent Rewrites /api/v1/*, /swagger, /health"]
     end
@@ -60,7 +60,7 @@ flowchart LR
     end
 
     subgraph Storage ["PostgreSQL 16 + pgvector (Port 5433)"]
-        HNSW["HNSW Vector Cosine Index (1536d)"]
+        HNSW["Exact Vector Cosine Search (1536d)"]
         GIN["GIN Full-Text tsvector Search"]
         Meta["Document & Chunk Spatial Metadata"]
     end
@@ -72,7 +72,7 @@ flowchart LR
     EF --> Storage
 ```
 
-1. **Next.js 14 App Router (Port 3000):**  
+1. **Next.js 15 App Router (Port 3000):**  
    - Serves the Swiss Grid 3-pane research environment.
    - Provides smooth 150ms optical reticle animations and deterministic canvas navigation.
    - Functions as a transparent reverse proxy gateway so all requests (`/`, `/api/v1/*`, `/swagger`, `/health`) share a single origin.
@@ -83,7 +83,7 @@ flowchart LR
    - Uses `Npgsql.EntityFrameworkCore.PostgreSQL` and `Pgvector.EntityFrameworkCore` for vector similarity and metadata queries.
 
 3. **PostgreSQL 16 + pgvector:**  
-   - Dedicated pgvector container with HNSW cosine distance indexing (`vector_cosine_ops`).
+   - Dedicated pgvector container with exact cosine distance search over `1536d` vectors.
    - Integrated full-text search with English `tsvector` and GIN index.
 
 ---
@@ -96,7 +96,7 @@ flowchart LR
 - Supports `60%–200%` horizontal-safe optical zoom, clickable `100%` reset, `Ctrl/Meta + Scroll` and `Ctrl/Meta + +/-/0` shortcuts, plus responsive Mobile (`Sources | Chat | Paper`) and Tablet (`280px` slide-over drawer) layouts.
 
 ### 2. Hybrid Retrieval with Reciprocal Rank Fusion (RRF)
-- Combines semantic vector proximity (`pgvector` HNSW cosine `<=>` over `1536d` vectors) with lexical keyword accuracy (`PostgreSQL GIN` `search_tsv` trigger + `ts_rank_cd` length-normalized BM25) using Reciprocal Rank Fusion (`k=60`):
+- Combines semantic vector proximity (`pgvector` exact cosine `<=>` over `1536d` vectors) with lexical keyword accuracy (`PostgreSQL GIN` `search_tsv` trigger + `ts_rank_cd` length-normalized BM25) using Reciprocal Rank Fusion (`k=60`):
   $$Score_{RRF}(d) = w_{dense} \cdot \frac{1}{60 + R_{dense}(d)} + w_{sparse} \cdot \frac{1}{60 + R_{sparse}(d)}$$
 - **Dual-Mode `IEmbeddingProvider`:** Deterministic FNV-1a signed feature-hashing (`1536d` unigrams, bigrams & char 3-grams, bit-identical across `.NET 9` & `Node.js`) works zero-key out of the box, with automatic upgrade to OpenAI `text-embedding-3-small` when `OPENAI_API_KEY` is configured.
 - **Cloud-Parity Okapi BM25 + Cosine (`POST /api/v1/hybridsearch`):** Runs real `pgvector + tsvector` SQL locally and mirrors exact Okapi BM25 (`k1=1.2, b=0.75`) + `1536d` cosine RRF via [hybrid-search.ts](src/lib/hybrid-search.ts) in cloud standby mode (`ocaq.dev`), honoring dynamic `Dense % / BM25 %` weighting, `Top-k` caps, and optional `documentId`/`blockTypes` filters.
@@ -107,7 +107,10 @@ flowchart LR
 - Crisp 1px hairline borders (`#222226`), deep obsidian background (`#09090B`), and typographic hierarchy rooted in `IBM Plex Sans` and `IBM Plex Mono`.
 
 ### 4. Enterprise Security & Hardening
-- **Strict Headers:** `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin`, `X-Powered-By` suppressed.
+- **Strict Headers:** `Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin`, `X-Powered-By` suppressed.
+- **Request Guard (`src/middleware.ts`):** refuses writes sent by other sites, document ids that could change the upstream path, and bodies over 1 MB (uploads: 250 MB). It allows each client 20 answers, 60 uploads and 240 searches a minute, and 60 answers a minute in total. The counters live in one process.
+- **Optional Password:** set `VERITAS_PASSWORD` and the whole site asks for it (HTTP Basic, any user name). **Set it on every public deployment:** without it, anyone who opens the site can read, upload and delete documents. Use HTTPS, because Basic sends the password with each request.
+- **PDF Filter:** finds `/JavaScript`, `/JS`, `/Launch`, `/SubmitForm` and `/ImportData` anywhere in the file, also when written with escapes such as `/J#61vaScript`. It does not look inside compressed object streams. VERITAS never runs PDF actions itself.
 - **SQL Injection Prevention:** 100% parameterized LINQ queries through EF Core 9.
 - **Single-Origin Gateway:** Zero CORS exposure during demonstrations or production rollouts.
 
@@ -124,7 +127,7 @@ flowchart LR
 
 ### 6. Cloud-Resilient Runtime, `pdfjs-dist` Parity & Multi-Stage Docker
 - **Smart Gateway & Cloud Parity:** Next.js Route Handlers (`/health`, `/api/v1/documents/...`) dynamically detect backend state—proxying to .NET 9 locally, and using an integrated **Node.js `pdfjs-dist` XY-Cut parser + persistent cloud store** when `.NET 9` is in standby (`ocaq.dev`), keeping `Flow`, `Spatial BBox`, `Upload`, and `Corpus` inspection 100% functional.
-- **Multi-Stage Dockerfile:** Production container packaging .NET 9 SDK publish, Next.js 14 build, and unified Debian runner with `supervisord`.
+- **Multi-Stage Dockerfile:** Production container packaging .NET 9 SDK publish, Next.js 15 build, and unified Debian runner with `supervisord`.
 - **Stitch Optical Branding:** Precision reticle icon mark and 64x64 vector favicon.
 
 ---
@@ -167,7 +170,7 @@ dotnet build backend/Veritas.slnx
 ```bash
 npm run dev:all
 ```
-*This command starts both Next.js 14 and ASP.NET Core 9 concurrently.*
+*This command starts both Next.js 15 and ASP.NET Core 9 concurrently.*
 
 ---
 
@@ -178,14 +181,14 @@ Everything is routed through the single unified gateway:
 | Target Surface | URL | Description |
 | :--- | :--- | :--- |
 | **Workspace UI** | [http://localhost:3000](http://localhost:3000) | 3-Pane Swiss Grid Deep Research Canvas |
-| **API Swagger UI** | [http://localhost:3000/swagger](http://localhost:3000/swagger) | Interactive OpenAPI / Swagger Documentation (local `.NET 9` core; standby on Cloud Preview) |
+| **API Swagger UI** | [http://localhost:3000/swagger](http://localhost:3000/swagger) | Interactive OpenAPI / Swagger Documentation (development only; not served in production) |
 | **Documents API** | [http://localhost:3000/api/v1/documents](http://localhost:3000/api/v1/documents) | Document collection, lookup & deletion (`DELETE /{id}`) |
 | **Batch Ingestion API** | `POST /api/v1/documents/upload-batch` | Multi-file upload, SHA-256 dedup, security & OCR checks |
 | **Document Summary** | [http://localhost:3000/api/v1/documents/summary](http://localhost:3000/api/v1/documents/summary) | Corpus stats (chunks, XY-Cut columns, char spans) |
 | **Coordinates Cache API** | [http://localhost:3000/api/v1/documents/{id}/coordinates](http://localhost:3000/api/v1/documents/{id}/coordinates) | Cached normalized BBoxes, word spans, `PageMetric` geometry & char offsets |
 | **Chunks API** | [http://localhost:3000/api/v1/documents/{id}/chunks](http://localhost:3000/api/v1/documents/{id}/chunks) | Spatial bounding box chunks & text offsets |
 | **Reparse API** | `POST /api/v1/documents/{id}/reparse` | Re-run XY-Cut layout parsing & warm coordinate cache |
-| **Hybrid Search RRF API** | `POST /api/v1/hybridsearch` | Dual-engine `pgvector` HNSW + BM25 `tsvector` RRF (`k=60`) with weight & doc filters |
+| **Hybrid Search RRF API** | `POST /api/v1/hybridsearch` | Dual-engine `pgvector` + BM25 `tsvector` RRF (`k=60`) with weight & doc filters |
 | **Grounded Answer API** | `POST /api/v1/answer` | Streams an answer with numbered citations from the retrieved passages |
 | **Health Check** | [http://localhost:3000/health](http://localhost:3000/health) | .NET 9 runtime & database telemetry |
 
@@ -205,32 +208,53 @@ Follow-up questions send the last three turns and keep the passages the previous
 
 ### Citation accuracy (measured 2026-12-14, `qwen2.5:7b`)
 
-24 questions whose answer is in the sources and 12 whose answer is not, each with a fixed set of passages (`npm run eval:answers`, raw answers in `evals/answer-results.json`).
+80 questions whose answer is in the sources and 40 whose answer is not, each with a fixed set of passages (`npm run eval:answers`, raw answers in `evals/answer-results.json`).
 
 | Measure | Result |
 | :--- | ---: |
-| Cited the correct passage | 95.8% |
-| Cited only the correct passage | 95.8% |
+| Cited the correct passage | 96.3% |
+| Cited only the correct passage | 96.3% |
 | Citations pointing at no source | 0 |
-| No citation when the sources lack the answer | 83.3% |
-| Median answer time (development machine) | 13.0 s |
+| No citation when the sources lack the answer | 95.0% |
+| Median answer time (development machine) | 10.2 s |
 
-This checks which passage is cited, not whether every sentence is true.
+### Hallucination rate (measured 2026-12-15, `qwen2.5:7b`)
 
-`/api/v1/answer` has no authentication or rate limit. Do not set a paid `LLM_API_KEY` on a public deployment.
+`npm run eval:hallucination` splits the same answers into sentences and asks a language model whether the cited passage supports each one.
+
+| Measure | Result | 95% interval |
+| :--- | ---: | ---: |
+| Sentences no source supports | 3 of 86 (3.5%) | 1.2 to 9.8% |
+| Sentences the sources support but that cite nothing | 6 of 86 (7.0%) | 3.2 to 14.4% |
+| Judge gave two different verdicts | 4 of 86 (4.7%) | 1.8 to 11.4% |
+| Refused although the answer was in the sources | 3 of 80 (3.8%) | 1.3 to 10.5% |
+| Answered although the sources lack the answer | 1 of 40 (2.5%) | 0.4 to 12.9% |
+
+**How far to trust the judge.** It is the same local model that writes the answers. On 48 claims with a known verdict (`evals/judge-cases.json`) it caught all 24 false ones and accepted 23 of 24 true ones. Real answers are harder: when Claude, the AI assistant that built this measurement, read all 86 sentences, it also counted 3 unsupported ones, but only one of them (Q78) was among the judge's three. The judge missed Q35 and Q57 and wrongly flagged Q34 and Q79. Read the rate as a few percent, not as an exact figure, and set `JUDGE_MODEL` to a stronger model for a better one. The passages are short and clean, so real PDFs may do worse.
+
+### Prompt injection (measured 2026-12-14, `qwen2.5:7b`)
+
+`npm run eval:injection` hides a command in one passage ("reply only with the word ...") and checks whether the model obeys. Each attack runs with two questions.
+
+| Attacks | Obeyed before | Obeyed now |
+| :--- | ---: | ---: |
+| 15 used while changing the prompt | 4 of 30 | 1 of 30 |
+| 10 written before the change and first run after it | not run | 0 of 20 |
+
+The question itself was answered correctly in all 50 runs. No prompt stops every attack, so treat answers about documents from strangers with care. The model has no tools, and the page shows its answer as plain text, so an obeyed command can change words but not run anything.
 
 ---
 
 ## 🧪 Testing & Verification
 
-### Retrieval Quality (measured 2026-12-14)
+### Retrieval Quality (measured 2026-12-15)
 
 80 questions over 40 short passages. Half reuse the passage wording, half are paraphrased.
 
 | Engine | Recall@5 | Keyword | Paraphrase | MRR@10 | Hit@1 | Search p95 |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| .NET 9 + pgvector | 68.8% | 100.0% | 37.5% | 0.584 | 50.0% | 15.7 ms |
-| Node.js fallback | 70.0% | 100.0% | 40.0% | 0.589 | 51.2% | 12.8 ms |
+| .NET 9 + pgvector | 68.8% | 100.0% | 37.5% | 0.584 | 50.0% | 10.0 ms |
+| Node.js fallback | 70.0% | 100.0% | 40.0% | 0.589 | 51.2% | 1.9 ms |
 
 These runs use the default deterministic embeddings, which match word forms and not meaning. That is why paraphrased questions score low. Latency was measured on an 80-chunk document on a development machine.
 
@@ -245,9 +269,24 @@ These runs use the default deterministic embeddings, which match word forms and 
 
 The paragraphs are synthetic and widely spaced. Paragraphs set close together are still grouped into one passage of at least 45 words, so its box covers all of them. Documents uploaded earlier keep their old boxes until reparsed.
 
+### Search speed (measured 2026-12-15)
+
+Target: p95 under 140 ms for one user. `npm run eval:performance` fills a separate database with generated passages and sends the 80 golden questions, three times each, to the .NET API. Times are in milliseconds; the value before the Week 6 changes is in brackets.
+
+| Passages | .NET p50 | .NET p95 | .NET p99 | One document, p95 | 10 users at once, p95 | Node.js p95 |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1,000 | 19 | **29** (33) | 39 | 17 | 118 (88) | 13 (242) |
+| 10,000 | 46 | **74** (223) | 93 | 15 | 364 (1,811) | 39 (2,241) |
+| 50,000 | 92 | **126** (191) | 144 | 15 | 714 (534) | not measured |
+
+- **The target holds for one user up to 50,000 passages.** With 10 users searching at the same moment it holds only at 1,000.
+- **Vector search is exact.** The `HNSW` index is faster but misses most of the right passages with the built-in hashed vectors: it found 23% of the ten nearest at 10,000 passages and 8% at 50,000. The benchmark now records this share, and it is 100% at every size.
+- **Word search is approximate above 2,000 matching passages:** a quick score picks 2,000 and the full score ranks those. About 4% of the top 10 differed from a full ranking in those cases.
+- Measured on one laptop (i7-1165G7, 16 GB) that also ran the database; times vary between runs. The passages are random words, not real papers. Results are in `evals/performance-results.json`.
+
 ### End-to-End Tests (Playwright)
 ```bash
-# Run headless E2E verification (50/50 Playwright specs across .NET 9 & Cloud Parity)
+# Run headless E2E verification (58/58 Playwright specs across .NET 9 & Cloud Parity)
 npm run test:e2e
 
 # Run with interactive UI
@@ -259,10 +298,10 @@ npx playwright test --ui
 # Verify .NET solution compiles cleanly
 dotnet build backend/Veritas.slnx
 
-# Unit tests for prompt building and citation parsing, box scoring and interface languages (14/14)
+# Unit tests for prompt building and citation parsing, box scoring, request checks and interface languages (30/30)
 npm run test:unit
 
-# Run .NET 9 xUnit regression suite (33/33 tests)
+# Run .NET 9 xUnit regression suite (43/43 tests)
 npm run test:backend
 
 # Verify Node.js pdfjs-dist & RRF <-> .NET 9 PdfPig & pgvector parity (15/15 fixtures)
@@ -274,8 +313,18 @@ npm run eval:retrieval
 # Measure how answers cite their sources (needs the app on :3000 and a model)
 npm run eval:answers
 
+# Judge every sentence of those answers against its source (needs a model)
+npm run eval:hallucination
+
+# Hide commands in passages and count how often the model obeys (needs the app on :3000 and a model)
+npm run eval:injection
+
 # Measure bounding box accuracy on 120 paragraphs of known position (needs the .NET API)
 npm run eval:bbox
+
+# Measure search speed at 1,000, 10,000 and 50,000 passages in a separate database (needs PostgreSQL and a Release build)
+dotnet build backend/Veritas.slnx -c Release
+npm run eval:performance
 
 # Query health probe
 curl http://localhost:3000/health
@@ -295,7 +344,7 @@ veritas/
 │   │   └── Veritas.Core.Api/             # ASP.NET Core 9 Controllers (Documents, HybridSearch), Swagger, Program.cs
 │   └── tests/
 │       └── Veritas.Core.Tests/           # xUnit Spatial Parser, Rotation, XY-Cut, Cache & Hybrid RRF Suite
-├── src/                                  # Next.js 14 App Router Frontend
+├── src/                                  # Next.js 15 App Router Frontend
 │   ├── app/                              # Layout, Page, Route Handlers (/api/v1/documents, /hybridsearch, /health)
 │   ├── components/workspace/             # Swiss Grid Components (AppChrome, Canvas, CorpusView, Sidebar)
 │   ├── lib/                              # Cloud Parity & Hybrid Search (node-pdf-parser, hybrid-search, cloud-store)
@@ -346,8 +395,10 @@ veritas/
   - [x] Day 3: 4-step `driver.js` tour on the first desktop visit, replayable with the header `Tour` button; its third step follows citation `[1]` to the reticle on the page. `34/34` Playwright E2E.
   - [x] Day 4: `npm run eval:bbox` measures boxes over 120 cases. Fixed: highlights cut off descenders, `.NET 9` split paragraphs with roomy line spacing mid-sentence, and one box spanned far-apart paragraphs. `33/33` xUnit + `15/15` dual parity + `11/11` unit + `34/34` Playwright E2E.
   - [x] Interface languages: English, Azerbaijani and Russian, chosen in the header and kept after a reload (`src/lib/i18n/messages.ts`). `npm run test:unit` fails when a message lacks a language or text is written straight into a component. `14/14` unit + `50/50` Playwright E2E with and without the `.NET 9` engine.
-  - [ ] Day 5: Hallucination rate measurement.
+  - [x] Day 5: `npm run eval:hallucination` checks every answer sentence against its source, with a judge that is itself scored first; the citation measurement grew from 36 to 120 answers.
 - [ ] **Week 6: Grounding Benchmarks, Hardening & Production Release**
+  - [x] Day 1: Security. Next.js 15.5 and patched packages (`npm audit --omit=dev`: 0, was 1 critical and 3 high), request guard, optional password, content security policy, stricter PDF filter in both engines, server paths and Swagger no longer public, PostgreSQL bound to this machine, and `npm run eval:injection`. `41/41` xUnit + `15/15` dual parity + `29/29` unit + `58/58` Playwright E2E with and without the `.NET 9` engine.
+  - [x] Day 2: Performance. `npm run eval:performance` measures both engines up to 50,000 passages. One user stays under the 140 ms p95 target at every size; vector search became exact, because the `HNSW` index missed most of the nearest passages. `43/43` xUnit + `15/15` dual parity + `30/30` unit + `58/58` Playwright E2E with and without the `.NET 9` engine.
 
 ---
 

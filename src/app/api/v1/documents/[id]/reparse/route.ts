@@ -11,9 +11,9 @@ const CORE_API_URL = process.env.CORE_API_URL || 'http://localhost:5000';
 
 export async function POST(
   _req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
-  const { id } = params;
+  const { id } = await params;
 
   try {
     const controller = new AbortController();

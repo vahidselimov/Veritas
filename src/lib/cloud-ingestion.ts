@@ -21,15 +21,35 @@ export const MAX_FILE_SIZE_BYTES = 125_829_120; // 120 MB
 export const MAX_BATCH_FILES = 25;
 const MIN_TEXT_CHARS_OCR = 50;
 const ALLOWED_EXTS = ['.pdf', '.md', '.txt'];
-const BLOCKED_PDF_TOKENS = [
-  '/JavaScript',
-  '/JS ',
-  '/JS(',
-  '/JS<',
-  '/Launch',
-  '/SubmitForm',
-  '/ImportData',
-];
+const MAX_NAME_BYTES = 200; // The stored name adds a 37-byte id, and file systems stop at 255
+
+/** Matches a whole PDF name, where any letter may also be written as #hh. Synced with .NET. */
+const pdfName = (name: string) => {
+  const letters = [...name].map((c) => {
+    const hex = c.charCodeAt(0).toString(16).replace(/[a-f]/g, (d) => `[${d}${d.toUpperCase()}]`);
+    return `(?:${c}|#${hex})`;
+  });
+  return new RegExp(`/${letters.join('')}(?=[\\s\\0()<>\\[\\]{}/%]|$)`, 'g');
+};
+const BLOCKED_PDF_NAMES = ['JavaScript', 'JS', 'Launch', 'SubmitForm', 'ImportData'].map((name) => ({
+  name,
+  pattern: pdfName(name),
+}));
+
+/** "/JS" is short enough to turn up by chance in compressed bytes, so there it does not count. */
+function isInsideStream(pdf: string, index: number): boolean {
+  const last = pdf.lastIndexOf('stream', index);
+  return last >= 0 && pdf.slice(Math.max(0, last - 3), last) !== 'end';
+}
+
+function findActivePdfName(pdf: string): string | null {
+  for (const { name, pattern } of BLOCKED_PDF_NAMES) {
+    for (const match of pdf.matchAll(pattern)) {
+      if (name !== 'JS' || !isInsideStream(pdf, match.index)) return name;
+    }
+  }
+  return null;
+}
 
 function sanitizeText(raw: string): string {
   let out = '';
@@ -76,6 +96,16 @@ export function validateBufferForIngestion(fileName: string, buffer: Buffer): {
     };
   }
 
+  if (Buffer.byteLength(fileName) > MAX_NAME_BYTES) {
+    return {
+      isValid: false,
+      ext,
+      errorCode: 'INVALID_NAME',
+      errorMessage: 'The file name is too long.',
+      hasOpenAction: false,
+    };
+  }
+
   if (buffer.length > MAX_FILE_SIZE_BYTES) {
     return {
       isValid: false,
@@ -107,19 +137,16 @@ export function validateBufferForIngestion(fileName: string, buffer: Buffer): {
       };
     }
 
-    const scanLen = Math.min(buffer.length, 2 * 1024 * 1024);
-    const asciiScan = buffer.subarray(0, scanLen).toString('latin1');
-
-    for (const token of BLOCKED_PDF_TOKENS) {
-      if (asciiScan.includes(token)) {
-        return {
-          isValid: false,
-          ext,
-          errorCode: 'SECURITY_ACTIVE_CONTENT_BLOCKED',
-          errorMessage: `File '${fileName}' rejected by PDF security policy (detected active trigger '${token.trim()}').`,
-          hasOpenAction: false,
-        };
-      }
+    const asciiScan = buffer.toString('latin1');
+    const active = findActivePdfName(asciiScan);
+    if (active) {
+      return {
+        isValid: false,
+        ext,
+        errorCode: 'SECURITY_ACTIVE_CONTENT_BLOCKED',
+        errorMessage: `File '${fileName}' rejected by PDF security policy (detected active trigger '/${active}').`,
+        hasOpenAction: false,
+      };
     }
 
     return {
@@ -253,7 +280,7 @@ export async function ingestSingleFileInCloud(
         }
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'PDF parse failed';
+      console.error('[ingestion] PDF parse failed:', err);
       return {
         fileName: safeName,
         status: 'rejected',
@@ -261,7 +288,7 @@ export async function ingestSingleFileInCloud(
         chunkCount: 0,
         totalPages: 0,
         errorCode: 'CORRUPT_PDF',
-        errorMessage: `Failed to parse PDF '${safeName}': ${msg}`,
+        errorMessage: `Failed to parse PDF '${safeName}'.`,
       };
     }
   } else {

@@ -106,13 +106,30 @@ export function computeDeterministicEmbedding(text: string): number[] {
   return Array.from(vec);
 }
 
-export function cosineSimilarity(a: number[] | Float32Array, b: number[] | Float32Array): number {
-  const len = Math.min(a.length, b.length);
-  let dot = 0;
-  for (let i = 0; i < len; i++) {
-    dot += a[i] * b[i];
-  }
-  return Math.max(0, Math.min(1, dot));
+interface ChunkFeatures {
+  content: string;
+  vector: Float32Array;
+  termCounts: Map<string, number>;
+  length: number;
+}
+
+/** Vector and word counts of each chunk, kept as long as the chunk itself: they depend only on its text. */
+const featuresByChunk = new WeakMap<DocumentChunkDto, ChunkFeatures>();
+
+function featuresOf(chunk: DocumentChunkDto): ChunkFeatures {
+  const known = featuresByChunk.get(chunk);
+  if (known?.content === chunk.content) return known;
+  const terms = chunk.content.toLowerCase().match(LEXICAL_TOKEN_REGEX) ?? [];
+  const termCounts = new Map<string, number>();
+  for (const term of terms) termCounts.set(term, (termCounts.get(term) ?? 0) + 1);
+  const features = {
+    content: chunk.content,
+    vector: Float32Array.from(computeDeterministicEmbedding(chunk.content)),
+    termCounts,
+    length: terms.length,
+  };
+  featuresByChunk.set(chunk, features);
+  return features;
 }
 
 export function normalizeRrfWeights(rawDenseWeight: number): {
@@ -418,13 +435,14 @@ export function searchHybridInMemoryCorpus(
 
   let denseRanked: RankedCorpusItem[] = [];
   if (wDense > 0) {
+    // A question fills few of the 1536 dimensions, and the empty ones add nothing to the product.
+    const filled = queryVec.flatMap((value, i) => (value === 0 ? [] : [i]));
+    const queryValues = filled.map((i) => queryVec[i]);
     const scored = eligible.map(({ chunk, documentName }) => {
-      const vec = computeDeterministicEmbedding(chunk.content);
-      return {
-        chunk,
-        documentName,
-        score: cosineSimilarity(queryVec, vec),
-      };
+      const { vector } = featuresOf(chunk);
+      let dot = 0;
+      for (let i = 0; i < filled.length; i++) dot += queryValues[i] * vector[filled[i]];
+      return { chunk, documentName, score: Math.max(0, Math.min(1, dot)) };
     });
     scored.sort(
       (a, b) =>
@@ -442,13 +460,9 @@ export function searchHybridInMemoryCorpus(
   if (wSparse > 0 && safeQuery) {
     const queryTerms = extractQueryTerms(safeQuery);
     if (queryTerms.length > 0) {
-      const tokenizedDocs = eligible.map((entry) => {
-        const terms = entry.chunk.content.toLowerCase().match(LEXICAL_TOKEN_REGEX) ?? [];
-        const tfMap = new Map<string, number>();
-        for (const t of terms) {
-          tfMap.set(t, (tfMap.get(t) ?? 0) + 1);
-        }
-        return { ...entry, len: terms.length, tfMap };
+      const tokenizedDocs = eligible.map(({ chunk, documentName }) => {
+        const { length, termCounts } = featuresOf(chunk);
+        return { chunk, documentName, len: length, tfMap: termCounts };
       });
 
       const docCount = Math.max(1, tokenizedDocs.length);

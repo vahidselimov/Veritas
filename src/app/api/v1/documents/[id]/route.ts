@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { deleteCloudDocument, getCloudDocument } from '@/lib/cloud-store';
+import { deleteCloudDocument, getCloudDocument, toPublicDocument } from '@/lib/cloud-store';
 
 const CORE_API_URL = process.env.CORE_API_URL || 'http://localhost:5000';
 
 export async function GET(
   _req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
-  const { id } = params;
+  const { id } = await params;
 
   try {
     const controller = new AbortController();
@@ -29,22 +29,17 @@ export async function GET(
 
   const cloudDoc = getCloudDocument(id);
   if (cloudDoc) {
-    return NextResponse.json(cloudDoc);
+    return NextResponse.json(toPublicDocument(cloudDoc));
   }
 
-  return NextResponse.json({
-    id,
-    name: id.endsWith('.pdf') ? id : `${id}.pdf`,
-    totalPages: 18,
-    status: 'indexed',
-  });
+  return NextResponse.json({ error: 'Not found' }, { status: 404 });
 }
 
 export async function DELETE(
   _req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
-  const { id } = params;
+  const { id } = await params;
 
   try {
     const controller = new AbortController();

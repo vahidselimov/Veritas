@@ -5,9 +5,9 @@ const CORE_API_URL = process.env.CORE_API_URL || 'http://localhost:5000';
 
 export async function GET(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
-  const { id } = params;
+  const { id } = await params;
   const pageParam = req.nextUrl.searchParams.get('pageNumber');
   const pageNumber = pageParam ? Number(pageParam) : null;
 

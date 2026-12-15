@@ -5,6 +5,6 @@ export default defineConfig({
   out: './drizzle',
   dialect: 'postgresql',
   dbCredentials: {
-    url: process.env.DATABASE_URL || 'postgresql://veritas:veritas_secret@localhost:5433/veritas_corpus',
+    url: process.env.DATABASE_URL || 'postgresql://veritas:veritas_secret@127.0.0.1:5433/veritas_corpus',
   },
 });

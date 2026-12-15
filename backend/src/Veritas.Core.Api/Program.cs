@@ -7,10 +7,10 @@ var builder = WebApplication.CreateBuilder(args);
 
 // PostgreSQL connection string
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
-    ?? "Host=localhost;Port=5433;Database=veritas_corpus;Username=veritas;Password=veritas_secret";
+    ?? "Host=127.0.0.1;Port=5433;Database=veritas_corpus;Username=veritas;Password=veritas_secret";
 
 builder.Services.AddDbContext<VeritasDbContext>(options =>
-    options.UseNpgsql(connectionString, o => o.UseVector()));
+    options.UseNpgsql(SearchConnection.WithPlannerSettings(connectionString), o => o.UseVector()));
 
 // Register memory cache, validation, spatial parser & Week 3 hybrid retrieval services
 builder.Services.AddMemoryCache();
@@ -46,13 +46,17 @@ builder.Services.AddSwaggerGen(c =>
 
 var app = builder.Build();
 
-// Enable Swagger unconditionally across all environments
-app.UseSwagger();
-app.UseSwaggerUI(c =>
+// The API description is for developers; production does not publish it
+if (app.Environment.IsDevelopment())
 {
-    c.SwaggerEndpoint("/swagger/v1/swagger.json", "VERITAS Core API v1 (.NET 9)");
-    c.RoutePrefix = "swagger";
-});
+    app.UseSwagger();
+    app.UseSwaggerUI(c =>
+    {
+        c.SwaggerEndpoint("/swagger/v1/swagger.json", "VERITAS Core API v1 (.NET 9)");
+        c.RoutePrefix = "swagger";
+    });
+    app.MapGet("/", () => Results.Redirect("/swagger"));
+}
 
 app.UseCors("AllowNextJs");
 app.UseAuthorization();
@@ -73,8 +77,6 @@ for (int attempt = 1; attempt <= 5; attempt++)
     }
 }
 
-// Convenience endpoints: Redirect root to Swagger and provide /health
-app.MapGet("/", () => Results.Redirect("/swagger"));
 app.MapGet("/health", () => Results.Ok(new
 {
     status = "healthy",

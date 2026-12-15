@@ -1,0 +1,87 @@
+{
+  "measuredAt": "2026-12-15",
+  "machine": "11th Gen Intel(R) Core(TM) i7-1165G7 @ 2.80GHz, 8 threads, 16 GB",
+  "targetP95Ms": 140,
+  "questions": 80,
+  "rows": [
+    {
+      "passages": 1000,
+      "dotnet": {
+        "samples": 240,
+        "p50": 19.4,
+        "p95": 29.3,
+        "p99": 39.1
+      },
+      "dotnetOneDocument": {
+        "samples": 240,
+        "p50": 10.8,
+        "p95": 16.5,
+        "p99": 27.8
+      },
+      "dotnetTenUsers": {
+        "samples": 240,
+        "p50": 62.1,
+        "p95": 117.7,
+        "p99": 129.7
+      },
+      "dotnetDenseRecallAt10": 1,
+      "node": {
+        "samples": 40,
+        "p50": 10,
+        "p95": 12.6,
+        "p99": 19.5
+      }
+    },
+    {
+      "passages": 10000,
+      "dotnet": {
+        "samples": 240,
+        "p50": 46,
+        "p95": 73.8,
+        "p99": 92.7
+      },
+      "dotnetOneDocument": {
+        "samples": 240,
+        "p50": 10.8,
+        "p95": 15.2,
+        "p99": 19.2
+      },
+      "dotnetTenUsers": {
+        "samples": 240,
+        "p50": 188.7,
+        "p95": 363.5,
+        "p99": 424.9
+      },
+      "dotnetDenseRecallAt10": 1,
+      "node": {
+        "samples": 40,
+        "p50": 26.9,
+        "p95": 39.1,
+        "p99": 50.7
+      }
+    },
+    {
+      "passages": 50000,
+      "dotnet": {
+        "samples": 240,
+        "p50": 92.3,
+        "p95": 125.7,
+        "p99": 143.8
+      },
+      "dotnetOneDocument": {
+        "samples": 240,
+        "p50": 9.9,
+        "p95": 14.8,
+        "p99": 23.2
+      },
+      "dotnetTenUsers": {
+        "samples": 240,
+        "p50": 456.7,
+        "p95": 714,
+        "p99": 816
+      },
+      "dotnetDenseRecallAt10": 1,
+      "node": null
+    }
+  ]
+}

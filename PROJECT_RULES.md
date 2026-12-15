@@ -151,7 +151,7 @@ Burada $k = 60$ olaraq təyin edilir, $w_{dense}$ və $w_{sparse}$ isə UI slayd
 
 ### 3.4 C# & .NET 9 (ASP.NET Core 9.0) Dual-Engine Arxitekturası
 Əsas yol xəritəsindən caymadan sistem Dual-Engine modeli ilə fəaliyyət göstərir:
-- **Next.js 14 BFF:** İstifadəçi interfeysi, 150ms optik nişangah BBox animasiyası və Vercel AI SDK axınını (`streamText`) idarə edir.
+- **Next.js 15 BFF:** İstifadəçi interfeysi, 150ms optik nişangah BBox animasiyası və Vercel AI SDK axınını (`streamText`) idarə edir.
 - **C# .NET 9 Web API (`Veritas.Core.Api`):**
   - `net9.0` ən son rəsmi versiyasında yüksək ötürücülü sənəd idarəetməsi və fayl yükləmə qovşağı (120MB-a qədər).
   - `VeritasDbContext` (EF Core 9.0 + Npgsql 9.0 + `Pgvector.EntityFrameworkCore`) ilə PostgreSQL 16 `documents` və `document_chunks` cədvəllərinin idarəsi.

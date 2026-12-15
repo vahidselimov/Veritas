@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ingestSingleFileInCloud } from '@/lib/cloud-ingestion';
+import { toPublicDocument } from '@/lib/cloud-store';
 
 const CORE_API_URL = process.env.CORE_API_URL || 'http://localhost:5000';
 
@@ -60,13 +61,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    return NextResponse.json(result.document, {
+    return NextResponse.json(toPublicDocument(result.document), {
       headers: {
         'X-Veritas-Duplicate': result.isDuplicate ? 'true' : 'false',
       },
     });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Upload failed';
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error('[upload] failed:', err);
+    return NextResponse.json({ error: 'Upload failed.' }, { status: 500 });
   }
 }

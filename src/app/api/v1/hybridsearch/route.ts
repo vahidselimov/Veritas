@@ -3,6 +3,9 @@ import { searchCloudCorpusHybrid } from '@/lib/hybrid-search';
 
 const CORE_API_URL = process.env.CORE_API_URL || 'http://localhost:5000';
 
+/** Same limit in the .NET HybridSearchController. */
+const MAX_QUERY = 1000;
+
 interface HybridSearchPayload {
   query?: string;
   embedding?: number[] | null;
@@ -32,6 +35,13 @@ export async function POST(req: NextRequest) {
   if (!query && !hasEmbedding) {
     return NextResponse.json(
       { error: 'A non-empty search query or embedding vector is required.', code: 'EMPTY_QUERY' },
+      { status: 400 }
+    );
+  }
+
+  if (query.length > MAX_QUERY) {
+    return NextResponse.json(
+      { error: `The query is longer than ${MAX_QUERY} characters.`, code: 'QUERY_TOO_LONG' },
       { status: 400 }
     );
   }

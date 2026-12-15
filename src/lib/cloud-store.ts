@@ -359,6 +359,11 @@ export function getCloudDocuments(): StoredCloudDocument[] {
   return getStore().documents;
 }
 
+/** What clients may see: the stored path would reveal the server's folders and user name. */
+export function toPublicDocument<T extends { filePath: string }>(doc: T): T {
+  return { ...doc, filePath: `uploads/${path.basename(doc.filePath)}` };
+}
+
 export function getCloudDocument(id: string): StoredCloudDocument | null {
   return getStore().documents.find((d) => d.id === id) || null;
 }
@@ -422,7 +427,7 @@ export function getCloudDocumentSummaries(): DocumentSummaryDto[] {
     return {
       id: d.id,
       name: d.name,
-      filePath: d.filePath,
+      filePath: toPublicDocument(d).filePath,
       mimeType: d.mimeType,
       fileSizeBytes: d.fileSizeBytes,
       totalPages: d.totalPages,

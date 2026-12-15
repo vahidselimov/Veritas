@@ -25,6 +25,9 @@ namespace Veritas.Core.Api.Controllers
     [Route("api/v1/[controller]")]
     public class HybridSearchController : ControllerBase
     {
+        /// <summary>Same limit in the Next.js search route.</summary>
+        private const int MaxQueryLength = 1000;
+
         private readonly IHybridSearchService _hybridSearch;
 
         public HybridSearchController(IHybridSearchService hybridSearch)
@@ -42,8 +45,14 @@ namespace Veritas.Core.Api.Controllers
                 return BadRequest(new { error = "A non-empty search query or embedding vector is required.", code = "EMPTY_QUERY" });
             }
 
+            var query = request.Query ?? string.Empty;
+            if (query.Trim().Length > MaxQueryLength)
+            {
+                return BadRequest(new { error = $"The query is longer than {MaxQueryLength} characters.", code = "QUERY_TOO_LONG" });
+            }
+
             var result = await _hybridSearch.SearchDetailedAsync(
-                request.Query,
+                query,
                 request.Embedding,
                 request.DenseWeight,
                 request.TopK,

@@ -110,7 +110,7 @@ namespace Veritas.Core.Domain.Interfaces
         public double EffectiveSparseWeight { get; set; }
         public int RrfK { get; set; } = 60;
         public int TopK { get; set; }
-        public string Engine { get; set; } = "pgvector-hnsw+tsvector-rrf";
+        public string Engine { get; set; } = "pgvector-exact+tsvector-rrf";
         public bool Reranked { get; set; } = true;
         public string RerankerModel { get; set; } = "veritas-cross-proximity-v1";
         public double LookupMs { get; set; }

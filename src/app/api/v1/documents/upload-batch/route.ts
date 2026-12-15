@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { MAX_BATCH_FILES, ingestBatchInCloud } from '@/lib/cloud-ingestion';
+import { toPublicDocument } from '@/lib/cloud-store';
 
 const CORE_API_URL = process.env.CORE_API_URL || 'http://localhost:5000';
 
@@ -64,9 +65,12 @@ export async function POST(req: NextRequest) {
       (item) => new File([item.buffer], item.name, { type: item.type })
     );
     const batchResult = await ingestBatchInCloud(rebuiltFiles);
-    return NextResponse.json(batchResult);
+    return NextResponse.json({
+      ...batchResult,
+      results: batchResult.results.map((r) => (r.document ? { ...r, document: toPublicDocument(r.document) } : r)),
+    });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Batch upload failed';
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error('[upload-batch] failed:', err);
+    return NextResponse.json({ error: 'Batch upload failed.' }, { status: 500 });
   }
 }

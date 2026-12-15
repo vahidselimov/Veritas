@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Pgvector;
 using UglyToad.PdfPig;
 using Veritas.Core.Domain.Entities;
@@ -34,6 +35,7 @@ namespace Veritas.Core.Api.Controllers
         private readonly IIngestionValidationService _validator;
         private readonly IEmbeddingProvider _embeddingProvider;
         private readonly IWebHostEnvironment _env;
+        private readonly ILogger<DocumentsController>? _logger;
 
         public DocumentsController(
             VeritasDbContext context,
@@ -41,8 +43,10 @@ namespace Veritas.Core.Api.Controllers
             ICoordinateCacheService coordinateCache,
             IIngestionValidationService validator,
             IWebHostEnvironment env,
-            IEmbeddingProvider? embeddingProvider = null)
+            IEmbeddingProvider? embeddingProvider = null,
+            ILogger<DocumentsController>? logger = null)
         {
+            _logger = logger;
             _context = context;
             _coordinateExtractor = coordinateExtractor;
             _coordinateCache = coordinateCache;
@@ -303,10 +307,8 @@ namespace Veritas.Core.Api.Controllers
                 fileBytes = ms.ToArray();
             }
 
-            // Scan header + up to 2 MB of raw payload for magic signature & blocked active PDF triggers
-            int scanSize = Math.Min(fileBytes.Length, 2 * 1024 * 1024);
-            var scanSlice = scanSize == fileBytes.Length ? fileBytes : fileBytes[..scanSize];
-            var validation = _validator.ValidateUpload(safeName, fileBytes.Length, scanSlice);
+            // The whole file is scanned: padding must not hide an active PDF trigger
+            var validation = _validator.ValidateUpload(safeName, fileBytes.Length, fileBytes);
 
             if (!validation.IsValid)
             {
@@ -412,8 +414,9 @@ namespace Veritas.Core.Api.Controllers
                 }
                 catch (Exception ex)
                 {
+                    _logger?.LogWarning(ex, "PDF parse failed for document {DocumentId}", docId);
                     if (System.IO.File.Exists(filePath)) System.IO.File.Delete(filePath);
-                    return Rejected(safeName, "CORRUPT_PDF", $"Failed to parse PDF '{safeName}': {ex.Message}");
+                    return Rejected(safeName, "CORRUPT_PDF", $"Failed to parse PDF '{safeName}'.");
                 }
             }
             else

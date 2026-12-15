@@ -32,6 +32,11 @@ namespace Veritas.Core.Tests
         [InlineData("/Launch")]
         [InlineData("/SubmitForm")]
         [InlineData("/ImportData")]
+        [InlineData("/S/J#61vaScript")]
+        [InlineData("/JS\n(app)")]
+        [InlineData("/JS[1]")]
+        [InlineData("/#4a#53 (x)")]
+        [InlineData("/S/L#61unch")]
         public void ValidateUploadBlocksActivePdfTriggers(string trigger)
         {
             byte[] unsafePdf = Encoding.Latin1.GetBytes($"%PDF-1.4\n1 0 obj << {trigger} >> endobj");
@@ -39,6 +44,23 @@ namespace Veritas.Core.Tests
 
             Assert.False(res.IsValid);
             Assert.Equal("SECURITY_ACTIVE_CONTENT_BLOCKED", res.ErrorCode);
+        }
+
+        [Theory]
+        [InlineData("<</JSON 1 /LaunchPad 2>>")]
+        [InlineData("<</Length 9>>\nstream\nx/JS (y\nendstream")]
+        public void ValidateUploadIgnoresLongerNamesAndCompressedBytes(string body)
+        {
+            byte[] pdf = Encoding.Latin1.GetBytes($"%PDF-1.4\n{body}");
+            Assert.True(_validator.ValidateUpload("ok.pdf", pdf.Length, pdf).IsValid);
+        }
+
+        [Fact]
+        public void ValidateUploadRejectsNameTooLongForDisk()
+        {
+            byte[] text = Encoding.UTF8.GetBytes("hi");
+            var res = _validator.ValidateUpload(new string('a', 250) + ".txt", text.Length, text);
+            Assert.Equal("INVALID_NAME", res.ErrorCode);
         }
 
         [Fact]

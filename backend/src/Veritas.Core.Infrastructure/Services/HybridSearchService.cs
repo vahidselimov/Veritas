@@ -17,7 +17,7 @@ using Veritas.Core.Infrastructure.Data;
 namespace Veritas.Core.Infrastructure.Services
 {
     /// <summary>
-    /// Deterministic Reciprocal Rank Fusion (RRF k=60) combining dense pgvector HNSW cosine similarity
+    /// Deterministic Reciprocal Rank Fusion (RRF k=60) combining exact dense pgvector cosine similarity
     /// with sparse PostgreSQL tsvector BM25 length-normalized ranking (ts_rank_cd normalization=32).
     /// </summary>
     public static class RrfFusionEngine
@@ -368,7 +368,7 @@ namespace Veritas.Core.Infrastructure.Services
             {
                 if (wDense > 0.0)
                 {
-                    denseResults = await QueryDenseHnswAsync(
+                    denseResults = await QueryDenseExactAsync(
                         conn,
                         effectiveVec,
                         poolSize,
@@ -420,7 +420,7 @@ namespace Veritas.Core.Infrastructure.Services
                 EffectiveSparseWeight = wSparse,
                 RrfK = boundedRrfK,
                 TopK = boundedTopK,
-                Engine = $"pgvector-hnsw+tsvector-rrf ({_embeddingProvider.ProviderName})",
+                Engine = $"pgvector-exact+tsvector-rrf ({_embeddingProvider.ProviderName})",
                 Reranked = enableRerank,
                 RerankerModel = enableRerank ? "veritas-cross-proximity-v1" : "disabled",
                 LookupMs = Math.Round(sw.Elapsed.TotalMilliseconds, 3),
@@ -444,7 +444,7 @@ namespace Veritas.Core.Infrastructure.Services
             return string.Join(" | ", tokens);
         }
 
-        private static async Task<List<RrfFusionEngine.RankedEntry>> QueryDenseHnswAsync(
+        private static async Task<List<RrfFusionEngine.RankedEntry>> QueryDenseExactAsync(
             System.Data.Common.DbConnection conn,
             float[] vector,
             int poolSize,
@@ -458,32 +458,25 @@ namespace Veritas.Core.Infrastructure.Services
                 ? " AND LOWER(c.block_type) = ANY(@blockTypes)"
                 : string.Empty;
 
-            // HNSW returns at most ef_search rows (default 40), and filters run after the index scan.
-            // Npgsql resets these session settings when the connection goes back to the pool.
-            // hnsw.iterative_scan exists from pgvector 0.8 on.
-            await using (var tune = conn.CreateCommand())
-            {
-                tune.CommandText = @"
-                    SELECT set_config('hnsw.ef_search', @ef, false);
-                    SELECT set_config('hnsw.iterative_scan', 'strict_order', false)
-                    FROM pg_extension
-                    WHERE extname = 'vector' AND string_to_array(extversion, '.')::int[] >= ARRAY[0, 8]";
-                AddParam(tune, "@ef", Math.Clamp(poolSize, 40, 1000).ToString(CultureInfo.InvariantCulture));
-                await tune.ExecuteNonQueryAsync(ct);
-            }
-
+            // "+ 0" keeps PostgreSQL off the HNSW index. On the built-in hashed vectors that index returned 23% of the
+            // true ten nearest passages at 10,000 passages and 8% at 50,000 (npm run eval:performance).
             cmd.CommandText = $@"
                 SELECT c.id, c.document_id, d.name, c.chunk_index, c.page_number, c.column_index,
                        c.reading_order, c.char_start_index, c.char_end_index, c.block_type,
                        c.content, c.bbox::text, c.line_bboxes::text, c.token_count, c.created_at,
-                       GREATEST(0.0, 1.0 - (c.embedding <=> CAST(@qvec AS vector(1536)))) AS dense_score
-                FROM document_chunks c
+                       GREATEST(0.0, 1.0 - nearest.distance) AS dense_score
+                FROM (
+                    SELECT c.id, (c.embedding <=> CAST(@qvec AS vector(1536))) + 0 AS distance
+                    FROM document_chunks c
+                    WHERE c.embedding IS NOT NULL
+                      {docClause}
+                      {blockClause}
+                    ORDER BY distance ASC
+                    LIMIT @pool
+                ) nearest
+                INNER JOIN document_chunks c ON c.id = nearest.id
                 INNER JOIN documents d ON d.id = c.document_id
-                WHERE c.embedding IS NOT NULL
-                  {docClause}
-                  {blockClause}
-                ORDER BY c.embedding <=> CAST(@qvec AS vector(1536)) ASC
-                LIMIT @pool";
+                ORDER BY nearest.distance ASC";
 
             AddParam(cmd, "@qvec", BuildVectorLiteral(vector));
             AddParam(cmd, "@pool", poolSize);
@@ -501,6 +494,12 @@ namespace Veritas.Core.Infrastructure.Services
             }
             return RrfFusionEngine.RankByScore(list);
         }
+
+        /// <summary>
+        /// ts_rank_cd reads every word position and costs about ten times more than ts_rank, so on a large corpus
+        /// it only scores the passages ts_rank puts first. With fewer matches than this the ranking is exact.
+        /// </summary>
+        private const int LexicalShortlist = 2000;
 
         private static async Task<List<RrfFusionEngine.RankedEntry>> QuerySparseTsvectorAsync(
             System.Data.Common.DbConnection conn,
@@ -538,13 +537,20 @@ namespace Veritas.Core.Infrastructure.Services
                                 ELSE 0.0
                            END
                        ) AS sparse_score
-                FROM document_chunks c
+                FROM (
+                    SELECT c.id
+                    FROM document_chunks c
+                    WHERE c.search_tsv @@ to_tsquery('english', @orQuery)
+                      {docClause}
+                      {blockClause}
+                    ORDER BY (c.search_tsv @@ websearch_to_tsquery('english', @rawQuery)) DESC,
+                             ts_rank(c.search_tsv, to_tsquery('english', @orQuery), 32) DESC,
+                             c.page_number ASC, c.chunk_index ASC
+                    LIMIT {LexicalShortlist}
+                ) shortlist
+                INNER JOIN document_chunks c ON c.id = shortlist.id
                 INNER JOIN documents d ON d.id = c.document_id
                 CROSS JOIN q
-                WHERE numnode(q.or_tsq) > 0
-                  AND c.search_tsv @@ q.or_tsq
-                  {docClause}
-                  {blockClause}
                 ORDER BY sparse_score DESC, c.page_number ASC, c.chunk_index ASC
                 LIMIT @pool";
 

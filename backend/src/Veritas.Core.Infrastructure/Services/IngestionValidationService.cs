@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using Veritas.Core.Domain.Interfaces;
 
 namespace Veritas.Core.Infrastructure.Services
@@ -16,22 +17,50 @@ namespace Veritas.Core.Infrastructure.Services
 
         private static readonly string[] AllowedExtensions = { ".pdf", ".md", ".txt" };
 
-        private static readonly string[] BlockedPdfTokens =
+        /// <summary>The stored name adds a 37-byte id, and file systems stop at 255.</summary>
+        private const int MaxNameBytes = 200;
+
+        private static readonly (string Name, Regex Pattern)[] BlockedPdfNames =
+            new[] { "JavaScript", "JS", "Launch", "SubmitForm", "ImportData" }
+                .Select(name => (name, PdfName(name)))
+                .ToArray();
+
+        /// <summary>Matches a whole PDF name, where any letter may also be written as #hh. Synced with Node.js.</summary>
+        private static Regex PdfName(string name)
         {
-            "/JavaScript",
-            "/JS ",
-            "/JS(",
-            "/JS<",
-            "/Launch",
-            "/SubmitForm",
-            "/ImportData"
-        };
+            var letters = name.Select(c => $"(?:{c}|#(?i:{(int)c:x2}))");
+            return new Regex($@"/{string.Concat(letters)}(?=[\s\0()<>\[\]{{}}/%]|\z)", RegexOptions.CultureInvariant);
+        }
+
+        /// <summary>"/JS" is short enough to turn up by chance in compressed bytes, so there it does not count.</summary>
+        private static bool IsInsideStream(string pdf, int index)
+        {
+            int last = pdf.LastIndexOf("stream", index, StringComparison.Ordinal);
+            return last >= 0 && !(last >= 3 && string.CompareOrdinal(pdf, last - 3, "end", 0, 3) == 0);
+        }
+
+        private static string? FindActivePdfName(string pdf)
+        {
+            foreach (var (name, pattern) in BlockedPdfNames)
+            {
+                for (var match = pattern.Match(pdf); match.Success; match = match.NextMatch())
+                {
+                    if (name != "JS" || !IsInsideStream(pdf, match.Index)) return name;
+                }
+            }
+            return null;
+        }
 
         public IngestionValidationResult ValidateUpload(string fileName, long length, byte[] sampleBytes)
         {
             if (string.IsNullOrWhiteSpace(fileName))
             {
                 return Fail("INVALID_NAME", "File name is missing.");
+            }
+
+            if (Encoding.UTF8.GetByteCount(fileName) > MaxNameBytes)
+            {
+                return Fail("INVALID_NAME", "The file name is too long.");
             }
 
             if (length <= 0 || sampleBytes.Length == 0)
@@ -62,15 +91,12 @@ namespace Veritas.Core.Infrastructure.Services
 
                 // Scan raw PDF dictionary tokens in ASCII/Latin1 view for executable/script triggers
                 string asciiScan = Encoding.Latin1.GetString(sampleBytes);
-                foreach (var token in BlockedPdfTokens)
+                if (FindActivePdfName(asciiScan) is { } active)
                 {
-                    if (asciiScan.Contains(token, StringComparison.Ordinal))
-                    {
-                        return Fail(
-                            "SECURITY_ACTIVE_CONTENT_BLOCKED",
-                            $"File '{fileName}' rejected by PDF security policy (detected active trigger '{token.Trim()}')."
-                        );
-                    }
+                    return Fail(
+                        "SECURITY_ACTIVE_CONTENT_BLOCKED",
+                        $"File '{fileName}' rejected by PDF security policy (detected active trigger '/{active}')."
+                    );
                 }
 
                 bool hasOpenAction = asciiScan.Contains("/OpenAction", StringComparison.Ordinal);
