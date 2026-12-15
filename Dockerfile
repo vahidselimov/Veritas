@@ -1,75 +1,52 @@
-# =============================================================================
-# VERITAS // CORPUS - Multi-Engine Production Dockerfile (.NET 9 + Next.js 14)
-# =============================================================================
+# VERITAS // CORPUS: both engines in one image (.NET 9 API on 127.0.0.1:5000 and Next.js 15 on :3000).
+# docker-compose.prod.yml runs it together with PostgreSQL.
 
-# --- Stage 1: Build .NET 9 Core Web API ---
+# --- Stage 1: .NET 9 API ---
 FROM mcr.microsoft.com/dotnet/sdk:9.0 AS backend-builder
 WORKDIR /src
-
-# Copy project files and restore dependencies
 COPY backend/src/Veritas.Core.Domain/*.csproj backend/src/Veritas.Core.Domain/
 COPY backend/src/Veritas.Core.Infrastructure/*.csproj backend/src/Veritas.Core.Infrastructure/
 COPY backend/src/Veritas.Core.Api/*.csproj backend/src/Veritas.Core.Api/
 RUN dotnet restore backend/src/Veritas.Core.Api/Veritas.Core.Api.csproj
+COPY backend/src/ backend/src/
+RUN dotnet publish backend/src/Veritas.Core.Api/Veritas.Core.Api.csproj -c Release -o /app/backend-publish --no-restore
 
-# Copy remaining source code and publish
-COPY backend/ backend/
-RUN dotnet publish backend/src/Veritas.Core.Api/Veritas.Core.Api.csproj \
-    -c Release \
-    -o /app/backend-publish \
-    --no-restore
-
-# --- Stage 2: Build Next.js 14 Production Bundle ---
-FROM node:20-alpine AS frontend-builder
+# --- Stage 2: Next.js 15 ---
+FROM node:24-bookworm-slim AS frontend-builder
 WORKDIR /app
-
-# Install dependencies
 COPY package.json package-lock.json ./
-RUN npm ci
-
-# Copy frontend source and build
+RUN npm ci --no-audit --no-fund
 COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV NODE_ENV=production
-RUN npm run build
+RUN npm run build && npm prune --omit=dev --no-audit --no-fund && rm -rf .next/cache
 
-# --- Stage 3: Unified Production Runtime ---
-FROM node:20-bookworm-slim AS runner
+# --- Stage 3: Runtime ---
+FROM mcr.microsoft.com/dotnet/aspnet:9.0-bookworm-slim AS runner
 WORKDIR /app
-
-# Install ASP.NET Core 9.0 Runtime & Supervisor
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    wget \
-    ca-certificates \
-    supervisor \
-    curl \
-    && wget https://packages.microsoft.com/config/debian/12/packages-microsoft-prod.deb -O packages-microsoft-prod.deb \
-    && dpkg -i packages-microsoft-prod.deb \
-    && rm packages-microsoft-prod.deb \
-    && apt-get update \
-    && apt-get install -y --no-install-recommends aspnetcore-runtime-9.0 \
-    && apt-get clean \
-    && rm -rf /var/lib/apt/lists/*
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends supervisor curl \
+        poppler-utils tesseract-ocr tesseract-ocr-eng tesseract-ocr-aze tesseract-ocr-rus \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --create-home --uid 10001 veritas
 
 ENV NODE_ENV=production
+ENV NEXT_TELEMETRY_DISABLED=1
 ENV PORT=3000
-ENV ASPNETCORE_URLS=http://127.0.0.1:5000
 ENV CORE_API_URL=http://127.0.0.1:5000
+ENV Logging__LogLevel__Default=Warning
 
-# Copy Next.js artifacts
-COPY --from=frontend-builder /app/package.json /app/package-lock.json ./
+COPY --from=frontend-builder /usr/local/bin/node /usr/local/bin/node
+COPY --from=frontend-builder /app/package.json /app/next.config.mjs ./
 COPY --from=frontend-builder /app/node_modules ./node_modules
-COPY --from=frontend-builder /app/.next ./.next
+COPY --from=frontend-builder --chown=veritas /app/.next ./.next
 COPY --from=frontend-builder /app/public ./public
-COPY --from=frontend-builder /app/next.config.mjs ./
+COPY --from=frontend-builder /app/drizzle ./drizzle
+COPY --from=frontend-builder /app/docker ./docker
+COPY --from=backend-builder /app/backend-publish ./backend
+# A new volume takes its owner from this directory.
+RUN mkdir -p backend/uploads && chown veritas backend/uploads
 
-# Copy .NET API artifacts
-COPY --from=backend-builder /app/backend-publish /app/backend
-
-# Supervisor configuration to manage both processes
-RUN mkdir -p /var/log/supervisor /etc/supervisor/conf.d
-RUN printf "[supervisord]\nnodaemon=true\nlogfile=/var/log/supervisor/supervisord.log\npidfile=/var/run/supervisord.pid\n\n[program:dotnet-api]\ncommand=dotnet /app/backend/Veritas.Core.Api.dll --urls http://127.0.0.1:5000\ndirectory=/app/backend\nautostart=true\nautorestart=true\nstdout_logfile=/dev/stdout\nstdout_logfile_maxbytes=0\nstderr_logfile=/dev/stderr\nstderr_logfile_maxbytes=0\n\n[program:nextjs-frontend]\ncommand=npm run start -- -p 3000\ndirectory=/app\nautostart=true\nautorestart=true\nstdout_logfile=/dev/stdout\nstdout_logfile_maxbytes=0\nstderr_logfile=/dev/stderr\nstderr_logfile_maxbytes=0\n" > /etc/supervisor/conf.d/supervisord.conf
-
+USER veritas
 EXPOSE 3000
-
-CMD ["/usr/bin/supervisord", "-c", "/etc/supervisor/conf.d/supervisord.conf"]
+CMD ["sh", "-c", "node docker/migrate.mjs && exec supervisord -c docker/supervisord.conf"]

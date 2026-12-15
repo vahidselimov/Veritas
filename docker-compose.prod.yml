@@ -1,0 +1,62 @@
+# The whole application: both engines and the database, reachable on one port.
+#   cp .env.example .env      (and set POSTGRES_PASSWORD)
+#   docker compose -f docker-compose.prod.yml up -d --build
+# It has its own project name and volumes, so the development database in docker-compose.yml is not touched.
+name: veritas-prod
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    # No published port: only the app container reaches the database.
+    environment:
+      POSTGRES_USER: veritas
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: veritas_corpus
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U veritas -d veritas_corpus"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  app:
+    build: .
+    image: veritas-corpus
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${VERITAS_BIND:-127.0.0.1}:${VERITAS_PORT:-3000}:3000"
+    environment:
+      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=veritas_corpus;Username=veritas
+      # Read by both engines, so the password needs no escaping inside a connection string.
+      PGHOST: postgres
+      PGDATABASE: veritas_corpus
+      PGUSER: veritas
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      VERITAS_PASSWORD: ${VERITAS_PASSWORD:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-http://host.docker.internal:11434/v1}
+      LLM_MODEL: ${LLM_MODEL:-qwen2.5:7b}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      # Languages of scanned pages. Others need their tesseract-ocr-* package in the Dockerfile.
+      OCR_LANGUAGES: ${OCR_LANGUAGES:-eng+aze+rus}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - uploads:/app/backend/uploads
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:5000/health && curl -fsS http://127.0.0.1:3000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+
+volumes:
+  pgdata:
+  uploads:

@@ -3,6 +3,29 @@ import { test, expect } from '@playwright/test';
 import type { RetrievalEvalReport } from '../src/types/retrieval-eval';
 
 test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
+  // The search and answer tests need passages to find, also on a new installation with an empty corpus
+  let notesId: string;
+  test.beforeAll(async ({ request }) => {
+    const notes = [
+      'A memory buffer is reserved once and reused, so allocation does not repeat for every request.',
+      'The cache keeps recent pages in memory and drops the oldest page when the buffer is full.',
+      'Buffer allocation fails early when free memory falls under the limit set for the cache.',
+    ];
+    const res = await request.post('/api/v1/documents/upload-batch', {
+      multipart: {
+        files: {
+          name: `buffers-${Date.now()}.md`,
+          mimeType: 'text/markdown',
+          buffer: Buffer.from(`# Buffers ${Date.now()}\n\n${notes.join('\n\n')}\n`),
+        },
+      },
+    });
+    notesId = (await res.json()).results[0].document.id;
+  });
+  test.afterAll(async ({ request }) => {
+    await request.delete(`/api/v1/documents/${notesId}`);
+  });
+
   test('should load workspace with 3-panel layout and system telemetry', async ({ page }) => {
     await page.goto('/');
 
@@ -17,7 +40,7 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
     // 2. Sol Sənəd Paneli
     const sidebar = page.getByRole('complementary');
     await expect(sidebar.getByText('Indexed Documents')).toBeVisible();
-    await expect(sidebar.getByText('cuda_kernel.pdf')).toBeVisible();
+    await expect(sidebar.getByText(/\.(pdf|md)$/).first()).toBeVisible();
     await expect(sidebar.getByText('Hybrid balance')).toBeVisible();
 
     // 3. Orta Araşdırma Çat Paneli

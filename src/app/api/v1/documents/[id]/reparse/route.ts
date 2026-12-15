@@ -5,7 +5,8 @@ import {
   getCloudDocument,
   upsertCloudDocument,
 } from '@/lib/cloud-store';
-import { extractPdfWithNodeParser } from '@/lib/node-pdf-parser';
+import { parsePdf } from '@/lib/cloud-ingestion';
+import { PARSE_TIMEOUT_MS, timeoutResponse } from '@/lib/core-api';
 
 const CORE_API_URL = process.env.CORE_API_URL || 'http://localhost:5000';
 
@@ -16,29 +17,27 @@ export async function POST(
   const { id } = await params;
 
   try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 10000);
-
     const res = await fetch(`${CORE_API_URL}/api/v1/documents/${id}/reparse`, {
       method: 'POST',
-      signal: controller.signal,
+      signal: AbortSignal.timeout(PARSE_TIMEOUT_MS),
     });
-    clearTimeout(timeoutId);
 
     if (res.ok) {
       const data = await res.json();
       return NextResponse.json(data);
     }
-  } catch {
+  } catch (error) {
+    const timedOut = timeoutResponse(error);
+    if (timedOut) return timedOut;
     // Cloud preview fallback
   }
 
   const existing = getCloudDocument(id);
   if (existing && existing.filePath && fs.existsSync(existing.filePath) && existing.name.toLowerCase().endsWith('.pdf')) {
     const buffer = fs.readFileSync(existing.filePath);
-    const parsed = await extractPdfWithNodeParser(buffer, id);
+    const parsed = await parsePdf(buffer, id, existing.name);
     upsertCloudDocument(
-      { ...existing, totalPages: parsed.totalPages, updatedAt: new Date().toISOString() },
+      { ...existing, status: parsed.status, totalPages: parsed.totalPages, updatedAt: new Date().toISOString() },
       parsed.chunks,
       parsed.pageMetrics
     );

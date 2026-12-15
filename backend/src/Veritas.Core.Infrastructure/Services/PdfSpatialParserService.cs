@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using UglyToad.PdfPig;
+using UglyToad.PdfPig.Content;
 using UglyToad.PdfPig.Core;
 using Veritas.Core.Domain.Entities;
 using Veritas.Core.Domain.Interfaces;
@@ -125,7 +126,7 @@ namespace Veritas.Core.Infrastructure.Services
                         Rotation = rotation,
                     });
 
-                    var rawWordBoxes = page.GetWords()
+                    var rawWordBoxes = ReadWords(page)
                         .Where(w => !string.IsNullOrWhiteSpace(w.Text))
                         .Select(w => NormalizeWordToDisplaySpace(
                             SanitizeText(w.Text.Trim()),
@@ -204,6 +205,23 @@ namespace Veritas.Core.Infrastructure.Services
                 Chunks = chunks,
                 PageMetrics = pageMetrics,
             });
+        }
+
+        /// <summary>
+        /// OCR text needs its own grouping. Tesseract stretches an invisible font over each scanned word, which breaks
+        /// the letter distances that PdfPig groups by when a page is askew. It prints one word per command, though.
+        /// </summary>
+        private static IEnumerable<Word> ReadWords(Page page)
+        {
+            if (!page.Letters.Any(l => l.FontName?.Contains("GlyphLessFont", StringComparison.Ordinal) == true))
+            {
+                return page.GetWords();
+            }
+
+            return page.Letters
+                .Where(l => !string.IsNullOrWhiteSpace(l.Value))
+                .GroupBy(l => l.TextSequence)
+                .Select(word => new Word(word.ToList()));
         }
 
         private static WordBox? NormalizeWordToDisplaySpace(

@@ -17,6 +17,7 @@ builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<IIngestionValidationService, IngestionValidationService>();
 builder.Services.AddSingleton<IEmbeddingProvider, DeterministicEmbeddingService>();
 builder.Services.AddScoped<IPdfCoordinateExtractor, PdfSpatialParserService>();
+builder.Services.AddScoped<IOcrService, OcrService>();
 builder.Services.AddScoped<ICoordinateCacheService, CoordinateCacheService>();
 builder.Services.AddScoped<IHybridSearchService, HybridSearchService>();
 
@@ -77,13 +78,18 @@ for (int attempt = 1; attempt <= 5; attempt++)
     }
 }
 
-app.MapGet("/health", () => Results.Ok(new
+// Without its database this engine can do nothing, so it must not report itself healthy.
+app.MapGet("/health", async (VeritasDbContext db, CancellationToken ct) =>
 {
-    status = "healthy",
-    framework = "ASP.NET Core 9.0 (.NET 9)",
-    database = "PostgreSQL 16 + pgvector (port 5433)",
-    engine = "Veritas.Core.Api",
-    timestamp = DateTime.UtcNow
-}));
+    bool connected = await db.Database.CanConnectAsync(ct);
+    return Results.Json(new
+    {
+        status = connected ? "healthy" : "unhealthy",
+        framework = "ASP.NET Core 9.0 (.NET 9)",
+        database = connected ? "PostgreSQL 16 + pgvector" : "unreachable",
+        engine = "Veritas.Core.Api",
+        timestamp = DateTime.UtcNow
+    }, statusCode: connected ? StatusCodes.Status200OK : StatusCodes.Status503ServiceUnavailable);
+});
 
 app.Run();

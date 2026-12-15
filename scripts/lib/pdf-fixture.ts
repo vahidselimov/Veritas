@@ -125,3 +125,44 @@ export function buildPdfBuffer(pages: PageFixtureSpec[], includeToUnicodeLigatur
   out += `trailer << /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
   return Buffer.from(out, 'utf8');
 }
+
+/** A one-page PDF that holds only a picture, as a scanner makes it. */
+export function buildScannedPdf(
+  jpeg: Buffer,
+  pixels: { width: number; height: number },
+  points: { width: number; height: number }
+): Buffer {
+  const content = `q ${points.width} 0 0 ${points.height} 0 0 cm /Im0 Do Q`;
+  const objects: Buffer[] = [
+    Buffer.from('<< /Type /Catalog /Pages 2 0 R >>'),
+    Buffer.from('<< /Type /Pages /Kids [3 0 R] /Count 1 >>'),
+    Buffer.from(
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${points.width} ${points.height}] /Contents 4 0 R /Resources << /XObject << /Im0 5 0 R >> >> >>`
+    ),
+    Buffer.from(`<< /Length ${content.length} >>\nstream\n${content}\nendstream`),
+    Buffer.concat([
+      Buffer.from(
+        `<< /Type /XObject /Subtype /Image /Width ${pixels.width} /Height ${pixels.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`
+      ),
+      jpeg,
+      Buffer.from('\nendstream'),
+    ]),
+  ];
+
+  const parts = [Buffer.from('%PDF-1.4\n')];
+  let length = parts[0].length;
+  const offsets = objects.map((body, i) => {
+    const object = Buffer.concat([Buffer.from(`${i + 1} 0 obj\n`), body, Buffer.from('\nendobj\n')]);
+    const offset = length;
+    parts.push(object);
+    length += object.length;
+    return offset;
+  });
+  const rows = offsets.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('');
+  parts.push(
+    Buffer.from(
+      `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${rows}trailer << /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${length}\n%%EOF\n`
+    )
+  );
+  return Buffer.concat(parts);
+}

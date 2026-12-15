@@ -1,0 +1,996 @@
+{
+ "engines": [
+  {
+   "engine": ".NET 9 PdfPig",
+   "measuredAt": "2026-12-15",
+   "summary": {
+    "paragraphs": 48,
+    "characterAccuracy": 1,
+    "meanIou": 0.923,
+    "meanCoverage": 0.972,
+    "secondsPerPage": 7.267
+   },
+   "by": {
+    "en": {
+     "paragraphs": 16,
+     "characterAccuracy": 1,
+     "meanIou": 0.931,
+     "meanCoverage": 0.977,
+     "secondsPerPage": 7.4
+    },
+    "az": {
+     "paragraphs": 16,
+     "characterAccuracy": 1,
+     "meanIou": 0.914,
+     "meanCoverage": 0.98,
+     "secondsPerPage": 6.95
+    },
+    "ru": {
+     "paragraphs": 16,
+     "characterAccuracy": 1,
+     "meanIou": 0.923,
+     "meanCoverage": 0.958,
+     "secondsPerPage": 7.45
+    },
+    "clean": {
+     "paragraphs": 24,
+     "characterAccuracy": 1,
+     "meanIou": 0.926,
+     "meanCoverage": 0.969,
+     "secondsPerPage": 2.033
+    },
+    "poor": {
+     "paragraphs": 24,
+     "characterAccuracy": 1,
+     "meanIou": 0.92,
+     "meanCoverage": 0.974,
+     "secondsPerPage": 12.5
+    },
+    "1col": {
+     "paragraphs": 24,
+     "characterAccuracy": 1,
+     "meanIou": 0.906,
+     "meanCoverage": 0.969,
+     "secondsPerPage": 7.733
+    },
+    "2col": {
+     "paragraphs": 24,
+     "characterAccuracy": 1,
+     "meanIou": 0.939,
+     "meanCoverage": 0.974,
+     "secondsPerPage": 6.8
+    }
+   },
+   "rows": [
+    {
+     "page": "en-1col-clean",
+     "seconds": 2.9,
+     "accuracy": 1,
+     "iou": 0.943,
+     "coverage": 0.989,
+     "text": "Page-locked host buffers cannot be swapped out by the operating system, so the GPU copies them directly over the bus.",
+     "read": "Page-locked host buffers cannot be swapped out by the operating system, so the GPU copies them directly over the bus."
+    },
+    {
+     "page": "en-1col-clean",
+     "seconds": 2.9,
+     "accuracy": 1,
+     "iou": 0.953,
+     "coverage": 0.978,
+     "text": "Operations in one stream run in order, while separate streams may overlap and finish in any order.",
+     "read": "Operations in one stream run in order, while separate streams may overlap and finish in any order."
+    },
+    {
+     "page": "en-1col-clean",
+     "seconds": 2.9,
+     "accuracy": 1,
+     "iou": 0.94,
+     "coverage": 0.988,
+     "text": "The log is flushed to disk when the commit record arrives, which takes about 12 milliseconds on this machine.",
+     "read": "The log is flushed to disk when the commit record arrives, which takes about 12 milliseconds on this machine."
+    },
+    {
+     "page": "en-1col-clean",
+     "seconds": 2.9,
+     "accuracy": 1,
+     "iou": 0.887,
+     "coverage": 0.984,
+     "text": "A reader first checks the index and then loads only the rows that match the question.",
+     "read": "A reader first checks the index and then loads only the rows that match the question."
+    },
+    {
+     "page": "en-1col-poor",
+     "seconds": 13.9,
+     "accuracy": 1,
+     "iou": 0.947,
+     "coverage": 0.988,
+     "text": "Page-locked host buffers cannot be swapped out by the operating system, so the GPU copies them directly over the bus.",
+     "read": "Page-locked host buffers cannot be swapped out by the operating system, so the GPU copies them directly over the bus."
+    },
+    {
+     "page": "en-1col-poor",
+     "seconds": 13.9,
+     "accuracy": 1,
+     "iou": 0.938,
+     "coverage": 0.973,
+     "text": "Operations in one stream run in order, while separate streams may overlap and finish in any order.",
+     "read": "Operations in one stream run in order, while separate streams may overlap and finish in any order."
+    },
+    {
+     "page": "en-1col-poor",
+     "seconds": 13.9,
+     "accuracy": 1,
+     "iou": 0.925,
+     "coverage": 0.961,
+     "text": "The log is flushed to disk when the commit record arrives, which takes about 12 milliseconds on this machine.",
+     "read": "The log is flushed to disk when the commit record arrives, which takes about 12 milliseconds on this machine."
+    },
+    {
+     "page": "en-1col-poor",
+     "seconds": 13.9,
+     "accuracy": 1,
+     "iou": 0.842,
+     "coverage": 0.979,
+     "text": "A reader first checks the index and then loads only the rows that match the question.",
+     "read": "A reader first checks the index and then loads only the rows that match the question."
+    },
+    {
+     "page": "en-2col-clean",
+     "seconds": 1.8,
+     "accuracy": 1,
+     "iou": 0.943,
+     "coverage": 0.977,
+     "text": "Page-locked host buffers cannot be swapped out by the operating system, so the GPU copies them directly over the bus.",
+     "read": "Page-locked host buffers cannot be swapped out by the operating system, so the GPU copies them directly over the bus."
+    },
+    {
+     "page": "en-2col-clean",
+     "seconds": 1.8,
+     "accuracy": 1,
+     "iou": 0.942,
+     "coverage": 0.976,
+     "text": "Operations in one stream run in order, while separate streams may overlap and finish in any order.",
+     "read": "Operations in one stream run in order, while separate streams may overlap and finish in any order."
+    },
+    {
+     "page": "en-2col-clean",
+     "seconds": 1.8,
+     "accuracy": 1,
+     "iou": 0.945,
+     "coverage": 0.974,
+     "text": "The log is flushed to disk when the commit record arrives, which takes about 12 milliseconds on this machine.",
+     "read": "The log is flushed to disk when the commit record arrives, which takes about 12 milliseconds on this machine."
+    },
+    {
+     "page": "en-2col-clean",
+     "seconds": 1.8,
+     "accuracy": 1,
+     "iou": 0.942,
+     "coverage": 0.977,
+     "text": "A reader first checks the index and then loads only the rows that match the question.",
+     "read": "A reader first checks the index and then loads only the rows that match the question."
+    },
+    {
+     "page": "en-2col-poor",
+     "seconds": 11,
+     "accuracy": 1,
+     "iou": 0.928,
+     "coverage": 0.975,
+     "text": "Page-locked host buffers cannot be swapped out by the operating system, so the GPU copies them directly over the bus.",
+     "read": "Page-locked host buffers cannot be swapped out by the operating system, so the GPU copies them directly over the bus."
+    },
+    {
+     "page": "en-2col-poor",
+     "seconds": 11,
+     "accuracy": 1,
+     "iou": 0.947,
+     "coverage": 0.973,
+     "text": "Operations in one stream run in order, while separate streams may overlap and finish in any order.",
+     "read": "Operations in one stream run in order, while separate streams may overlap and finish in any order."
+    },
+    {
+     "page": "en-2col-poor",
+     "seconds": 11,
+     "accuracy": 1,
+     "iou": 0.941,
+     "coverage": 0.968,
+     "text": "The log is flushed to disk when the commit record arrives, which takes about 12 milliseconds on this machine.",
+     "read": "The log is flushed to disk when the commit record arrives, which takes about 12 milliseconds on this machine."
+    },
+    {
+     "page": "en-2col-poor",
+     "seconds": 11,
+     "accuracy": 1,
+     "iou": 0.935,
+     "coverage": 0.974,
+     "text": "A reader first checks the index and then loads only the rows that match the question.",
+     "read": "A reader first checks the index and then loads only the rows that match the question."
+    },
+    {
+     "page": "az-1col-clean",
+     "seconds": 1.6,
+     "accuracy": 1,
+     "iou": 0.941,
+     "coverage": 0.987,
+     "text": "Kitabxanada saxlanılan əlyazmalar iyirminci əsrin əvvəllərində toplanmış və sonradan kataloqa salınmışdır.",
+     "read": "Kitabxanada saxlanılan əlyazmalar iyirminci əsrin əvvəllərində toplanmış və sonradan kataloqa salınmışdır."
+    },
+    {
+     "page": "az-1col-clean",
+     "seconds": 1.6,
+     "accuracy": 1,
+     "iou": 0.859,
+     "coverage": 0.962,
+     "text": "Ölçmə nəticələri göstərir ki, temperatur artdıqca materialın möhkəmliyi tədricən azalır.",
+     "read": "Ölçmə nəticələri göstərir ki, temperatur artdıqca materialın möhkəmliyi tədricən azalır."
+    },
+    {
+     "page": "az-1col-clean",
+     "seconds": 1.6,
+     "accuracy": 1,
+     "iou": 0.902,
+     "coverage": 0.987,
+     "text": "Hər bir nümunə üç dəfə yoxlanılmış, orta qiymət isə cədvəldə 45 faiz kimi göstərilmişdir.",
+     "read": "Hər bir nümunə üç dəfə yoxlanılmış, orta qiymət isə cədvəldə 45 faiz kimi göstərilmişdir."
+    },
+    {
+     "page": "az-1col-clean",
+     "seconds": 1.6,
+     "accuracy": 1,
+     "iou": 0.912,
+     "coverage": 0.998,
+     "text": "Müəlliflər gələcək işdə daha böyük şəhərlər üçün eyni üsulu tətbiq etməyi planlaşdırırlar.",
+     "read": "Müəlliflər gələcək işdə daha böyük şəhərlər üçün eyni üsulu tətbiq etməyi planlaşdırırlar."
+    },
+    {
+     "page": "az-1col-poor",
+     "seconds": 12.4,
+     "accuracy": 1,
+     "iou": 0.937,
+     "coverage": 0.984,
+     "text": "Kitabxanada saxlanılan əlyazmalar iyirminci əsrin əvvəllərində toplanmış və sonradan kataloqa salınmışdır.",
+     "read": "Kitabxanada saxlanılan əlyazmalar iyirminci əsrin əvvəllərində toplanmış və sonradan kataloqa salınmışdır."
+    },
+    {
+     "page": "az-1col-poor",
+     "seconds": 12.4,
+     "accuracy": 1,
+     "iou": 0.826,
+     "coverage": 0.961,
+     "text": "Ölçmə nəticələri göstərir ki, temperatur artdıqca materialın möhkəmliyi tədricən azalır.",
+     "read": "Ölçmə nəticələri göstərir ki, temperatur artdıqca materialın möhkəmliyi tədricən azalır."
+    },
+    {
+     "page": "az-1col-poor",
+     "seconds": 12.4,
+     "accuracy": 1,
+     "iou": 0.868,
+     "coverage": 0.986,
+     "text": "Hər bir nümunə üç dəfə yoxlanılmış, orta qiymət isə cədvəldə 45 faiz kimi göstərilmişdir.",
+     "read": "Hər bir nümunə üç dəfə yoxlanılmış, orta qiymət isə cədvəldə 45 faiz kimi göstərilmişdir."
+    },
+    {
+     "page": "az-1col-poor",
+     "seconds": 12.4,
+     "accuracy": 1,
+     "iou": 0.873,
+     "coverage": 0.997,
+     "text": "Müəlliflər gələcək işdə daha böyük şəhərlər üçün eyni üsulu tətbiq etməyi planlaşdırırlar.",
+     "read": "Müəlliflər gələcək işdə daha böyük şəhərlər üçün eyni üsulu tətbiq etməyi planlaşdırırlar."
+    },
+    {
+     "page": "az-2col-clean",
+     "seconds": 1.5,
+     "accuracy": 1,
+     "iou": 0.947,
+     "coverage": 0.981,
+     "text": "Kitabxanada saxlanılan əlyazmalar iyirminci əsrin əvvəllərində toplanmış və sonradan kataloqa salınmışdır.",
+     "read": "Kitabxanada saxlanılan əlyazmalar iyirminci əsrin əvvəllərində toplanmış və sonradan kataloqa salınmışdır."
+    },
+    {
+     "page": "az-2col-clean",
+     "seconds": 1.5,
+     "accuracy": 1,
+     "iou": 0.941,
+     "coverage": 0.975,
+     "text": "Ölçmə nəticələri göstərir ki, temperatur artdıqca materialın möhkəmliyi tədricən azalır.",
+     "read": "Ölçmə nəticələri göstərir ki, temperatur artdıqca materialın möhkəmliyi tədricən azalır."
+    },
+    {
+     "page": "az-2col-clean",
+     "seconds": 1.5,
+     "accuracy": 1,
+     "iou": 0.944,
+     "coverage": 0.978,
+     "text": "Hər bir nümunə üç dəfə yoxlanılmış, orta qiymət isə cədvəldə 45 faiz kimi göstərilmişdir.",
+     "read": "Hər bir nümunə üç dəfə yoxlanılmış, orta qiymət isə cədvəldə 45 faiz kimi göstərilmişdir."
+    },
+    {
+     "page": "az-2col-clean",
+     "seconds": 1.5,
+     "accuracy": 1,
+     "iou": 0.945,
+     "coverage": 0.979,
+     "text": "Müəlliflər gələcək işdə daha böyük şəhərlər üçün eyni üsulu tətbiq etməyi planlaşdırırlar.",
+     "read": "Müəlliflər gələcək işdə daha böyük şəhərlər üçün eyni üsulu tətbiq etməyi planlaşdırırlar."
+    },
+    {
+     "page": "az-2col-poor",
+     "seconds": 12.3,
+     "accuracy": 1,
+     "iou": 0.944,
+     "coverage": 0.978,
+     "text": "Kitabxanada saxlanılan əlyazmalar iyirminci əsrin əvvəllərində toplanmış və sonradan kataloqa salınmışdır.",
+     "read": "Kitabxanada saxlanılan əlyazmalar iyirminci əsrin əvvəllərində toplanmış və sonradan kataloqa salınmışdır."
+    },
+    {
+     "page": "az-2col-poor",
+     "seconds": 12.3,
+     "accuracy": 1,
+     "iou": 0.917,
+     "coverage": 0.975,
+     "text": "Ölçmə nəticələri göstərir ki, temperatur artdıqca materialın möhkəmliyi tədricən azalır.",
+     "read": "Ölçmə nəticələri göstərir ki, temperatur artdıqca materialın möhkəmliyi tədricən azalır."
+    },
+    {
+     "page": "az-2col-poor",
+     "seconds": 12.3,
+     "accuracy": 1,
+     "iou": 0.931,
+     "coverage": 0.978,
+     "text": "Hər bir nümunə üç dəfə yoxlanılmış, orta qiymət isə cədvəldə 45 faiz kimi göstərilmişdir.",
+     "read": "Hər bir nümunə üç dəfə yoxlanılmış, orta qiymət isə cədvəldə 45 faiz kimi göstərilmişdir."
+    },
+    {
+     "page": "az-2col-poor",
+     "seconds": 12.3,
+     "accuracy": 1,
+     "iou": 0.934,
+     "coverage": 0.979,
+     "text": "Müəlliflər gələcək işdə daha böyük şəhərlər üçün eyni üsulu tətbiq etməyi planlaşdırırlar.",
+     "read": "Müəlliflər gələcək işdə daha böyük şəhərlər üçün eyni üsulu tətbiq etməyi planlaşdırırlar."
+    },
+    {
+     "page": "ru-1col-clean",
+     "seconds": 2.3,
+     "accuracy": 1,
+     "iou": 0.851,
+     "coverage": 0.862,
+     "text": "Рукописи, хранящиеся в библиотеке, были собраны в начале двадцатого века и позднее внесены в каталог.",
+     "read": "Рукописи, хранящиеся в библиотеке, были собраны в начале двадцатого века и позднее внесены в каталог."
+    },
+    {
+     "page": "ru-1col-clean",
+     "seconds": 2.3,
+     "accuracy": 1,
+     "iou": 0.836,
+     "coverage": 0.836,
+     "text": "Результаты измерений показывают, что с ростом температуры прочность материала постепенно снижается.",
+     "read": "Результаты измерений показывают, что с ростом температуры прочность материала постепенно снижается."
+    },
+    {
+     "page": "ru-1col-clean",
+     "seconds": 2.3,
+     "accuracy": 1,
+     "iou": 0.94,
+     "coverage": 0.989,
+     "text": "Каждый образец проверяли три раза, а среднее значение в таблице составило 45 процентов.",
+     "read": "Каждый образец проверяли три раза, а среднее значение в таблице составило 45 процентов."
+    },
+    {
+     "page": "ru-1col-clean",
+     "seconds": 2.3,
+     "accuracy": 1,
+     "iou": 0.928,
+     "coverage": 0.98,
+     "text": "В следующей работе авторы планируют применить этот же метод для более крупных городов.",
+     "read": "В следующей работе авторы планируют применить этот же метод для более крупных городов."
+    },
+    {
+     "page": "ru-1col-poor",
+     "seconds": 13.3,
+     "accuracy": 1,
+     "iou": 0.944,
+     "coverage": 0.986,
+     "text": "Рукописи, хранящиеся в библиотеке, были собраны в начале двадцатого века и позднее внесены в каталог.",
+     "read": "Рукописи, хранящиеся в библиотеке, были собраны в начале двадцатого века и позднее внесены в каталог."
+    },
+    {
+     "page": "ru-1col-poor",
+     "seconds": 13.3,
+     "accuracy": 1,
+     "iou": 0.941,
+     "coverage": 0.97,
+     "text": "Результаты измерений показывают, что с ростом температуры прочность материала постепенно снижается.",
+     "read": "Результаты измерений показывают, что с ростом температуры прочность материала постепенно снижается."
+    },
+    {
+     "page": "ru-1col-poor",
+     "seconds": 13.3,
+     "accuracy": 1,
+     "iou": 0.931,
+     "coverage": 0.988,
+     "text": "Каждый образец проверяли три раза, а среднее значение в таблице составило 45 процентов.",
+     "read": "Каждый образец проверяли три раза, а среднее значение в таблице составило 45 процентов."
+    },
+    {
+     "page": "ru-1col-poor",
+     "seconds": 13.3,
+     "accuracy": 1,
+     "iou": 0.877,
+     "coverage": 0.941,
+     "text": "В следующей работе авторы планируют применить этот же метод для более крупных городов.",
+     "read": "В следующей работе авторы планируют применить этот же метод для более крупных городов."
+    },
+    {
+     "page": "ru-2col-clean",
+     "seconds": 2.1,
+     "accuracy": 1,
+     "iou": 0.942,
+     "coverage": 0.976,
+     "text": "Рукописи, хранящиеся в библиотеке, были собраны в начале двадцатого века и позднее внесены в каталог.",
+     "read": "Рукописи, хранящиеся в библиотеке, были собраны в начале двадцатого века и позднее внесены в каталог."
+    },
+    {
+     "page": "ru-2col-clean",
+     "seconds": 2.1,
+     "accuracy": 1,
+     "iou": 0.943,
+     "coverage": 0.976,
+     "text": "Результаты измерений показывают, что с ростом температуры прочность материала постепенно снижается.",
+     "read": "Результаты измерений показывают, что с ростом температуры прочность материала постепенно снижается."
+    },
+    {
+     "page": "ru-2col-clean",
+     "seconds": 2.1,
+     "accuracy": 1,
+     "iou": 0.951,
+     "coverage": 0.986,
+     "text": "Каждый образец проверяли три раза, а среднее значение в таблице составило 45 процентов.",
+     "read": "Каждый образец проверяли три раза, а среднее значение в таблице составило 45 процентов."
+    },
+    {
+     "page": "ru-2col-clean",
+     "seconds": 2.1,
+     "accuracy": 1,
+     "iou": 0.936,
+     "coverage": 0.969,
+     "text": "В следующей работе авторы планируют применить этот же метод для более крупных городов.",
+     "read": "В следующей работе авторы планируют применить этот же метод для более крупных городов."
+    },
+    {
+     "page": "ru-2col-poor",
+     "seconds": 12.1,
+     "accuracy": 1,
+     "iou": 0.933,
+     "coverage": 0.955,
+     "text": "Рукописи, хранящиеся в библиотеке, были собраны в начале двадцатого века и позднее внесены в каталог.",
+     "read": "Рукописи, хранящиеся в библиотеке, были собраны в начале двадцатого века и позднее внесены в каталог."
+    },
+    {
+     "page": "ru-2col-poor",
+     "seconds": 12.1,
+     "accuracy": 1,
+     "iou": 0.929,
+     "coverage": 0.975,
+     "text": "Результаты измерений показывают, что с ростом температуры прочность материала постепенно снижается.",
+     "read": "Результаты измерений показывают, что с ростом температуры прочность материала постепенно снижается."
+    },
+    {
+     "page": "ru-2col-poor",
+     "seconds": 12.1,
+     "accuracy": 1,
+     "iou": 0.934,
+     "coverage": 0.966,
+     "text": "Каждый образец проверяли три раза, а среднее значение в таблице составило 45 процентов.",
+     "read": "Каждый образец проверяли три раза, а среднее значение в таблице составило 45 процентов."
+    },
+    {
+     "page": "ru-2col-poor",
+     "seconds": 12.1,
+     "accuracy": 1,
+     "iou": 0.952,
+     "coverage": 0.968,
+     "text": "В следующей работе авторы планируют применить этот же метод для более крупных городов.",
+     "read": "В следующей работе авторы планируют применить этот же метод для более крупных городов."
+    }
+   ]
+  },
+  {
+   "engine": "Node.js pdfjs-dist",
+   "measuredAt": "2026-12-15",
+   "summary": {
+    "paragraphs": 48,
+    "characterAccuracy": 1,
+    "meanIou": 0.946,
+    "meanCoverage": 0.971,
+    "secondsPerPage": 7.133
+   },
+   "by": {
+    "en": {
+     "paragraphs": 16,
+     "characterAccuracy": 1,
+     "meanIou": 0.955,
+     "meanCoverage": 0.977,
+     "secondsPerPage": 6.525
+    },
+    "az": {
+     "paragraphs": 16,
+     "characterAccuracy": 1,
+     "meanIou": 0.944,
+     "meanCoverage": 0.981,
+     "secondsPerPage": 6.525
+    },
+    "ru": {
+     "paragraphs": 16,
+     "characterAccuracy": 1,
+     "meanIou": 0.939,
+     "meanCoverage": 0.956,
+     "secondsPerPage": 8.35
+    },
+    "clean": {
+     "paragraphs": 24,
+     "characterAccuracy": 1,
+     "meanIou": 0.947,
+     "meanCoverage": 0.968,
+     "secondsPerPage": 1.917
+    },
+    "poor": {
+     "paragraphs": 24,
+     "characterAccuracy": 1,
+     "meanIou": 0.944,
+     "meanCoverage": 0.975,
+     "secondsPerPage": 12.35
+    },
+    "1col": {
+     "paragraphs": 24,
+     "characterAccuracy": 1,
+     "meanIou": 0.936,
+     "meanCoverage": 0.968,
+     "secondsPerPage": 6.9
+    },
+    "2col": {
+     "paragraphs": 24,
+     "characterAccuracy": 1,
+     "meanIou": 0.955,
+     "meanCoverage": 0.975,
+     "secondsPerPage": 7.367
+    }
+   },
+   "rows": [
+    {
+     "page": "en-1col-clean",
+     "seconds": 2.2,
+     "accuracy": 1,
+     "iou": 0.968,
+     "coverage": 0.989,
+     "text": "Page-locked host buffers cannot be swapped out by the operating system, so the GPU copies them directly over the bus.",
+     "read": "Page-locked host buffers cannot be swapped out by the operating system, so the GPU copies them directly over the bus."
+    },
+    {
+     "page": "en-1col-clean",
+     "seconds": 2.2,
+     "accuracy": 1,
+     "iou": 0.977,
+     "coverage": 0.977,
+     "text": "Operations in one stream run in order, while separate streams may overlap and finish in any order.",
+     "read": "Operations in one stream run in order, while separate streams may overlap and finish in any order."
+    },
+    {
+     "page": "en-1col-clean",
+     "seconds": 2.2,
+     "accuracy": 1,
+     "iou": 0.964,
+     "coverage": 0.988,
+     "text": "The log is flushed to disk when the commit record arrives, which takes about 12 milliseconds on this machine.",
+     "read": "The log is flushed to disk when the commit record arrives, which takes about 12 milliseconds on this machine."
+    },
+    {
+     "page": "en-1col-clean",
+     "seconds": 2.2,
+     "accuracy": 1,
+     "iou": 0.937,
+     "coverage": 0.984,
+     "text": "A reader first checks the index and then loads only the rows that match the question.",
+     "read": "A reader first checks the index and then loads only the rows that match the question."
+    },
+    {
+     "page": "en-1col-poor",
+     "seconds": 10.7,
+     "accuracy": 1,
+     "iou": 0.971,
+     "coverage": 0.989,
+     "text": "Page-locked host buffers cannot be swapped out by the operating system, so the GPU copies them directly over the bus.",
+     "read": "Page-locked host buffers cannot be swapped out by the operating system, so the GPU copies them directly over the bus."
+    },
+    {
+     "page": "en-1col-poor",
+     "seconds": 10.7,
+     "accuracy": 1,
+     "iou": 0.963,
+     "coverage": 0.973,
+     "text": "Operations in one stream run in order, while separate streams may overlap and finish in any order.",
+     "read": "Operations in one stream run in order, while separate streams may overlap and finish in any order."
+    },
+    {
+     "page": "en-1col-poor",
+     "seconds": 10.7,
+     "accuracy": 1,
+     "iou": 0.949,
+     "coverage": 0.961,
+     "text": "The log is flushed to disk when the commit record arrives, which takes about 12 milliseconds on this machine.",
+     "read": "The log is flushed to disk when the commit record arrives, which takes about 12 milliseconds on this machine."
+    },
+    {
+     "page": "en-1col-poor",
+     "seconds": 10.7,
+     "accuracy": 1,
+     "iou": 0.892,
+     "coverage": 0.979,
+     "text": "A reader first checks the index and then loads only the rows that match the question.",
+     "read": "A reader first checks the index and then loads only the rows that match the question."
+    },
+    {
+     "page": "en-2col-clean",
+     "seconds": 1.5,
+     "accuracy": 1,
+     "iou": 0.959,
+     "coverage": 0.977,
+     "text": "Page-locked host buffers cannot be swapped out by the operating system, so the GPU copies them directly over the bus.",
+     "read": "Page-locked host buffers cannot be swapped out by the operating system, so the GPU copies them directly over the bus."
+    },
+    {
+     "page": "en-2col-clean",
+     "seconds": 1.5,
+     "accuracy": 1,
+     "iou": 0.958,
+     "coverage": 0.976,
+     "text": "Operations in one stream run in order, while separate streams may overlap and finish in any order.",
+     "read": "Operations in one stream run in order, while separate streams may overlap and finish in any order."
+    },
+    {
+     "page": "en-2col-clean",
+     "seconds": 1.5,
+     "accuracy": 1,
+     "iou": 0.96,
+     "coverage": 0.974,
+     "text": "The log is flushed to disk when the commit record arrives, which takes about 12 milliseconds on this machine.",
+     "read": "The log is flushed to disk when the commit record arrives, which takes about 12 milliseconds on this machine."
+    },
+    {
+     "page": "en-2col-clean",
+     "seconds": 1.5,
+     "accuracy": 1,
+     "iou": 0.958,
+     "coverage": 0.977,
+     "text": "A reader first checks the index and then loads only the rows that match the question.",
+     "read": "A reader first checks the index and then loads only the rows that match the question."
+    },
+    {
+     "page": "en-2col-poor",
+     "seconds": 11.7,
+     "accuracy": 1,
+     "iou": 0.947,
+     "coverage": 0.976,
+     "text": "Page-locked host buffers cannot be swapped out by the operating system, so the GPU copies them directly over the bus.",
+     "read": "Page-locked host buffers cannot be swapped out by the operating system, so the GPU copies them directly over the bus."
+    },
+    {
+     "page": "en-2col-poor",
+     "seconds": 11.7,
+     "accuracy": 1,
+     "iou": 0.966,
+     "coverage": 0.974,
+     "text": "Operations in one stream run in order, while separate streams may overlap and finish in any order.",
+     "read": "Operations in one stream run in order, while separate streams may overlap and finish in any order."
+    },
+    {
+     "page": "en-2col-poor",
+     "seconds": 11.7,
+     "accuracy": 1,
+     "iou": 0.956,
+     "coverage": 0.97,
+     "text": "The log is flushed to disk when the commit record arrives, which takes about 12 milliseconds on this machine.",
+     "read": "The log is flushed to disk when the commit record arrives, which takes about 12 milliseconds on this machine."
+    },
+    {
+     "page": "en-2col-poor",
+     "seconds": 11.7,
+     "accuracy": 1,
+     "iou": 0.953,
+     "coverage": 0.975,
+     "text": "A reader first checks the index and then loads only the rows that match the question.",
+     "read": "A reader first checks the index and then loads only the rows that match the question."
+    },
+    {
+     "page": "az-1col-clean",
+     "seconds": 1.9,
+     "accuracy": 1,
+     "iou": 0.966,
+     "coverage": 0.987,
+     "text": "Kitabxanada saxlanılan əlyazmalar iyirminci əsrin əvvəllərində toplanmış və sonradan kataloqa salınmışdır.",
+     "read": "Kitabxanada saxlanılan əlyazmalar iyirminci əsrin əvvəllərində toplanmış və sonradan kataloqa salınmışdır."
+    },
+    {
+     "page": "az-1col-clean",
+     "seconds": 1.9,
+     "accuracy": 1,
+     "iou": 0.907,
+     "coverage": 0.962,
+     "text": "Ölçmə nəticələri göstərir ki, temperatur artdıqca materialın möhkəmliyi tədricən azalır.",
+     "read": "Ölçmə nəticələri göstərir ki, temperatur artdıqca materialın möhkəmliyi tədricən azalır."
+    },
+    {
+     "page": "az-1col-clean",
+     "seconds": 1.9,
+     "accuracy": 1,
+     "iou": 0.95,
+     "coverage": 0.985,
+     "text": "Hər bir nümunə üç dəfə yoxlanılmış, orta qiymət isə cədvəldə 45 faiz kimi göstərilmişdir.",
+     "read": "Hər bir nümunə üç dəfə yoxlanılmış, orta qiymət isə cədvəldə 45 faiz kimi göstərilmişdir."
+    },
+    {
+     "page": "az-1col-clean",
+     "seconds": 1.9,
+     "accuracy": 1,
+     "iou": 0.964,
+     "coverage": 0.998,
+     "text": "Müəlliflər gələcək işdə daha böyük şəhərlər üçün eyni üsulu tətbiq etməyi planlaşdırırlar.",
+     "read": "Müəlliflər gələcək işdə daha böyük şəhərlər üçün eyni üsulu tətbiq etməyi planlaşdırırlar."
+    },
+    {
+     "page": "az-1col-poor",
+     "seconds": 11.1,
+     "accuracy": 1,
+     "iou": 0.964,
+     "coverage": 0.985,
+     "text": "Kitabxanada saxlanılan əlyazmalar iyirminci əsrin əvvəllərində toplanmış və sonradan kataloqa salınmışdır.",
+     "read": "Kitabxanada saxlanılan əlyazmalar iyirminci əsrin əvvəllərində toplanmış və sonradan kataloqa salınmışdır."
+    },
+    {
+     "page": "az-1col-poor",
+     "seconds": 11.1,
+     "accuracy": 1,
+     "iou": 0.871,
+     "coverage": 0.962,
+     "text": "Ölçmə nəticələri göstərir ki, temperatur artdıqca materialın möhkəmliyi tədricən azalır.",
+     "read": "Ölçmə nəticələri göstərir ki, temperatur artdıqca materialın möhkəmliyi tədricən azalır."
+    },
+    {
+     "page": "az-1col-poor",
+     "seconds": 11.1,
+     "accuracy": 1,
+     "iou": 0.919,
+     "coverage": 0.987,
+     "text": "Hər bir nümunə üç dəfə yoxlanılmış, orta qiymət isə cədvəldə 45 faiz kimi göstərilmişdir.",
+     "read": "Hər bir nümunə üç dəfə yoxlanılmış, orta qiymət isə cədvəldə 45 faiz kimi göstərilmişdir."
+    },
+    {
+     "page": "az-1col-poor",
+     "seconds": 11.1,
+     "accuracy": 1,
+     "iou": 0.925,
+     "coverage": 0.997,
+     "text": "Müəlliflər gələcək işdə daha böyük şəhərlər üçün eyni üsulu tətbiq etməyi planlaşdırırlar.",
+     "read": "Müəlliflər gələcək işdə daha böyük şəhərlər üçün eyni üsulu tətbiq etməyi planlaşdırırlar."
+    },
+    {
+     "page": "az-2col-clean",
+     "seconds": 1.6,
+     "accuracy": 1,
+     "iou": 0.963,
+     "coverage": 0.981,
+     "text": "Kitabxanada saxlanılan əlyazmalar iyirminci əsrin əvvəllərində toplanmış və sonradan kataloqa salınmışdır.",
+     "read": "Kitabxanada saxlanılan əlyazmalar iyirminci əsrin əvvəllərində toplanmış və sonradan kataloqa salınmışdır."
+    },
+    {
+     "page": "az-2col-clean",
+     "seconds": 1.6,
+     "accuracy": 1,
+     "iou": 0.957,
+     "coverage": 0.975,
+     "text": "Ölçmə nəticələri göstərir ki, temperatur artdıqca materialın möhkəmliyi tədricən azalır.",
+     "read": "Ölçmə nəticələri göstərir ki, temperatur artdıqca materialın möhkəmliyi tədricən azalır."
+    },
+    {
+     "page": "az-2col-clean",
+     "seconds": 1.6,
+     "accuracy": 1,
+     "iou": 0.96,
+     "coverage": 0.978,
+     "text": "Hər bir nümunə üç dəfə yoxlanılmış, orta qiymət isə cədvəldə 45 faiz kimi göstərilmişdir.",
+     "read": "Hər bir nümunə üç dəfə yoxlanılmış, orta qiymət isə cədvəldə 45 faiz kimi göstərilmişdir."
+    },
+    {
+     "page": "az-2col-clean",
+     "seconds": 1.6,
+     "accuracy": 1,
+     "iou": 0.961,
+     "coverage": 0.979,
+     "text": "Müəlliflər gələcək işdə daha böyük şəhərlər üçün eyni üsulu tətbiq etməyi planlaşdırırlar.",
+     "read": "Müəlliflər gələcək işdə daha böyük şəhərlər üçün eyni üsulu tətbiq etməyi planlaşdırırlar."
+    },
+    {
+     "page": "az-2col-poor",
+     "seconds": 11.5,
+     "accuracy": 1,
+     "iou": 0.961,
+     "coverage": 0.979,
+     "text": "Kitabxanada saxlanılan əlyazmalar iyirminci əsrin əvvəllərində toplanmış və sonradan kataloqa salınmışdır.",
+     "read": "Kitabxanada saxlanılan əlyazmalar iyirminci əsrin əvvəllərində toplanmış və sonradan kataloqa salınmışdır."
+    },
+    {
+     "page": "az-2col-poor",
+     "seconds": 11.5,
+     "accuracy": 1,
+     "iou": 0.933,
+     "coverage": 0.976,
+     "text": "Ölçmə nəticələri göstərir ki, temperatur artdıqca materialın möhkəmliyi tədricən azalır.",
+     "read": "Ölçmə nəticələri göstərir ki, temperatur artdıqca materialın möhkəmliyi tədricən azalır."
+    },
+    {
+     "page": "az-2col-poor",
+     "seconds": 11.5,
+     "accuracy": 1,
+     "iou": 0.947,
+     "coverage": 0.979,
+     "text": "Hər bir nümunə üç dəfə yoxlanılmış, orta qiymət isə cədvəldə 45 faiz kimi göstərilmişdir.",
+     "read": "Hər bir nümunə üç dəfə yoxlanılmış, orta qiymət isə cədvəldə 45 faiz kimi göstərilmişdir."
+    },
+    {
+     "page": "az-2col-poor",
+     "seconds": 11.5,
+     "accuracy": 1,
+     "iou": 0.951,
+     "coverage": 0.98,
+     "text": "Müəlliflər gələcək işdə daha böyük şəhərlər üçün eyni üsulu tətbiq etməyi planlaşdırırlar.",
+     "read": "Müəlliflər gələcək işdə daha böyük şəhərlər üçün eyni üsulu tətbiq etməyi planlaşdırırlar."
+    },
+    {
+     "page": "ru-1col-clean",
+     "seconds": 2.2,
+     "accuracy": 1,
+     "iou": 0.856,
+     "coverage": 0.856,
+     "text": "Рукописи, хранящиеся в библиотеке, были собраны в начале двадцатого века и позднее внесены в каталог.",
+     "read": "Рукописи, хранящиеся в библиотеке, были собраны в начале двадцатого века и позднее внесены в каталог."
+    },
+    {
+     "page": "ru-1col-clean",
+     "seconds": 2.2,
+     "accuracy": 1,
+     "iou": 0.817,
+     "coverage": 0.817,
+     "text": "Результаты измерений показывают, что с ростом температуры прочность материала постепенно снижается.",
+     "read": "Результаты измерений показывают, что с ростом температуры прочность материала постепенно снижается."
+    },
+    {
+     "page": "ru-1col-clean",
+     "seconds": 2.2,
+     "accuracy": 1,
+     "iou": 0.965,
+     "coverage": 0.989,
+     "text": "Каждый образец проверяли три раза, а среднее значение в таблице составило 45 процентов.",
+     "read": "Каждый образец проверяли три раза, а среднее значение в таблице составило 45 процентов."
+    },
+    {
+     "page": "ru-1col-clean",
+     "seconds": 2.2,
+     "accuracy": 1,
+     "iou": 0.952,
+     "coverage": 0.98,
+     "text": "В следующей работе авторы планируют применить этот же метод для более крупных городов.",
+     "read": "В следующей работе авторы планируют применить этот же метод для более крупных городов."
+    },
+    {
+     "page": "ru-1col-poor",
+     "seconds": 13.3,
+     "accuracy": 1,
+     "iou": 0.968,
+     "coverage": 0.986,
+     "text": "Рукописи, хранящиеся в библиотеке, были собраны в начале двадцатого века и позднее внесены в каталог.",
+     "read": "Рукописи, хранящиеся в библиотеке, были собраны в начале двадцатого века и позднее внесены в каталог."
+    },
+    {
+     "page": "ru-1col-poor",
+     "seconds": 13.3,
+     "accuracy": 1,
+     "iou": 0.966,
+     "coverage": 0.97,
+     "text": "Результаты измерений показывают, что с ростом температуры прочность материала постепенно снижается.",
+     "read": "Результаты измерений показывают, что с ростом температуры прочность материала постепенно снижается."
+    },
+    {
+     "page": "ru-1col-poor",
+     "seconds": 13.3,
+     "accuracy": 1,
+     "iou": 0.958,
+     "coverage": 0.989,
+     "text": "Каждый образец проверяли три раза, а среднее значение в таблице составило 45 процентов.",
+     "read": "Каждый образец проверяли три раза, а среднее значение в таблице составило 45 процентов."
+    },
+    {
+     "page": "ru-1col-poor",
+     "seconds": 13.3,
+     "accuracy": 1,
+     "iou": 0.902,
+     "coverage": 0.942,
+     "text": "В следующей работе авторы планируют применить этот же метод для более крупных городов.",
+     "read": "В следующей работе авторы планируют применить этот же метод для более крупных городов."
+    },
+    {
+     "page": "ru-2col-clean",
+     "seconds": 2.1,
+     "accuracy": 1,
+     "iou": 0.958,
+     "coverage": 0.976,
+     "text": "Рукописи, хранящиеся в библиотеке, были собраны в начале двадцатого века и позднее внесены в каталог.",
+     "read": "Рукописи, хранящиеся в библиотеке, были собраны в начале двадцатого века и позднее внесены в каталог."
+    },
+    {
+     "page": "ru-2col-clean",
+     "seconds": 2.1,
+     "accuracy": 1,
+     "iou": 0.959,
+     "coverage": 0.976,
+     "text": "Результаты измерений показывают, что с ростом температуры прочность материала постепенно снижается.",
+     "read": "Результаты измерений показывают, что с ростом температуры прочность материала постепенно снижается."
+    },
+    {
+     "page": "ru-2col-clean",
+     "seconds": 2.1,
+     "accuracy": 1,
+     "iou": 0.968,
+     "coverage": 0.986,
+     "text": "Каждый образец проверяли три раза, а среднее значение в таблице составило 45 процентов.",
+     "read": "Каждый образец проверяли три раза, а среднее значение в таблице составило 45 процентов."
+    },
+    {
+     "page": "ru-2col-clean",
+     "seconds": 2.1,
+     "accuracy": 1,
+     "iou": 0.951,
+     "coverage": 0.969,
+     "text": "В следующей работе авторы планируют применить этот же метод для более крупных городов.",
+     "read": "В следующей работе авторы планируют применить этот же метод для более крупных городов."
+    },
+    {
+     "page": "ru-2col-poor",
+     "seconds": 15.8,
+     "accuracy": 1,
+     "iou": 0.948,
+     "coverage": 0.956,
+     "text": "Рукописи, хранящиеся в библиотеке, были собраны в начале двадцатого века и позднее внесены в каталог.",
+     "read": "Рукописи, хранящиеся в библиотеке, были собраны в начале двадцатого века и позднее внесены в каталог."
+    },
+    {
+     "page": "ru-2col-poor",
+     "seconds": 15.8,
+     "accuracy": 1,
+     "iou": 0.948,
+     "coverage": 0.976,
+     "text": "Результаты измерений показывают, что с ростом температуры прочность материала постепенно снижается.",
+     "read": "Результаты измерений показывают, что с ростом температуры прочность материала постепенно снижается."
+    },
+    {
+     "page": "ru-2col-poor",
+     "seconds": 15.8,
+     "accuracy": 1,
+     "iou": 0.951,
+     "coverage": 0.967,
+     "text": "Каждый образец проверяли три раза, а среднее значение в таблице составило 45 процентов.",
+     "read": "Каждый образец проверяли три раза, а среднее значение в таблице составило 45 процентов."
+    },
+    {
+     "page": "ru-2col-poor",
+     "seconds": 15.8,
+     "accuracy": 1,
+     "iou": 0.957,
+     "coverage": 0.963,
+     "text": "В следующей работе авторы планируют применить этот же метод для более крупных городов.",
+     "read": "В следующей работе авторы планируют применить этот же метод для более крупных городов."
+    }
+   ]
+  }
+ ]
+}

@@ -21,6 +21,17 @@ namespace Veritas.Core.Domain.Interfaces
         );
     }
 
+    public interface IOcrService
+    {
+        /// <summary>The recognized layout of a scanned PDF, or null when it cannot be read on this machine.</summary>
+        Task<PdfExtractionResult?> RecognizeAsync(
+            string pdfPath,
+            int pageCount,
+            Guid documentId,
+            CancellationToken cancellationToken = default
+        );
+    }
+
     public class CoordinateCacheResult
     {
         public Guid DocumentId { get; set; }

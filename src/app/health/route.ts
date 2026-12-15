@@ -24,7 +24,7 @@ export async function GET() {
   // Fallback health status on cloud preview
   return NextResponse.json({
     status: 'healthy',
-    gateway: 'Next.js 14 App Router',
+    gateway: 'Next.js 15 App Router',
     cloudEnvironment: 'ocaq.dev',
     netCore: 'standby',
     message: '.NET 9 Core Engine is in Standby mode. For full dual-engine, connect CORE_API_URL or run npm run dev:all locally.',

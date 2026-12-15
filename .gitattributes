@@ -1,0 +1,4 @@
+# These run inside Linux containers
+docker/** text eol=lf
+drizzle/** text eol=lf
+*.pdf binary

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ingestSingleFileInCloud } from '@/lib/cloud-ingestion';
 import { toPublicDocument } from '@/lib/cloud-store';
+import { PARSE_TIMEOUT_MS, timeoutResponse } from '@/lib/core-api';
 
 const CORE_API_URL = process.env.CORE_API_URL || 'http://localhost:5000';
 
@@ -20,9 +21,6 @@ export async function POST(req: NextRequest) {
 
     // 1. Forward to C# .NET 9 Core API when online
     try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 8000);
-
       const fwdFormData = new FormData();
       fwdFormData.append(
         'file',
@@ -33,9 +31,8 @@ export async function POST(req: NextRequest) {
       const res = await fetch(`${CORE_API_URL}/api/v1/documents/upload`, {
         method: 'POST',
         body: fwdFormData,
-        signal: controller.signal,
+        signal: AbortSignal.timeout(PARSE_TIMEOUT_MS),
       });
-      clearTimeout(timeoutId);
 
       // Propagate both 2xx successes and explicit 400 validation rejections
       if (res.status < 500) {
@@ -47,7 +44,9 @@ export async function POST(req: NextRequest) {
           },
         });
       }
-    } catch {
+    } catch (error) {
+      const timedOut = timeoutResponse(error);
+      if (timedOut) return timedOut;
       // .NET 9 Core unreachable (e.g., ocaq.dev cloud deploy) -> fall back to Node ingestion engine
     }
 

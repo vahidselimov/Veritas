@@ -16,6 +16,7 @@ import {
   upsertCloudDocument,
   type StoredCloudDocument,
 } from '@/lib/cloud-store';
+import { recognizeScannedPdf } from '@/lib/ocr';
 
 export const MAX_FILE_SIZE_BYTES = 125_829_120; // 120 MB
 export const MAX_BATCH_FILES = 25;
@@ -173,6 +174,54 @@ export function validateBufferForIngestion(fileName: string, buffer: Buffer): {
   return { isValid: true, ext, hasOpenAction: false };
 }
 
+interface ParsedPdf {
+  totalPages: number;
+  pageMetrics: PageMetricDto[];
+  chunks: DocumentChunkDto[];
+  status: 'indexed' | 'ocr_required';
+  usedOcr: boolean;
+}
+
+const countChars = (chunks: DocumentChunkDto[]) => chunks.reduce((sum, c) => sum + c.content.length, 0);
+
+/** Parses a PDF, and reads it with OCR when it holds almost no text. Synced with .NET. */
+export async function parsePdf(buffer: Buffer, docId: string, name: string): Promise<ParsedPdf> {
+  let layout = await extractPdfWithNodeParser(buffer, docId);
+  const { totalPages } = layout;
+  const chars = countChars(layout.chunks);
+  let usedOcr = false;
+  if (chars < MIN_TEXT_CHARS_OCR) {
+    const recognized = await recognizeScannedPdf(buffer, totalPages, docId);
+    if (recognized && countChars(recognized.chunks) >= MIN_TEXT_CHARS_OCR) {
+      layout = recognized;
+      usedOcr = true;
+    }
+  }
+
+  const chunks = layout.chunks.map((c) => ({ ...c, content: sanitizeText(c.content) }));
+  const unread = !usedOcr && chars < MIN_TEXT_CHARS_OCR;
+  if (unread && chunks.length === 0) {
+    const notice = `[OCR_REQUIRED] ${name} appears to be a scanned/image PDF (${chars} extractable chars across ${totalPages} pages). Its text could not be read.`;
+    const bbox = { x: 0.05, y: 0.08, w: 0.9, h: 0.12 };
+    chunks.push({
+      id: crypto.randomUUID(),
+      documentId: docId,
+      chunkIndex: 0,
+      readingOrder: 0,
+      columnIndex: 0,
+      charStartIndex: 0,
+      charEndIndex: notice.length,
+      blockType: 'ocr_needed',
+      pageNumber: 1,
+      content: notice,
+      bbox,
+      lineBboxes: [{ ...bbox, charStart: 0, charEnd: notice.length }],
+      tokenCount: Math.ceil(notice.length / 4),
+    });
+  }
+  return { totalPages, pageMetrics: layout.pageMetrics, chunks, status: unread ? 'ocr_required' : 'indexed', usedOcr };
+}
+
 export async function ingestSingleFileInCloud(
   file: File,
   batchSeen: Map<string, { doc: StoredCloudDocument; chunkCount: number }>
@@ -248,37 +297,12 @@ export async function ingestSingleFileInCloud(
   let totalPages = 1;
   let chunks: DocumentChunkDto[] = [];
   let pageMetrics: PageMetricDto[] = [];
-  let docStatus: 'indexed' | 'ocr_required' = 'indexed';
+  let docStatus: ParsedPdf['status'] = 'indexed';
+  let usedOcr = false;
 
   if (validation.ext === '.pdf') {
     try {
-      const parsed = await extractPdfWithNodeParser(buffer, docId);
-      totalPages = parsed.totalPages;
-      pageMetrics = parsed.pageMetrics;
-      chunks = parsed.chunks.map((c) => ({ ...c, content: sanitizeText(c.content) }));
-
-      const extractedChars = chunks.reduce((sum, c) => sum + c.content.length, 0);
-      if (extractedChars < MIN_TEXT_CHARS_OCR) {
-        docStatus = 'ocr_required';
-        if (chunks.length === 0) {
-          const ocrNotice = `[OCR_REQUIRED] ${safeName} appears to be a scanned/image PDF (${extractedChars} extractable chars across ${totalPages} pages). Queued for OCR fallback.`;
-          chunks.push({
-            id: crypto.randomUUID(),
-            documentId: docId,
-            chunkIndex: 0,
-            readingOrder: 0,
-            columnIndex: 0,
-            charStartIndex: 0,
-            charEndIndex: ocrNotice.length,
-            blockType: 'ocr_needed',
-            pageNumber: 1,
-            content: ocrNotice,
-            bbox: { x: 0.05, y: 0.08, w: 0.9, h: 0.12 },
-            lineBboxes: [{ x: 0.05, y: 0.08, w: 0.9, h: 0.12, charStart: 0, charEnd: ocrNotice.length }],
-            tokenCount: Math.ceil(ocrNotice.length / 4),
-          });
-        }
-      }
+      ({ totalPages, pageMetrics, chunks, status: docStatus, usedOcr } = await parsePdf(buffer, docId, safeName));
     } catch (err: unknown) {
       console.error('[ingestion] PDF parse failed:', err);
       return {
@@ -310,6 +334,7 @@ export async function ingestSingleFileInCloud(
       mode: 'cloud-node-pdfjs-xycut',
       uploadedAt: now,
       hasOpenAction: validation.hasOpenAction,
+      ocr: usedOcr,
       chunkCount: chunks.length,
       pageMetrics,
     }),

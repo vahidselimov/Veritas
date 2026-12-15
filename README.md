@@ -7,9 +7,9 @@
 [![Framework](https://img.shields.io/badge/.NET-9.0%20(C%23%2013)-blue?style=flat-square)](https://dotnet.microsoft.com)
 [![Frontend](https://img.shields.io/badge/Next.js-15.5%20App%20Router-black?style=flat-square)](https://nextjs.org)
 [![Database](https://img.shields.io/badge/PostgreSQL-16%20%2B%20pgvector-blueviolet?style=flat-square)](https://github.com/pgvector/pgvector)
-[![E2E Tests](https://img.shields.io/badge/Playwright-58%2F58%20Passing-success?style=flat-square)](e2e/veritas-workspace.spec.ts)
-[![Backend Tests](https://img.shields.io/badge/.NET%20xUnit-33%2F33%20Passing-success?style=flat-square)](backend/tests/Veritas.Core.Tests)
-[![Dual-Engine Parity](https://img.shields.io/badge/Dual--Engine%20Parity-13%2F13%20Verified-success?style=flat-square)](scripts/verify-parity.ts)
+[![E2E Tests](https://img.shields.io/badge/Playwright-59%2F59%20Passing-success?style=flat-square)](e2e/veritas-workspace.spec.ts)
+[![Backend Tests](https://img.shields.io/badge/.NET%20xUnit-46%2F46%20Passing-success?style=flat-square)](backend/tests/Veritas.Core.Tests)
+[![Dual-Engine Parity](https://img.shields.io/badge/Dual--Engine%20Parity-15%2F15%20Verified-success?style=flat-square)](scripts/verify-parity.ts)
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-ocaq.dev-orange?style=flat-square)](https://veritas-7297.ocaq.dev/)
 [![Architecture](https://img.shields.io/badge/UI%20Design-Swiss%20Grid%20Obsidian-orange?style=flat-square)]()
 [![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
@@ -116,7 +116,8 @@ flowchart LR
 
 ### 5. Deterministic Sub-Pixel Coordinate Engine (PdfPig + XY-Cut)
 - Real-time single & multi-document batch ingestion (`POST /api/v1/documents/upload` & `/upload-batch` up to 25 files / 120MB per file) with indexed **SHA-256 deduplication** (`idx_documents_checksum`).
-- **Binary & Security Validation (`IngestionValidationService`):** Verifies `%PDF-` magic-byte headers (`INVALID_PDF_HEADER`), blocks active PDF script triggers (`/JavaScript`, `/JS`, `/Launch`, `/SubmitForm`, `/ImportData` -> `SECURITY_ACTIVE_CONTENT_BLOCKED`), detects scanned/low-text PDFs (`< 50` chars -> `ocr_required`), and sanitizes control characters.
+- **Binary & Security Validation (`IngestionValidationService`):** Verifies `%PDF-` magic-byte headers (`INVALID_PDF_HEADER`), blocks active PDF script triggers (`/JavaScript`, `/JS`, `/Launch`, `/SubmitForm`, `/ImportData` -> `SECURITY_ACTIVE_CONTENT_BLOCKED`), and sanitizes control characters.
+- **Scanned PDFs (OCR):** a PDF with fewer than 50 characters of text goes through Poppler and Tesseract, in English, Azerbaijani and Russian by default (`OCR_LANGUAGES`). Tesseract writes the words back as an invisible PDF text layer, and the usual parser reads that, so citations point to the right place on a scan too. Both tools are in the Docker package; without them, and for scans over 50 pages, the document is marked `OCR NEEDED`. A PDF that mixes text pages and scanned pages is not sent to OCR.
 - **Multi-Column XY-Cut Reading Order:** Recursively peels spanning full-width headings, equations, and captions from multi-column (2-col & 3-col) prose gutters without interleaving columns or slicing multi-column benchmark tables vertically.
 - **CropBox Origin, Rotation & Page Geometry Parity:** Normalizes non-zero `CropBox` origins and `/Rotate 0°/90°/180°/270°` pages identically across `PdfPig` (.NET 9) and `pdfjs-dist` (Node.js), capturing per-page `PageMetric` telemetry (`width`, `height`, `aspectRatio`, `portrait`/`landscape`, `rotation`) for dynamic `Spatial BBox` canvas reshaping and multi-page `CorpusView` inspection (`ALL`, `P1..Pn`, `EXPORT JSON`).
 - **Typography Hardening & 8-Type Structural Classification:** Expands PDF ligatures (`ﬁ`, `ﬂ`, `ﬀ`, `ﬃ`, `ﬄ`), `NBSP`, and invisible `soft-hyphen` tokens, attaches mathematical superscript/subscript fragments (`x^2`, `B_k`) to host visual lines (`AttachScriptFragments`), isolates cross-page headers/footers, and classifies 8 structural block types (`heading`, `equation`, `table`, `code`, `list_item`, `caption`, `header_footer`, `paragraph`).
@@ -127,7 +128,7 @@ flowchart LR
 
 ### 6. Cloud-Resilient Runtime, `pdfjs-dist` Parity & Multi-Stage Docker
 - **Smart Gateway & Cloud Parity:** Next.js Route Handlers (`/health`, `/api/v1/documents/...`) dynamically detect backend state—proxying to .NET 9 locally, and using an integrated **Node.js `pdfjs-dist` XY-Cut parser + persistent cloud store** when `.NET 9` is in standby (`ocaq.dev`), keeping `Flow`, `Spatial BBox`, `Upload`, and `Corpus` inspection 100% functional.
-- **Multi-Stage Dockerfile:** Production container packaging .NET 9 SDK publish, Next.js 15 build, and unified Debian runner with `supervisord`.
+- **Production Package (`docker-compose.prod.yml`):** one command starts both engines, the OCR tools and PostgreSQL. See [Production with Docker](#-production-with-docker).
 - **Stitch Optical Branding:** Precision reticle icon mark and 64x64 vector favicon.
 
 ---
@@ -171,6 +172,25 @@ dotnet build backend/Veritas.slnx
 npm run dev:all
 ```
 *This command starts both Next.js 15 and ASP.NET Core 9 concurrently.*
+
+---
+
+## 🐳 Production with Docker
+
+Needs only Docker. The first build downloads about 1 GB.
+
+```bash
+cp .env.example .env    # then set POSTGRES_PASSWORD
+docker compose -f docker-compose.prod.yml up -d --build
+```
+
+Open [http://localhost:3000](http://localhost:3000). The database tables are created on the first start, and later versions update them.
+
+- **Only this machine can open it** until you set `VERITAS_BIND=0.0.0.0`. Set `VERITAS_PASSWORD` first, and put HTTPS in front.
+- **Answers** use Ollama on the host machine by default. Set `LLM_BASE_URL`, `LLM_MODEL` and `LLM_API_KEY` for another server.
+- **The database has no open port**, and the app does not run as root.
+- **Documents survive restarts** in the `veritas-prod_pgdata` and `veritas-prod_uploads` volumes. `docker compose -f docker-compose.prod.yml down -v` deletes them.
+- It is separate from the development database in `docker-compose.yml`, but both apps use port 3000; change `VERITAS_PORT` to run them together.
 
 ---
 
@@ -269,6 +289,17 @@ These runs use the default deterministic embeddings, which match word forms and 
 
 The paragraphs are synthetic and widely spaced. Paragraphs set close together are still grouped into one passage of at least 45 words, so its box covers all of them. Documents uploaded earlier keep their old boxes until reparsed.
 
+### Scanned Pages (measured 2026-12-15)
+
+48 paragraphs of known text and position on 12 generated scans, in English, Azerbaijani and Russian (`npm run eval:ocr`, every paragraph in `evals/ocr-results.json`). "Poor" pages are 150 dpi, tilted by 0.7 degrees and grainy.
+
+| Engine | Characters read correctly | Mean IoU | Seconds per clean page | Seconds per poor page |
+| :--- | ---: | ---: | ---: | ---: |
+| .NET 9 PdfPig | 100% | 0.923 | 2.0 | 12.5 |
+| Node.js pdfjs-dist | 100% | 0.946 | 1.9 | 12.4 |
+
+These scans are easier than real ones: one printed font, no stains, folds or handwriting. Expect mistakes on real documents. A long, poor scan can pass the four-minute limit and stay marked `OCR NEEDED`.
+
 ### Search speed (measured 2026-12-15)
 
 Target: p95 under 140 ms for one user. `npm run eval:performance` fills a separate database with generated passages and sends the 80 golden questions, three times each, to the .NET API. Times are in milliseconds; the value before the Week 6 changes is in brackets.
@@ -286,7 +317,7 @@ Target: p95 under 140 ms for one user. `npm run eval:performance` fills a separa
 
 ### End-to-End Tests (Playwright)
 ```bash
-# Run headless E2E verification (58/58 Playwright specs across .NET 9 & Cloud Parity)
+# Run headless E2E verification (59/59 in the Docker package; the OCR test is skipped where the tools are missing)
 npm run test:e2e
 
 # Run with interactive UI
@@ -298,10 +329,10 @@ npx playwright test --ui
 # Verify .NET solution compiles cleanly
 dotnet build backend/Veritas.slnx
 
-# Unit tests for prompt building and citation parsing, box scoring, request checks and interface languages (30/30)
+# Unit tests for prompt building and citation parsing, box scoring, OCR, request checks and interface languages (33/33)
 npm run test:unit
 
-# Run .NET 9 xUnit regression suite (43/43 tests)
+# Run .NET 9 xUnit regression suite (46/46 tests)
 npm run test:backend
 
 # Verify Node.js pdfjs-dist & RRF <-> .NET 9 PdfPig & pgvector parity (15/15 fixtures)
@@ -321,6 +352,9 @@ npm run eval:injection
 
 # Measure bounding box accuracy on 120 paragraphs of known position (needs the .NET API)
 npm run eval:bbox
+
+# Measure how well scanned pages are read (needs an app with OCR on :3000, such as the Docker package)
+npm run eval:ocr
 
 # Measure search speed at 1,000, 10,000 and 50,000 passages in a separate database (needs PostgreSQL and a Release build)
 dotnet build backend/Veritas.slnx -c Release
@@ -353,8 +387,12 @@ veritas/
 ├── scripts/                              # Dual-Engine Cross-Parity Runner (verify-parity.ts)
 ├── public/                               # Static Brand Assets (Stitch Brandmark & SVG Favicon)
 ├── e2e/                                  # Playwright End-to-End Test Suite
-├── docker-compose.yml                    # PostgreSQL 16 + pgvector Container Config
-├── Dockerfile                            # Production Multi-Stage Container (.NET 9 + Node 20)
+├── drizzle/                              # Database migrations, applied when the Docker package starts
+├── docker/                               # Start-up files of the production image
+├── docker-compose.yml                    # Development database (PostgreSQL 16 + pgvector)
+├── docker-compose.prod.yml               # The whole application for production
+├── .env.example                          # Settings for docker-compose.prod.yml
+├── Dockerfile                            # Production image (.NET 9 + Node 24 + OCR tools)
 ├── next.config.mjs                       # Next.js Reverse Proxy & Security Headers
 ├── package.json                          # NPM Scripts & Dependencies
 ├── PROJECT_RULES.md                      # Architecture & Design Standards
@@ -389,7 +427,7 @@ veritas/
   - [x] Day 3: Stop and Retry, answer time, and a model picker listing what the model server offers.
   - [x] Day 4: 150ms reticle lock on the cited passage, citation ranges such as `[2-4]`, and equal retrieval scores now rank in document order in the `.NET 9` engine.
   - [x] Day 5: `npm run eval:answers` citation measurement & Week 4 milestone freeze (`33/33` xUnit + `13/13` dual parity + `7/7` unit + `26/26` Playwright E2E).
-- [ ] **Week 5: Corpus Management & Visual Coordinate Inspector**
+- [x] **Week 5: Corpus Management & Visual Coordinate Inspector**
   - [x] Day 1: Tick documents in the sidebar to search only those (`documentIds` in `POST /api/v1/hybridsearch`, both engines). `33/33` xUnit + `14/14` dual parity + `27/27` Playwright E2E.
   - [x] Day 2: Select documents in the Corpus screen to delete them (with confirmation) or search only them; the header and Corpus totals now show real numbers. `14/14` dual parity + `30/30` Playwright E2E.
   - [x] Day 3: 4-step `driver.js` tour on the first desktop visit, replayable with the header `Tour` button; its third step follows citation `[1]` to the reticle on the page. `34/34` Playwright E2E.
@@ -399,6 +437,7 @@ veritas/
 - [ ] **Week 6: Grounding Benchmarks, Hardening & Production Release**
   - [x] Day 1: Security. Next.js 15.5 and patched packages (`npm audit --omit=dev`: 0, was 1 critical and 3 high), request guard, optional password, content security policy, stricter PDF filter in both engines, server paths and Swagger no longer public, PostgreSQL bound to this machine, and `npm run eval:injection`. `41/41` xUnit + `15/15` dual parity + `29/29` unit + `58/58` Playwright E2E with and without the `.NET 9` engine.
   - [x] Day 2: Performance. `npm run eval:performance` measures both engines up to 50,000 passages. One user stays under the 140 ms p95 target at every size; vector search became exact, because the `HNSW` index missed most of the nearest passages. `43/43` xUnit + `15/15` dual parity + `30/30` unit + `58/58` Playwright E2E with and without the `.NET 9` engine.
+  - [x] Day 3: Production package. `docker-compose.prod.yml` starts everything on an empty machine; `/health` now fails when the database is down. Scanned PDFs are read with OCR in both engines (`npm run eval:ocr`). Slow uploads no longer switch engines halfway. `46/46` xUnit + `15/15` dual parity + `33/33` unit + `59/59` Playwright E2E in the package.
 
 ---
 

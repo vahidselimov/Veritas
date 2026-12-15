@@ -14,7 +14,6 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Pgvector;
-using UglyToad.PdfPig;
 using Veritas.Core.Domain.Entities;
 using Veritas.Core.Domain.Interfaces;
 using Veritas.Core.Infrastructure.Data;
@@ -34,6 +33,7 @@ namespace Veritas.Core.Api.Controllers
         private readonly ICoordinateCacheService _coordinateCache;
         private readonly IIngestionValidationService _validator;
         private readonly IEmbeddingProvider _embeddingProvider;
+        private readonly IOcrService? _ocr;
         private readonly IWebHostEnvironment _env;
         private readonly ILogger<DocumentsController>? _logger;
 
@@ -44,6 +44,7 @@ namespace Veritas.Core.Api.Controllers
             IIngestionValidationService validator,
             IWebHostEnvironment env,
             IEmbeddingProvider? embeddingProvider = null,
+            IOcrService? ocr = null,
             ILogger<DocumentsController>? logger = null)
         {
             _logger = logger;
@@ -52,6 +53,7 @@ namespace Veritas.Core.Api.Controllers
             _coordinateCache = coordinateCache;
             _validator = validator;
             _env = env;
+            _ocr = ocr;
             _embeddingProvider = embeddingProvider ?? new DeterministicEmbeddingService();
         }
 
@@ -180,7 +182,7 @@ namespace Veritas.Core.Api.Controllers
                 _context.DocumentChunks.RemoveRange(existingChunks);
             }
 
-            var layout = await _coordinateExtractor.ExtractLayoutWithBBoxAsync(resolvedPath, id, HttpContext.RequestAborted);
+            var layout = await ExtractPdfAsync(resolvedPath, id, doc.Name, HttpContext.RequestAborted);
             var newChunks = layout.Chunks;
             if (newChunks.Count > 0)
             {
@@ -188,12 +190,14 @@ namespace Veritas.Core.Api.Controllers
                 await _context.DocumentChunks.AddRangeAsync(newChunks);
             }
 
+            doc.Status = layout.Status;
             doc.TotalPages = layout.PageMetrics.Count > 0 ? layout.PageMetrics.Count : doc.TotalPages;
             doc.MetadataJson = JsonSerializer.Serialize(new
             {
                 originalFileName = doc.Name,
                 reparsedAt = DateTime.UtcNow.ToString("O"),
                 parser = "PdfPig-XYCut-v2.2-Metrics",
+                ocr = layout.UsedOcr,
                 chunkCount = newChunks.Count,
                 totalCharacters = newChunks.Count > 0 ? newChunks.Max(c => c.CharEndIndex) : 0,
                 pageMetrics = layout.PageMetrics
@@ -282,6 +286,62 @@ namespace Veritas.Core.Api.Controllers
             return Ok(response);
         }
 
+        private sealed record ParsedPdf(List<DocumentChunk> Chunks, List<PageMetric> PageMetrics, string Status, bool UsedOcr);
+
+        /// <summary>Parses a PDF, and reads it with OCR when it holds almost no text.</summary>
+        private async Task<ParsedPdf> ExtractPdfAsync(string filePath, Guid docId, string name, CancellationToken ct)
+        {
+            static int CountChars(PdfExtractionResult layout) => layout.Chunks.Sum(c => c.Content.Length);
+
+            var layout = await _coordinateExtractor.ExtractLayoutWithBBoxAsync(filePath, docId, ct);
+            int pages = layout.PageMetrics.Count;
+            int chars = CountChars(layout);
+            bool usedOcr = false;
+            if (chars < MinTextCharsBeforeOcrFallback && _ocr != null)
+            {
+                var recognized = await _ocr.RecognizeAsync(filePath, pages, docId, ct);
+                if (recognized != null && CountChars(recognized) >= MinTextCharsBeforeOcrFallback)
+                {
+                    layout = recognized;
+                    usedOcr = true;
+                }
+            }
+
+            foreach (var chunk in layout.Chunks)
+            {
+                chunk.Content = _validator.SanitizeExtractedText(chunk.Content);
+            }
+
+            bool unread = !usedOcr && chars < MinTextCharsBeforeOcrFallback;
+            if (unread && layout.Chunks.Count == 0)
+            {
+                var notice = $"[OCR_REQUIRED] {name} appears to be a scanned/image PDF ({chars} extractable chars across {pages} pages). Its text could not be read.";
+                var box = new BoundingBox(0.05, 0.08, 0.9, 0.12);
+                layout.Chunks.Add(new DocumentChunk
+                {
+                    Id = Guid.NewGuid(),
+                    DocumentId = docId,
+                    ChunkIndex = 0,
+                    ReadingOrder = 0,
+                    ColumnIndex = 0,
+                    CharStartIndex = 0,
+                    CharEndIndex = notice.Length,
+                    BlockType = "ocr_needed",
+                    PageNumber = 1,
+                    Content = notice,
+                    TokenCount = (int)Math.Ceiling(notice.Length / 4.0),
+                    Bbox = box,
+                    LineBboxes = new List<LineBoundingBox>
+                    {
+                        new LineBoundingBox(box.X, box.Y, box.W, box.H, 0, notice.Length, BuildProportionalSpans(notice, 0, box))
+                    },
+                    CreatedAt = DateTime.UtcNow
+                });
+            }
+
+            return new ParsedPdf(layout.Chunks, layout.PageMetrics, unread ? "ocr_required" : "indexed", usedOcr);
+        }
+
         private async Task<BatchIngestionItemResult> IngestSingleFileAsync(
             IFormFile file,
             Dictionary<string, Document> batchSeen,
@@ -363,54 +423,18 @@ namespace Veritas.Core.Api.Controllers
             var extractedChunks = new List<DocumentChunk>();
             var pageMetrics = new List<PageMetric>();
             string docStatus = "indexed";
+            bool usedOcr = false;
 
             if (validation.Extension == ".pdf")
             {
                 try
                 {
-                    using (var pdf = PdfDocument.Open(filePath))
-                    {
-                        totalPages = Math.Max(1, pdf.NumberOfPages);
-                    }
-
-                    var layout = await _coordinateExtractor.ExtractLayoutWithBBoxAsync(filePath, docId, ct);
-                    extractedChunks = layout.Chunks;
-                    pageMetrics = layout.PageMetrics;
-                    foreach (var chunk in extractedChunks)
-                    {
-                        chunk.Content = _validator.SanitizeExtractedText(chunk.Content);
-                    }
-
-                    int extractedCharTotal = extractedChunks.Sum(c => c.Content.Length);
-                    if (extractedCharTotal < MinTextCharsBeforeOcrFallback)
-                    {
-                        docStatus = "ocr_required";
-                        if (extractedChunks.Count == 0)
-                        {
-                            var ocrNotice = $"[OCR_REQUIRED] {safeName} appears to be a scanned/image PDF ({extractedCharTotal} extractable chars across {totalPages} pages). Queued for OCR fallback.";
-                            var ocrBox = new BoundingBox(0.05, 0.08, 0.9, 0.12);
-                            extractedChunks.Add(new DocumentChunk
-                            {
-                                Id = Guid.NewGuid(),
-                                DocumentId = docId,
-                                ChunkIndex = 0,
-                                ReadingOrder = 0,
-                                ColumnIndex = 0,
-                                CharStartIndex = 0,
-                                CharEndIndex = ocrNotice.Length,
-                                BlockType = "ocr_needed",
-                                PageNumber = 1,
-                                Content = ocrNotice,
-                                TokenCount = (int)Math.Ceiling(ocrNotice.Length / 4.0),
-                                Bbox = ocrBox,
-                                LineBboxes = new List<LineBoundingBox>
-                                {
-                                    new LineBoundingBox(ocrBox.X, ocrBox.Y, ocrBox.W, ocrBox.H, 0, ocrNotice.Length, BuildProportionalSpans(ocrNotice, 0, ocrBox))
-                                },
-                                CreatedAt = DateTime.UtcNow
-                            });
-                        }
-                    }
+                    var parsed = await ExtractPdfAsync(filePath, docId, safeName, ct);
+                    extractedChunks = parsed.Chunks;
+                    pageMetrics = parsed.PageMetrics;
+                    totalPages = Math.Max(1, pageMetrics.Count);
+                    docStatus = parsed.Status;
+                    usedOcr = parsed.UsedOcr;
                 }
                 catch (Exception ex)
                 {
@@ -442,6 +466,7 @@ namespace Veritas.Core.Api.Controllers
                     uploadedAt = DateTime.UtcNow.ToString("O"),
                     parser = validation.Extension == ".pdf" ? "PdfPig-XYCut-v2.2-Metrics" : "TextStream-v2.2",
                     hasOpenAction = validation.HasOpenAction,
+                    ocr = usedOcr,
                     chunkCount = extractedChunks.Count,
                     totalCharacters = extractedChunks.Count > 0 ? extractedChunks.Max(c => c.CharEndIndex) : 0,
                     pageMetrics
