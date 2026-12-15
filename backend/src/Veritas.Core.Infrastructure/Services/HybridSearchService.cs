@@ -53,7 +53,8 @@ namespace Veritas.Core.Infrastructure.Services
             IReadOnlyList<RankedEntry> sparseResults,
             double rawDenseWeight = 0.65,
             int topK = 40,
-            int rrfK = DefaultRrfK)
+            int rrfK = DefaultRrfK,
+            Func<DocumentChunk, double>? lexicalTrust = null)
         {
             var (wDense, wSparse) = NormalizeWeights(rawDenseWeight);
             int effectiveK = Math.Max(1, topK);
@@ -98,7 +99,7 @@ namespace Veritas.Core.Infrastructure.Services
                     ? wDense / (rrfK + cand.DenseRank.Value)
                     : 0.0;
                 double sparseTerm = cand.SparseRank.HasValue && wSparse > 0.0
-                    ? wSparse / (rrfK + cand.SparseRank.Value)
+                    ? wSparse * (lexicalTrust?.Invoke(cand.Chunk) ?? 1.0) / (rrfK + cand.SparseRank.Value)
                     : 0.0;
 
                 cand.RrfScore = Math.Round(denseTerm + sparseTerm, 8);
@@ -117,7 +118,8 @@ namespace Veritas.Core.Infrastructure.Services
 
         /// <summary>
         /// Reranks the whole fused pool and only then cuts to topK, so the reranker can promote
-        /// passages that RRF alone would have dropped.
+        /// passages that RRF alone would have dropped. With vectors that carry meaning, shared words count only as far
+        /// as the passage holds the words of the question: one common word must not outvote the meaning.
         /// </summary>
         public static List<SearchCandidate> RankCandidates(
             IReadOnlyList<RankedEntry> denseResults,
@@ -126,11 +128,29 @@ namespace Veritas.Core.Infrastructure.Services
             double rawDenseWeight = 0.65,
             int topK = 40,
             int rrfK = DefaultRrfK,
-            bool enableRerank = true)
+            bool enableRerank = true,
+            bool semanticVectors = false)
         {
-            var pool = Fuse(denseResults, sparseResults, rawDenseWeight, denseResults.Count + sparseResults.Count, rrfK);
-            return ApplySecondStageRerank(pool, query, enableRerank).Take(Math.Max(1, topK)).ToList();
+            // Without vector results, as with a weight of zero, words are all there is.
+            bool weighWords = semanticVectors && denseResults.Count > 0 && NormalizeWeights(rawDenseWeight).DenseWeight > 0.0;
+            Func<DocumentChunk, double>? lexicalTrust = null;
+            if (weighWords)
+            {
+                var queryTerms = ExtractQueryTerms((query ?? string.Empty).ToLowerInvariant());
+                lexicalTrust = chunk =>
+                {
+                    var words = RerankTokenRegex.Matches((chunk.Content ?? string.Empty).ToLowerInvariant()).Select(m => m.Value).ToHashSet(StringComparer.Ordinal);
+                    return LexicalTrust(queryTerms.Count(words.Contains), queryTerms.Count);
+                };
+            }
+
+            var pool = Fuse(denseResults, sparseResults, rawDenseWeight, denseResults.Count + sparseResults.Count, rrfK, lexicalTrust);
+            return ApplySecondStageRerank(pool, query ?? string.Empty, enableRerank, weighWords).Take(Math.Max(1, topK)).ToList();
         }
+
+        /// <summary>The square of the share of question words found in the passage. Synced with lexicalTrust in hybrid-search.ts.</summary>
+        private static double LexicalTrust(int matched, int queryTerms) =>
+            queryTerms == 0 ? 0.0 : Math.Pow((double)matched / queryTerms, 2);
 
         /// <summary>
         /// Picks the passages an answer may cite: best ranked first, without page furniture or repeated text.
@@ -172,7 +192,8 @@ namespace Veritas.Core.Infrastructure.Services
         public static List<SearchCandidate> ApplySecondStageRerank(
             List<SearchCandidate> candidates,
             string query,
-            bool enableRerank = true)
+            bool enableRerank = true,
+            bool weighWords = false)
         {
             if (candidates.Count == 0) return candidates;
 
@@ -252,16 +273,19 @@ namespace Veritas.Core.Infrastructure.Services
                 }
 
                 string blockType = (cand.Chunk.BlockType ?? "paragraph").Trim().ToLowerInvariant();
+                // Next to vectors that carry meaning, a bonus for headings only pushes the passage that answers behind its title.
                 double structuralPrior = blockType switch
                 {
+                    not "header_footer" when weighWords => 0.06,
                     "heading" => 0.10,
                     "equation" or "table" or "code" or "caption" => 0.09,
                     "header_footer" => 0.0,
                     _ => 0.06,
                 };
 
+                double trust = weighWords ? LexicalTrust(matched.Count, queryTerms.Count) : 1.0;
                 cand.RerankScore = Math.Round(
-                    Math.Clamp(coverageScore + phraseScore + proximityScore + structuralPrior, 0.0, 1.0),
+                    Math.Clamp(trust * (coverageScore + phraseScore + proximityScore) + structuralPrior, 0.0, 1.0),
                     6);
 
                 double normalizedRrf = cand.RrfScore / maxRrf;
@@ -290,13 +314,16 @@ namespace Veritas.Core.Infrastructure.Services
 
         private readonly VeritasDbContext _context;
         private readonly IEmbeddingProvider _embeddingProvider;
+        private readonly IEmbeddingIndexer _indexer;
 
         public HybridSearchService(
             VeritasDbContext context,
-            IEmbeddingProvider embeddingProvider)
+            IEmbeddingProvider embeddingProvider,
+            IEmbeddingIndexer indexer)
         {
             _context = context;
             _embeddingProvider = embeddingProvider;
+            _indexer = indexer;
         }
 
         public async Task<List<SearchCandidate>> SearchAsync(
@@ -339,9 +366,20 @@ namespace Veritas.Core.Infrastructure.Services
             int poolSize = Math.Clamp(boundedTopK * 2, 40, 250);
 
             string safeQuery = query?.Trim() ?? string.Empty;
-            float[] effectiveVec = queryEmbedding != null && queryEmbedding.Length == DeterministicEmbeddingService.EmbeddingDimensions
-                ? queryEmbedding
-                : await _embeddingProvider.EmbedTextAsync(safeQuery, cancellationToken);
+            float[]? effectiveVec = null;
+            string semanticStatus = _indexer.Pending > 0 ? "indexing" : "ready";
+            if (wDense > 0.0)
+            {
+                effectiveVec = queryEmbedding != null && queryEmbedding.Length == DeterministicEmbeddingService.EmbeddingDimensions
+                    ? queryEmbedding
+                    : await _embeddingProvider.EmbedTextAsync(safeQuery, cancellationToken);
+                if (effectiveVec == null)
+                {
+                    // The model does not answer, so this search uses words alone.
+                    (wDense, wSparse) = (0.0, 1.0);
+                    semanticStatus = "unavailable";
+                }
+            }
 
             var normalizedBlockTypes = blockTypes?
                 .Where(b => !string.IsNullOrWhiteSpace(b))
@@ -366,11 +404,12 @@ namespace Veritas.Core.Infrastructure.Services
 
             try
             {
-                if (wDense > 0.0)
+                if (effectiveVec != null)
                 {
                     denseResults = await QueryDenseExactAsync(
                         conn,
                         effectiveVec,
+                        _embeddingProvider.ProviderName,
                         poolSize,
                         documentFilter,
                         normalizedBlockTypes,
@@ -403,7 +442,8 @@ namespace Veritas.Core.Infrastructure.Services
                 wDense,
                 boundedTopK,
                 boundedRrfK,
-                enableRerank);
+                enableRerank,
+                _embeddingProvider.IsSemantic);
             var sources = RrfFusionEngine.SelectFinalSources(ranked, sourceLimit);
 
             sw.Stop();
@@ -421,6 +461,7 @@ namespace Veritas.Core.Infrastructure.Services
                 RrfK = boundedRrfK,
                 TopK = boundedTopK,
                 Engine = $"pgvector-exact+tsvector-rrf ({_embeddingProvider.ProviderName})",
+                SemanticStatus = semanticStatus,
                 Reranked = enableRerank,
                 RerankerModel = enableRerank ? "veritas-cross-proximity-v1" : "disabled",
                 LookupMs = Math.Round(sw.Elapsed.TotalMilliseconds, 3),
@@ -447,6 +488,7 @@ namespace Veritas.Core.Infrastructure.Services
         private static async Task<List<RrfFusionEngine.RankedEntry>> QueryDenseExactAsync(
             System.Data.Common.DbConnection conn,
             float[] vector,
+            string model,
             int poolSize,
             Guid[]? documentIds,
             string[]? blockTypes,
@@ -468,7 +510,7 @@ namespace Veritas.Core.Infrastructure.Services
                 FROM (
                     SELECT c.id, (c.embedding <=> CAST(@qvec AS vector(1536))) + 0 AS distance
                     FROM document_chunks c
-                    WHERE c.embedding IS NOT NULL
+                    WHERE c.embedding IS NOT NULL AND c.embedding_model = @model
                       {docClause}
                       {blockClause}
                     ORDER BY distance ASC
@@ -479,6 +521,7 @@ namespace Veritas.Core.Infrastructure.Services
                 ORDER BY nearest.distance ASC";
 
             AddParam(cmd, "@qvec", BuildVectorLiteral(vector));
+            AddParam(cmd, "@model", model);
             AddParam(cmd, "@pool", poolSize);
             if (documentIds != null) AddParam(cmd, "@docIds", documentIds);
             if (blockTypes != null && blockTypes.Length > 0) AddParam(cmd, "@blockTypes", blockTypes);

@@ -11,7 +11,7 @@ import os from 'node:os';
 import postgres from 'postgres';
 import { percentile } from './lib/retrieval-metrics';
 import { syntheticCorpus } from './lib/synthetic-corpus';
-import { computeDeterministicEmbedding, searchHybridInMemoryCorpus } from '@/lib/hybrid-search';
+import { computeDeterministicEmbedding, HASHED_MODEL, searchHybridInMemoryCorpus } from '@/lib/hybrid-search';
 
 const SERVER = process.env.BENCH_SERVER || 'postgresql://veritas:veritas_secret@127.0.0.1:5433';
 const DATABASE = 'veritas_bench';
@@ -52,6 +52,7 @@ async function load(sql: postgres.Sql, corpus: ReturnType<typeof syntheticCorpus
         reading_order: c.readingOrder,
         char_end_index: c.charEndIndex,
         embedding: `[${computeDeterministicEmbedding(c.content).map((v) => (v === 0 ? '0' : v.toPrecision(7))).join(',')}]`,
+        embedding_model: HASHED_MODEL,
       }))
     )}`;
   }
@@ -65,6 +66,9 @@ async function startApi() {
   const api = spawn('dotnet', [API_DLL, '--urls', `http://localhost:${PORT}`], {
     env: {
       ...process.env,
+      // The corpus above carries the built-in vectors.
+      EMBEDDING_MODEL: '',
+      OPENAI_API_KEY: '',
       ConnectionStrings__DefaultConnection: `Host=${new URL(SERVER).hostname};Port=${new URL(SERVER).port};Database=${DATABASE};Username=${new URL(SERVER).username};Password=${new URL(SERVER).password}`,
       Logging__LogLevel__Default: 'Warning',
     },

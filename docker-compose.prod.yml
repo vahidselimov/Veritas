@@ -41,6 +41,10 @@ services:
       LLM_BASE_URL: ${LLM_BASE_URL:-http://host.docker.internal:11434/v1}
       LLM_MODEL: ${LLM_MODEL:-qwen2.5:7b}
       LLM_API_KEY: ${LLM_API_KEY:-}
+      # Read by both engines. Without a model they use the built-in vectors, which match words and not meaning.
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-}
+      EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL:-}
+      EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
       # Languages of scanned pages. Others need their tesseract-ocr-* package in the Dockerfile.
       OCR_LANGUAGES: ${OCR_LANGUAGES:-eng+aze+rus}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}

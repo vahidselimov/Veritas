@@ -59,6 +59,7 @@ namespace Veritas.Core.Infrastructure.Data
                 entity.Property(e => e.Content).HasColumnName("content").IsRequired();
                 entity.Property(e => e.TokenCount).HasColumnName("token_count").IsRequired();
                 entity.Property(e => e.Embedding).HasColumnName("embedding");
+                entity.Property(e => e.EmbeddingModel).HasColumnName("embedding_model");
                 entity.Property(e => e.CreatedAt).HasColumnName("created_at");
 
                 // BBox as JSON conversion

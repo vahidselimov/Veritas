@@ -103,7 +103,7 @@ export const EvalsView: React.FC = () => {
             {t('evals.grounding_accuracy_retrieval_benchmarks')}
           </span>
           <span className="text-textSecondary">
-            {report.dataset}{' '}{t('evals.measured')}{' '}{report.generatedAt.slice(0, 10)}
+            {report.dataset} / {report.embeddingModel}{' '}{t('evals.measured')}{' '}{report.generatedAt.slice(0, 10)}
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-2">

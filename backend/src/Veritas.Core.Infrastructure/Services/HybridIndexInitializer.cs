@@ -1,19 +1,16 @@
 using System;
 using System.Data;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Pgvector;
-using Veritas.Core.Domain.Interfaces;
 using Veritas.Core.Infrastructure.Data;
 
 namespace Veritas.Core.Infrastructure.Services
 {
     /// <summary>
     /// Ensures PostgreSQL tsvector auto-update trigger, GIN full-text index, in-row vector storage,
-    /// and deterministic backfill for any chunks missing tsvector or embeddings.
+    /// and the tsvector of chunks that miss one. EmbeddingIndexer fills in the vectors.
     /// </summary>
     public static class HybridIndexInitializer
     {
@@ -23,7 +20,6 @@ namespace Veritas.Core.Infrastructure.Services
         {
             using var scope = rootProvider.CreateScope();
             var context = scope.ServiceProvider.GetRequiredService<VeritasDbContext>();
-            var embedder = scope.ServiceProvider.GetRequiredService<IEmbeddingProvider>();
 
             var conn = context.Database.GetDbConnection();
             bool shouldClose = conn.State != ConnectionState.Open;
@@ -58,6 +54,8 @@ namespace Veritas.Core.Infrastructure.Services
                         ALTER TABLE document_chunks ALTER COLUMN embedding SET STORAGE PLAIN;
                         ALTER TABLE document_chunks SET (toast_tuple_target = 8160);
 
+                        ALTER TABLE document_chunks ADD COLUMN IF NOT EXISTS embedding_model text;
+
                         UPDATE document_chunks
                         SET search_tsv = to_tsvector('english', COALESCE(content, ''))
                         WHERE search_tsv IS NULL;
@@ -71,22 +69,6 @@ namespace Veritas.Core.Infrastructure.Services
                 {
                     await conn.CloseAsync();
                 }
-            }
-
-            // Backfill embeddings for any persisted chunks where embedding is still null
-            var missingChunks = await context.DocumentChunks
-                .Where(c => c.Embedding == null)
-                .ToListAsync(cancellationToken);
-
-            if (missingChunks.Count > 0)
-            {
-                var texts = missingChunks.Select(c => c.Content).ToList();
-                var vectors = await embedder.EmbedBatchAsync(texts, cancellationToken);
-                for (int i = 0; i < missingChunks.Count; i++)
-                {
-                    missingChunks[i].Embedding = new Vector(vectors[i]);
-                }
-                await context.SaveChangesAsync(cancellationToken);
             }
         }
     }

@@ -1,6 +1,6 @@
 import { client, db } from './index';
 import { documents, documentChunks } from './schema';
-import { computeDeterministicEmbedding } from '../lib/hybrid-search';
+import { computeDeterministicEmbedding, HASHED_MODEL } from '../lib/hybrid-search';
 import { sql } from 'drizzle-orm';
 
 async function seed() {
@@ -111,6 +111,7 @@ async function seed() {
       charEndIndex: end,
       lineBboxes: [{ ...rc.bbox, charStart: start, charEnd: end }],
       embedding: computeDeterministicEmbedding(rc.content),
+      embeddingModel: HASHED_MODEL,
     };
   });
 

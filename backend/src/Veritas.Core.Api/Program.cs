@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Veritas.Core.Api.Services;
 using Veritas.Core.Domain.Interfaces;
 using Veritas.Core.Infrastructure.Data;
 using Veritas.Core.Infrastructure.Services;
@@ -15,7 +16,12 @@ builder.Services.AddDbContext<VeritasDbContext>(options =>
 // Register memory cache, validation, spatial parser & Week 3 hybrid retrieval services
 builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<IIngestionValidationService, IngestionValidationService>();
-builder.Services.AddSingleton<IEmbeddingProvider, DeterministicEmbeddingService>();
+var embeddingSettings = EmbeddingSettings.Read(name => builder.Configuration[name]);
+builder.Services.AddSingleton<IEmbeddingProvider>(_ =>
+    embeddingSettings != null ? new RemoteEmbeddingService(embeddingSettings) : new DeterministicEmbeddingService());
+builder.Services.AddSingleton<EmbeddingIndexer>();
+builder.Services.AddSingleton<IEmbeddingIndexer>(services => services.GetRequiredService<EmbeddingIndexer>());
+builder.Services.AddHostedService(services => services.GetRequiredService<EmbeddingIndexer>());
 builder.Services.AddScoped<IPdfCoordinateExtractor, PdfSpatialParserService>();
 builder.Services.AddScoped<IOcrService, OcrService>();
 builder.Services.AddScoped<ICoordinateCacheService, CoordinateCacheService>();
@@ -79,7 +85,7 @@ for (int attempt = 1; attempt <= 5; attempt++)
 }
 
 // Without its database this engine can do nothing, so it must not report itself healthy.
-app.MapGet("/health", async (VeritasDbContext db, CancellationToken ct) =>
+app.MapGet("/health", async (VeritasDbContext db, IEmbeddingProvider embeddings, IEmbeddingIndexer indexer, CancellationToken ct) =>
 {
     bool connected = await db.Database.CanConnectAsync(ct);
     return Results.Json(new
@@ -88,6 +94,8 @@ app.MapGet("/health", async (VeritasDbContext db, CancellationToken ct) =>
         framework = "ASP.NET Core 9.0 (.NET 9)",
         database = connected ? "PostgreSQL 16 + pgvector" : "unreachable",
         engine = "Veritas.Core.Api",
+        embeddingModel = embeddings.ProviderName,
+        pendingEmbeddings = indexer.Pending,
         timestamp = DateTime.UtcNow
     }, statusCode: connected ? StatusCodes.Status200OK : StatusCodes.Status503ServiceUnavailable);
 });

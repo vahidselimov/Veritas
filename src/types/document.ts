@@ -124,6 +124,8 @@ export interface HybridSearchResponseDto {
   rrfK: number;
   topK: number;
   engine: string;
+  /** 'indexing' while passages wait for their vectors, 'unavailable' when the embedding model does not answer. */
+  semanticStatus: 'ready' | 'indexing' | 'unavailable';
   reranked?: boolean;
   rerankerModel?: string;
   lookupMs: number;

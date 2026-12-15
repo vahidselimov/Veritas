@@ -33,6 +33,7 @@ namespace Veritas.Core.Api.Controllers
         private readonly ICoordinateCacheService _coordinateCache;
         private readonly IIngestionValidationService _validator;
         private readonly IEmbeddingProvider _embeddingProvider;
+        private readonly IEmbeddingIndexer? _indexer;
         private readonly IOcrService? _ocr;
         private readonly IWebHostEnvironment _env;
         private readonly ILogger<DocumentsController>? _logger;
@@ -45,6 +46,7 @@ namespace Veritas.Core.Api.Controllers
             IWebHostEnvironment env,
             IEmbeddingProvider? embeddingProvider = null,
             IOcrService? ocr = null,
+            IEmbeddingIndexer? indexer = null,
             ILogger<DocumentsController>? logger = null)
         {
             _logger = logger;
@@ -54,6 +56,7 @@ namespace Veritas.Core.Api.Controllers
             _validator = validator;
             _env = env;
             _ocr = ocr;
+            _indexer = indexer;
             _embeddingProvider = embeddingProvider ?? new DeterministicEmbeddingService();
         }
 
@@ -204,6 +207,7 @@ namespace Veritas.Core.Api.Controllers
             });
             doc.UpdatedAt = DateTime.UtcNow;
             await _context.SaveChangesAsync();
+            QueueForEmbedding(newChunks);
 
             _coordinateCache.WarmDocumentCache(id, newChunks, layout.PageMetrics);
             var warmResult = await _coordinateCache.GetOrLoadChunksAsync(id, null, HttpContext.RequestAborted);
@@ -483,6 +487,7 @@ namespace Veritas.Core.Api.Controllers
             }
 
             await _context.SaveChangesAsync(ct);
+            QueueForEmbedding(extractedChunks);
 
             if (extractedChunks.Count > 0)
             {
@@ -502,14 +507,21 @@ namespace Veritas.Core.Api.Controllers
             };
         }
 
+        /// <summary>A model takes about 0.15 s per passage without a graphics card, so the upload does not wait for it.</summary>
+        private void QueueForEmbedding(List<DocumentChunk> chunks)
+        {
+            if (_embeddingProvider.IsSemantic && chunks.Count > 0) _indexer?.Enqueue(chunks.Count);
+        }
+
         private async Task PopulateChunkEmbeddingsAsync(List<DocumentChunk> chunks, CancellationToken ct)
         {
-            if (chunks.Count == 0) return;
+            if (chunks.Count == 0 || _embeddingProvider.IsSemantic) return;
             var texts = chunks.Select(c => c.Content).ToList();
             var vectors = await _embeddingProvider.EmbedBatchAsync(texts, ct);
             for (int i = 0; i < chunks.Count && i < vectors.Count; i++)
             {
                 chunks[i].Embedding = new Vector(vectors[i]);
+                chunks[i].EmbeddingModel = _embeddingProvider.ProviderName;
             }
         }
 

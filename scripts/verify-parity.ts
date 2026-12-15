@@ -4,6 +4,7 @@ import { buildPdfBuffer, emitSentenceWords, emitWords } from './lib/pdf-fixture'
 import { extractPdfWithNodeParser } from '@/lib/node-pdf-parser';
 import {
   computeDeterministicEmbedding,
+  HASHED_MODEL,
   rankCandidates,
   searchHybridInMemoryCorpus,
 } from '@/lib/hybrid-search';
@@ -121,6 +122,10 @@ function buildRotationFixture(rotate: number): Buffer {
 async function main() {
   const coreApiUrl = process.env.CORE_API_URL || 'http://localhost:5000';
   const dotnetAvailable = await isDotnetApiUp(coreApiUrl);
+  if (dotnetAvailable) {
+    const health = (await (await fetch(`${coreApiUrl}/health`)).json()) as { embeddingModel?: string };
+    assert.equal(health.embeddingModel, HASHED_MODEL, 'Start the API without EMBEDDING_MODEL: this check compares the built-in vectors');
+  }
   let passedCases = 0;
 
   // 1. Rotation & CropBox suite (0, 90, 180, 270)

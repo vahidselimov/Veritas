@@ -122,6 +122,8 @@ namespace Veritas.Core.Domain.Interfaces
         public int RrfK { get; set; } = 60;
         public int TopK { get; set; }
         public string Engine { get; set; } = "pgvector-exact+tsvector-rrf";
+        /// <summary>"ready", "indexing" while passages wait for their vectors, or "unavailable" when the model does not answer.</summary>
+        public string SemanticStatus { get; set; } = "ready";
         public bool Reranked { get; set; } = true;
         public string RerankerModel { get; set; } = "veritas-cross-proximity-v1";
         public double LookupMs { get; set; }
@@ -134,9 +136,32 @@ namespace Veritas.Core.Domain.Interfaces
     public interface IEmbeddingProvider
     {
         int Dimensions { get; }
+        /// <summary>Stored with each vector. Only vectors of the same provider are compared.</summary>
         string ProviderName { get; }
-        Task<float[]> EmbedTextAsync(string text, CancellationToken cancellationToken = default);
+        /// <summary>True when the vectors carry meaning, false when they only reflect the words.</summary>
+        bool IsSemantic { get; }
+        /// <summary>Returns null when the model cannot be reached.</summary>
+        Task<float[]?> EmbedTextAsync(string text, CancellationToken cancellationToken = default);
+        /// <exception cref="EmbeddingUnavailableException">The model gave no vectors.</exception>
         Task<List<float[]>> EmbedBatchAsync(IReadOnlyList<string> texts, CancellationToken cancellationToken = default);
+    }
+
+    public class EmbeddingUnavailableException : Exception
+    {
+        public EmbeddingUnavailableException(string message, bool textRefused = false) : base(message)
+        {
+            TextRefused = textRefused;
+        }
+
+        /// <summary>The server works but does not accept this text.</summary>
+        public bool TextRefused { get; }
+    }
+
+    public interface IEmbeddingIndexer
+    {
+        /// <summary>Passages that have no vector of the current model yet.</summary>
+        int Pending { get; }
+        void Enqueue(int passages);
     }
 
     public interface IHybridSearchService

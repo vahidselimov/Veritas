@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { indexChunks } from '@/lib/embeddings';
 import type {
   CoordinateCacheDto,
   DocumentChunkDto,
@@ -353,6 +354,7 @@ export function upsertCloudDocument(
   }
 
   persistStore(state);
+  void indexChunks(chunks);
 }
 
 export function getCloudDocuments(): StoredCloudDocument[] {

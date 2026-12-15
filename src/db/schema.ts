@@ -79,8 +79,10 @@ export const documentChunks = pgTable(
     // Line-level normalized bounding boxes for coordinate caching
     lineBboxes: jsonb('line_bboxes').$type<LineBoundingBox[]>().notNull().default(sql`'[]'::jsonb`),
     tokenCount: integer('token_count').notNull(),
-    // 1536-dimensional vector for OpenAI text-embedding-3
+    // Vectors of smaller models are padded with zeros to this size
     embedding: vector('embedding', { dimensions: 1536 }),
+    // The provider that made the vector; only vectors of one provider can be compared
+    embeddingModel: text('embedding_model'),
     // Full-text search tsvector generated column
     searchTsv: tsvector('search_tsv'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

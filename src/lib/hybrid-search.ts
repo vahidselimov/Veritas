@@ -4,8 +4,10 @@ import type {
   SearchCandidateDto,
 } from '@/types/document';
 import { getCloudCorpusChunks } from '@/lib/cloud-store';
+import { EMBEDDING_DIMENSIONS, semanticVectorsFor, type SemanticVectors } from '@/lib/embeddings';
 
-export const EMBEDDING_DIMENSIONS = 1536;
+/** Name of the built-in vectors. Synced with .NET DeterministicEmbeddingService.ModelName. */
+export const HASHED_MODEL = 'deterministic-fnv1a-1536d';
 export const DEFAULT_RRF_K = 60;
 export const DEFAULT_SOURCE_LIMIT = 5;
 export const MAX_SOURCE_LIMIT = 10;
@@ -28,6 +30,9 @@ function extractQueryTerms(query: string): string[] {
   const content = terms.filter((t) => !STOP_WORDS.has(t));
   return content.length > 0 ? content : terms;
 }
+
+/** The square of the share of question words found in the passage. Synced with .NET RrfFusionEngine.LexicalTrust. */
+const lexicalTrust = (matched: number, queryTerms: number) => (queryTerms === 0 ? 0 : (matched / queryTerms) ** 2);
 
 const textEncoder = new TextEncoder();
 
@@ -108,13 +113,21 @@ export function computeDeterministicEmbedding(text: string): number[] {
 
 interface ChunkFeatures {
   content: string;
-  vector: Float32Array;
   termCounts: Map<string, number>;
   length: number;
 }
 
-/** Vector and word counts of each chunk, kept as long as the chunk itself: they depend only on its text. */
+/** Word counts and built-in vector of each chunk, kept as long as the chunk itself: they depend only on its text. */
 const featuresByChunk = new WeakMap<DocumentChunkDto, ChunkFeatures>();
+const hashedByChunk = new WeakMap<DocumentChunkDto, { content: string; vector: Float32Array }>();
+
+function hashedVectorOf(chunk: DocumentChunkDto): Float32Array {
+  const known = hashedByChunk.get(chunk);
+  if (known?.content === chunk.content) return known.vector;
+  const vector = Float32Array.from(computeDeterministicEmbedding(chunk.content));
+  hashedByChunk.set(chunk, { content: chunk.content, vector });
+  return vector;
+}
 
 function featuresOf(chunk: DocumentChunkDto): ChunkFeatures {
   const known = featuresByChunk.get(chunk);
@@ -124,7 +137,6 @@ function featuresOf(chunk: DocumentChunkDto): ChunkFeatures {
   for (const term of terms) termCounts.set(term, (termCounts.get(term) ?? 0) + 1);
   const features = {
     content: chunk.content,
-    vector: Float32Array.from(computeDeterministicEmbedding(chunk.content)),
     termCounts,
     length: terms.length,
   };
@@ -154,7 +166,8 @@ export function fuseRrfResults(
   sparseResults: RankedCorpusItem[],
   rawDenseWeight = 0.65,
   topK = 40,
-  rrfK = DEFAULT_RRF_K
+  rrfK = DEFAULT_RRF_K,
+  trustInWords: (chunk: DocumentChunkDto) => number = () => 1
 ): SearchCandidateDto[] {
   const { denseWeight: wDense, sparseWeight: wSparse } = normalizeRrfWeights(rawDenseWeight);
   const effectiveK = Math.max(1, topK);
@@ -201,7 +214,9 @@ export function fuseRrfResults(
     const denseTerm =
       cand.denseRank != null && wDense > 0 ? wDense / (rrfK + cand.denseRank) : 0;
     const sparseTerm =
-      cand.sparseRank != null && wSparse > 0 ? wSparse / (rrfK + cand.sparseRank) : 0;
+      cand.sparseRank != null && wSparse > 0
+        ? (wSparse * trustInWords(cand.chunk)) / (rrfK + cand.sparseRank)
+        : 0;
     cand.rrfScore = Number((denseTerm + sparseTerm).toFixed(8));
     cand.finalScore = cand.rrfScore;
   }
@@ -227,7 +242,8 @@ export function fuseRrfResults(
 export function applySecondStageRerank(
   candidates: SearchCandidateDto[],
   query: string,
-  enableRerank = true
+  enableRerank = true,
+  weighWords = false
 ): SearchCandidateDto[] {
   if (candidates.length === 0) return candidates;
 
@@ -300,8 +316,11 @@ export function applySecondStageRerank(
     }
 
     const blockType = (cand.chunk.blockType || 'paragraph').trim().toLowerCase();
+    // Next to vectors that carry meaning, a bonus for headings only pushes the passage that answers behind its title.
     const structuralPrior =
-      blockType === 'heading'
+      weighWords && blockType !== 'header_footer'
+        ? 0.06
+        : blockType === 'heading'
         ? 0.1
         : blockType === 'equation' ||
           blockType === 'table' ||
@@ -312,9 +331,10 @@ export function applySecondStageRerank(
         ? 0.0
         : 0.06;
 
+    const trust = weighWords ? lexicalTrust(matched.length, queryTerms.length) : 1;
     const rawRerank = Math.max(
       0,
-      Math.min(1, coverageScore + phraseScore + proximityScore + structuralPrior)
+      Math.min(1, trust * (coverageScore + phraseScore + proximityScore) + structuralPrior)
     );
     cand.rerankScore = Number(rawRerank.toFixed(6));
 
@@ -340,22 +360,41 @@ export function applySecondStageRerank(
 }
 
 /**
- * Reranks the whole fused pool and only then cuts to topK. Synced with .NET RrfFusionEngine.RankCandidates.
+ * Reranks the whole fused pool and only then cuts to topK. With vectors that carry meaning, shared words count only
+ * as far as the passage holds the words of the question: one common word must not outvote the meaning.
+ * Synced with .NET RrfFusionEngine.RankCandidates.
  */
 export function rankCandidates(
   denseResults: RankedCorpusItem[],
   sparseResults: RankedCorpusItem[],
   query: string,
-  options: { denseWeight?: number; topK?: number; rrfK?: number; enableRerank?: boolean } = {}
+  options: {
+    denseWeight?: number;
+    topK?: number;
+    rrfK?: number;
+    enableRerank?: boolean;
+    semanticVectors?: boolean;
+  } = {}
 ): SearchCandidateDto[] {
+  const denseWeight = options.denseWeight ?? 0.65;
+  // Without vector results, as with a weight of zero, words are all there is.
+  const weighWords =
+    options.semanticVectors === true && denseResults.length > 0 && normalizeRrfWeights(denseWeight).denseWeight > 0;
+  const queryTerms = extractQueryTerms(query);
   const pool = fuseRrfResults(
     denseResults,
     sparseResults,
-    options.denseWeight ?? 0.65,
+    denseWeight,
     denseResults.length + sparseResults.length,
-    options.rrfK ?? DEFAULT_RRF_K
+    options.rrfK ?? DEFAULT_RRF_K,
+    weighWords
+      ? (chunk) => {
+          const { termCounts } = featuresOf(chunk);
+          return lexicalTrust(queryTerms.filter((t) => termCounts.has(t)).length, queryTerms.length);
+        }
+      : undefined
   );
-  return applySecondStageRerank(pool, query, options.enableRerank !== false).slice(
+  return applySecondStageRerank(pool, query, options.enableRerank !== false, weighWords).slice(
     0,
     Math.max(1, options.topK ?? 40)
   );
@@ -399,13 +438,15 @@ export function searchHybridInMemoryCorpus(
     enableRerank?: boolean;
     rrfK?: number;
     sourceLimit?: number;
-  }
+  },
+  semantic: SemanticVectors | null = null
 ): HybridSearchResponseDto {
   const startMs = performance.now();
   const safeQuery = (options.query || '').trim();
-  const { denseWeight: wDense, sparseWeight: wSparse } = normalizeRrfWeights(
-    options.denseWeight ?? 0.65
-  );
+  const asked = normalizeRrfWeights(options.denseWeight ?? 0.65);
+  // When the model does not answer, this search uses words alone.
+  const modelMissing = asked.denseWeight > 0 && semantic !== null && semantic.query === null;
+  const { denseWeight: wDense, sparseWeight: wSparse } = modelMissing ? normalizeRrfWeights(0) : asked;
   const boundedTopK = Math.max(1, Math.min(200, Math.round(options.topK ?? 40)));
   const boundedRrfK = Math.max(10, Math.min(200, Math.round(options.rrfK ?? DEFAULT_RRF_K)));
   const enableRerank = options.enableRerank !== false;
@@ -428,21 +469,23 @@ export function searchHybridInMemoryCorpus(
     return true;
   });
 
-  const queryVec =
-    options.embedding && options.embedding.length === EMBEDDING_DIMENSIONS
-      ? options.embedding
-      : computeDeterministicEmbedding(safeQuery);
-
   let denseRanked: RankedCorpusItem[] = [];
   if (wDense > 0) {
-    // A question fills few of the 1536 dimensions, and the empty ones add nothing to the product.
+    const queryVec =
+      options.embedding && options.embedding.length === EMBEDDING_DIMENSIONS
+        ? options.embedding
+        : semantic?.query
+        ? Array.from(semantic.query)
+        : computeDeterministicEmbedding(safeQuery);
+    // Most questions leave many of the 1536 dimensions empty, and those add nothing to the product.
     const filled = queryVec.flatMap((value, i) => (value === 0 ? [] : [i]));
     const queryValues = filled.map((i) => queryVec[i]);
-    const scored = eligible.map(({ chunk, documentName }) => {
-      const { vector } = featuresOf(chunk);
+    const scored = eligible.flatMap(({ chunk, documentName }) => {
+      const vector = semantic ? semantic.ofChunk(chunk) : hashedVectorOf(chunk);
+      if (!vector) return [];
       let dot = 0;
       for (let i = 0; i < filled.length; i++) dot += queryValues[i] * vector[filled[i]];
-      return { chunk, documentName, score: Math.max(0, Math.min(1, dot)) };
+      return [{ chunk, documentName, score: Math.max(0, Math.min(1, dot)) }];
     });
     scored.sort(
       (a, b) =>
@@ -521,6 +564,7 @@ export function searchHybridInMemoryCorpus(
     topK: boundedTopK,
     rrfK: boundedRrfK,
     enableRerank,
+    semanticVectors: semantic !== null,
   });
   const sources = selectFinalSources(candidates, options.sourceLimit);
   const consideredIds = new Set<string>();
@@ -534,7 +578,8 @@ export function searchHybridInMemoryCorpus(
     effectiveSparseWeight: wSparse,
     rrfK: boundedRrfK,
     topK: boundedTopK,
-    engine: 'node-cosine+bm25-rrf (deterministic-fnv1a-1536d)',
+    engine: `node-cosine+bm25-rrf (${semantic?.model ?? HASHED_MODEL})`,
+    semanticStatus: modelMissing ? 'unavailable' : semantic?.pending ? 'indexing' : 'ready',
     reranked: enableRerank,
     rerankerModel: enableRerank ? 'veritas-cross-proximity-v1' : 'disabled',
     lookupMs,
@@ -544,7 +589,7 @@ export function searchHybridInMemoryCorpus(
   };
 }
 
-export function searchCloudCorpusHybrid(options: {
+export async function searchCloudCorpusHybrid(options: {
   query: string;
   embedding?: number[] | null;
   denseWeight?: number;
@@ -555,6 +600,14 @@ export function searchCloudCorpusHybrid(options: {
   enableRerank?: boolean;
   rrfK?: number;
   sourceLimit?: number;
-}): HybridSearchResponseDto {
-  return searchHybridInMemoryCorpus(getCloudCorpusChunks(), options);
+}): Promise<HybridSearchResponseDto> {
+  const startMs = performance.now();
+  const corpus = getCloudCorpusChunks();
+  const usesVectors = normalizeRrfWeights(options.denseWeight ?? 0.65).denseWeight > 0;
+  const semantic = await semanticVectorsFor(
+    usesVectors ? (options.query || '').trim() : null,
+    corpus.map((c) => c.chunk)
+  );
+  const result = searchHybridInMemoryCorpus(corpus, options, semantic);
+  return { ...result, lookupMs: Number((performance.now() - startMs).toFixed(3)) };
 }

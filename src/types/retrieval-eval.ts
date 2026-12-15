@@ -29,6 +29,8 @@ export interface RetrievalEvalEngine {
   label: string;
   scores: Record<'hybridRerank' | 'hybrid' | 'denseOnly' | 'sparseOnly', RetrievalScores>;
   byKind: Record<'keyword' | 'paraphrase', RetrievalScores>;
+  /** Questions in Azerbaijani and Russian about the same English passages; not part of the scores above. */
+  crossLanguage: Record<'az' | 'ru', RetrievalScores>;
   latency: {
     samples: number;
     p50: number;
@@ -45,6 +47,8 @@ export interface RetrievalEvalReport {
   passages: number;
   questions: number;
   chunks: number;
+  embeddingModel: string;
+  crossLanguageQuestions: number;
   denseWeight: number;
   topK: number;
   sourceLimit: number;

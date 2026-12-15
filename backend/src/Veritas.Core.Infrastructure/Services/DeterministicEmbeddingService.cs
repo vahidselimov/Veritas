@@ -1,9 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.Net.Http;
-using System.Net.Http.Headers;
+using System.Linq;
 using System.Text;
-using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
@@ -12,9 +10,8 @@ using Veritas.Core.Domain.Interfaces;
 namespace Veritas.Core.Infrastructure.Services
 {
     /// <summary>
-    /// Dual-mode 1536-dimensional embedding provider:
-    /// Uses OpenAI text-embedding-3-small when OPENAI_API_KEY is configured, and falls back seamlessly
-    /// to deterministic FNV-1a signed feature-hashing (unigrams, bigrams, char 3-grams) synced 1:1 with Node.js parity.
+    /// Built-in vectors that need no model: FNV-1a signed feature hashing of words, word pairs and letter triples,
+    /// bit-identical in the Node.js engine. They match word forms, not meaning; see RemoteEmbeddingService for that.
     /// </summary>
     public class DeterministicEmbeddingService : IEmbeddingProvider
     {
@@ -23,53 +20,21 @@ namespace Veritas.Core.Infrastructure.Services
         private const uint FnvPrime = 16777619u;
 
         private static readonly Regex TokenRegex = new("[a-z0-9_]{2,}", RegexOptions.Compiled);
-        private static readonly HttpClient SharedHttpClient = new() { Timeout = TimeSpan.FromSeconds(10) };
 
-        private readonly string? _openAiApiKey;
-
-        public DeterministicEmbeddingService()
-        {
-            _openAiApiKey = Environment.GetEnvironmentVariable("OPENAI_API_KEY");
-        }
+        /// <summary>Synced with HASHED_MODEL in hybrid-search.ts.</summary>
+        public const string ModelName = "deterministic-fnv1a-1536d";
 
         public int Dimensions => EmbeddingDimensions;
+        public string ProviderName => ModelName;
+        public bool IsSemantic => false;
 
-        public string ProviderName =>
-            !string.IsNullOrWhiteSpace(_openAiApiKey)
-                ? "openai-text-embedding-3-small+deterministic-fallback"
-                : "deterministic-fnv1a-1536d";
+        public Task<float[]?> EmbedTextAsync(string text, CancellationToken cancellationToken = default) =>
+            Task.FromResult<float[]?>(ComputeDeterministicEmbedding(text));
 
-        public async Task<float[]> EmbedTextAsync(string text, CancellationToken cancellationToken = default)
-        {
-            var batch = await EmbedBatchAsync(new[] { text }, cancellationToken);
-            return batch[0];
-        }
-
-        public async Task<List<float[]>> EmbedBatchAsync(
+        public Task<List<float[]>> EmbedBatchAsync(
             IReadOnlyList<string> texts,
-            CancellationToken cancellationToken = default)
-        {
-            if (texts.Count == 0)
-            {
-                return new List<float[]>();
-            }
-
-            if (!string.IsNullOrWhiteSpace(_openAiApiKey))
-            {
-                var remote = await TryEmbedWithOpenAiAsync(texts, _openAiApiKey, cancellationToken);
-                if (remote != null && remote.Count == texts.Count)
-                {
-                    return remote;
-                }
-            }
-
-            var result = new List<float[]>(texts.Count);
-            foreach (var text in texts)
-            {
-                result.Add(ComputeDeterministicEmbedding(text));
-            }
-            return result;
-        }
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(texts.Select(ComputeDeterministicEmbedding).ToList());
 
         public static float[] ComputeDeterministicEmbedding(string? text)
         {
@@ -163,58 +128,6 @@ namespace Veritas.Core.Infrastructure.Services
             for (int i = 0; i < vec.Length; i++)
             {
                 vec[i] *= invNorm;
-            }
-        }
-
-        private static async Task<List<float[]>?> TryEmbedWithOpenAiAsync(
-            IReadOnlyList<string> texts,
-            string apiKey,
-            CancellationToken cancellationToken)
-        {
-            try
-            {
-                using var req = new HttpRequestMessage(HttpMethod.Post, "https://api.openai.com/v1/embeddings");
-                req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
-
-                var payload = JsonSerializer.Serialize(new
-                {
-                    model = "text-embedding-3-small",
-                    input = texts,
-                    dimensions = EmbeddingDimensions
-                });
-                req.Content = new StringContent(payload, Encoding.UTF8, "application/json");
-
-                using var res = await SharedHttpClient.SendAsync(req, cancellationToken);
-                if (!res.IsSuccessStatusCode) return null;
-
-                await using var stream = await res.Content.ReadAsStreamAsync(cancellationToken);
-                using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
-                if (!doc.RootElement.TryGetProperty("data", out var dataProp) || dataProp.ValueKind != JsonValueKind.Array)
-                {
-                    return null;
-                }
-
-                var vectors = new List<float[]>(texts.Count);
-                foreach (var item in dataProp.EnumerateArray())
-                {
-                    if (!item.TryGetProperty("embedding", out var embProp)) return null;
-                    var arr = new float[EmbeddingDimensions];
-                    int i = 0;
-                    foreach (var v in embProp.EnumerateArray())
-                    {
-                        if (i < EmbeddingDimensions)
-                        {
-                            arr[i++] = v.GetSingle();
-                        }
-                    }
-                    NormalizeL2(arr);
-                    vectors.Add(arr);
-                }
-                return vectors;
-            }
-            catch
-            {
-                return null;
             }
         }
     }

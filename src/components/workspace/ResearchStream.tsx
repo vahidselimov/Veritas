@@ -238,6 +238,15 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
                 >
                   {searchResult.engine}
                 </span>
+                {searchResult.semanticStatus !== 'ready' && (
+                  <span
+                    role="status"
+                    data-testid="semantic-status"
+                    className="px-2 py-0.5 bg-obsidian border border-zinc-500 rounded-[1px] text-zinc-200 font-sans"
+                  >
+                    {t(searchResult.semanticStatus === 'indexing' ? 'stream.semantic_indexing' : 'stream.semantic_unavailable')}
+                  </span>
+                )}
                 <span className="px-2 py-0.5 bg-obsidian border border-panelBorder rounded-[1px] text-zinc-500">
                   {t('stream.scope')}{includedCount > 0 ? `${includedCount}${t('stream.selected')}` : searchScope === 'document' ? activeDocumentName : t('stream.all_corpus')}
                 </span>
@@ -456,7 +465,7 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
                       </div>
                       <div className="flex justify-between items-center pb-1.5 border-b border-panelBorder/50 text-[11px] gap-2">
                         <span className="text-zinc-400 truncate">
-                          {t('stream.semantic_1536d')}{' '}
+                          {t('stream.semantic_vectors')}{' '}
                           <span className="text-zinc-200 font-mono">
                             wD={searchResult.effectiveDenseWeight.toFixed(2)} / wS=
                             {searchResult.effectiveSparseWeight.toFixed(2)}

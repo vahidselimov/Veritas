@@ -1,6 +1,7 @@
 /**
  * Measures retrieval quality and latency on evals/golden-set.json for both engines and writes
  * src/data/retrieval-eval.json, which the Benchmarks screen shows. Needs the .NET API and PostgreSQL.
+ * Set EMBEDDING_MODEL here and for the API to measure a model instead of the built-in vectors.
  */
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -8,7 +9,8 @@ import fs from 'node:fs';
 import { buildPdfBuffer, emitWords } from './lib/pdf-fixture';
 import { meanReciprocalRank, percentile, rankOf, recallAt } from './lib/retrieval-metrics';
 import { extractPdfWithNodeParser } from '@/lib/node-pdf-parser';
-import { searchHybridInMemoryCorpus } from '@/lib/hybrid-search';
+import { HASHED_MODEL, searchHybridInMemoryCorpus } from '@/lib/hybrid-search';
+import { embeddingSettings, indexChunks, semanticVectorsFor } from '@/lib/embeddings';
 import type { DocumentChunkDto, HybridSearchResponseDto } from '@/types/document';
 import type { RetrievalEvalEngine, RetrievalEvalReport, RetrievalScores } from '@/types/retrieval-eval';
 
@@ -30,6 +32,10 @@ const API = process.env.CORE_API_URL || 'http://localhost:5000';
 const SETTINGS = { denseWeight: 0.65, topK: 40, sourceLimit: 5 };
 const LATENCY_ROUNDS = 5;
 const golden = JSON.parse(fs.readFileSync('evals/golden-set.json', 'utf8')) as GoldenSet;
+const crossLanguage = JSON.parse(fs.readFileSync('evals/cross-language-questions.json', 'utf8')) as {
+  questions: Array<{ language: 'az' | 'ru'; question: string; relevantPassageId: string }>;
+};
+const model = embeddingSettings()?.model ?? HASHED_MODEL;
 
 function wrap(text: string, width = 82): string[] {
   const lines: string[] = [''];
@@ -89,11 +95,16 @@ async function evaluate(
   const passageChunks = mapPassages(chunks);
   const chunkFor = (passageId: string) => passageChunks.get(passageId)!;
 
-  const run = async (options: Partial<SearchOptions>) => {
+  const ask = async (query: string, options: Partial<SearchOptions> = {}) => {
+    const response = await search({ query, enableRerank: true, ...SETTINGS, ...options });
+    assert.equal(response.semanticStatus, 'ready', `${label} searched without the vectors of ${model}`);
+    assert.ok(response.engine.includes(model), `${label} uses ${response.engine}, this script ${model}`);
+    return response;
+  };
+
+  const run = async (options: Partial<SearchOptions>, suffix = '') => {
     const responses: HybridSearchResponseDto[] = [];
-    for (const q of golden.questions) {
-      responses.push(await search({ query: q.question, enableRerank: true, ...SETTINGS, ...options }));
-    }
+    for (const q of golden.questions) responses.push(await ask(q.question + suffix, options));
     const ranks = responses.map((r, i) =>
       rankOf(r.candidates.map((c) => c.chunk.id), chunkFor(golden.questions[i].relevantPassageId).id)
     );
@@ -107,8 +118,17 @@ async function evaluate(
   const sparse = await run({ denseWeight: 0, enableRerank: false });
 
   const times: number[] = [];
-  for (let i = 0; i < LATENCY_ROUNDS; i++) times.push(...(await run({})).responses.map((r) => r.lookupMs));
+  // The engines remember the vector of a question they have seen, so every round asks slightly different ones.
+  for (let i = 1; i <= LATENCY_ROUNDS; i++) {
+    times.push(...(await run({}, '?'.repeat(i))).responses.map((r) => r.lookupMs));
+  }
   const width = Math.max(0.5, Math.ceil((percentile(times, 99) / 12) * 2) / 2);
+
+  const crossRanks: Record<'az' | 'ru', Array<number | null>> = { az: [], ru: [] };
+  for (const q of crossLanguage.questions) {
+    const { candidates } = await ask(q.question);
+    crossRanks[q.language].push(rankOf(candidates.map((c) => c.chunk.id), chunkFor(q.relevantPassageId).id));
+  }
 
   const ranksOfKind = (kind: string) => main.ranks.filter((_, i) => golden.questions[i].kind === kind);
   return {
@@ -121,6 +141,7 @@ async function evaluate(
       sparseOnly: toScores(sparse.ranks),
     },
     byKind: { keyword: toScores(ranksOfKind('keyword')), paraphrase: toScores(ranksOfKind('paraphrase')) },
+    crossLanguage: { az: toScores(crossRanks.az), ru: toScores(crossRanks.ru) },
     latency: {
       samples: times.length,
       p50: round(percentile(times, 50), 2),
@@ -162,7 +183,13 @@ async function main() {
   const pdf = buildCorpusPdf();
   const { chunks } = await extractPdfWithNodeParser(pdf, crypto.randomUUID());
   const corpus = chunks.map((chunk) => ({ chunk, documentName: 'golden.pdf' }));
-  const node = await evaluate('node', 'Node.js fallback', chunks, async (o) => searchHybridInMemoryCorpus(corpus, o));
+  await indexChunks(chunks);
+  const node = await evaluate('node', 'Node.js fallback', chunks, async (o) => {
+    const startedAt = performance.now();
+    const semantic = await semanticVectorsFor(o.denseWeight > 0 ? o.query : null, chunks);
+    const result = searchHybridInMemoryCorpus(corpus, o, semantic);
+    return { ...result, lookupMs: performance.now() - startedAt };
+  });
 
   const form = new FormData();
   form.append('files', new Blob([new Uint8Array(pdf)], { type: 'application/pdf' }), `eval-${Date.now()}.pdf`);
@@ -176,6 +203,13 @@ async function main() {
 
   let dotnet: RetrievalEvalEngine;
   try {
+    for (let i = 0; ; i++) {
+      const health = (await (await fetch(`${API}/health`)).json()) as { pendingEmbeddings: number };
+      // The first count comes from the upload itself, so zero means that every passage has been through the model.
+      if (health.pendingEmbeddings === 0) break;
+      assert.ok(i < 300, 'the .NET engine did not finish embedding the golden corpus');
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
     const coordinates = await fetch(`${API}/api/v1/documents/${documentId}/coordinates`);
     const netChunks = ((await coordinates.json()) as { chunks: DocumentChunkDto[] }).chunks;
     dotnet = await evaluate('dotnet', '.NET 9 + pgvector', netChunks, async (o) => {
@@ -197,6 +231,8 @@ async function main() {
     passages: golden.passages.length,
     questions: golden.questions.length,
     chunks: chunks.length,
+    embeddingModel: model,
+    crossLanguageQuestions: crossLanguage.questions.length,
     ...SETTINGS,
     rrfK: 60,
     engines: [dotnet, node],
@@ -205,7 +241,7 @@ async function main() {
   fs.writeFileSync('src/data/retrieval-eval.json', `${JSON.stringify(report, null, 2)}\n`);
   for (const e of report.engines) {
     console.log(e.label, `in sources: ${e.cases.filter((c) => c.inSources).length}/${e.cases.length}`);
-    console.table({ ...e.scores, ...e.byKind });
+    console.table({ ...e.scores, ...e.byKind, ...e.crossLanguage });
     console.log(`latency p50=${e.latency.p50}ms p95=${e.latency.p95}ms p99=${e.latency.p99}ms n=${e.latency.samples}`);
   }
 }

@@ -138,6 +138,10 @@ namespace Veritas.Core.Domain.Entities
         
         [JsonIgnore]
         public Vector? Embedding { get; set; } // 1536-dimensional vector via Pgvector
+
+        /// <summary>The provider that made the vector. Null until the passage has been through one.</summary>
+        [JsonIgnore]
+        public string? EmbeddingModel { get; set; }
         
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     }

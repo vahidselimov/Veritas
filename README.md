@@ -98,7 +98,8 @@ flowchart LR
 ### 2. Hybrid Retrieval with Reciprocal Rank Fusion (RRF)
 - Combines semantic vector proximity (`pgvector` exact cosine `<=>` over `1536d` vectors) with lexical keyword accuracy (`PostgreSQL GIN` `search_tsv` trigger + `ts_rank_cd` length-normalized BM25) using Reciprocal Rank Fusion (`k=60`):
   $$Score_{RRF}(d) = w_{dense} \cdot \frac{1}{60 + R_{dense}(d)} + w_{sparse} \cdot \frac{1}{60 + R_{sparse}(d)}$$
-- **Dual-Mode `IEmbeddingProvider`:** Deterministic FNV-1a signed feature-hashing (`1536d` unigrams, bigrams & char 3-grams, bit-identical across `.NET 9` & `Node.js`) works zero-key out of the box, with automatic upgrade to OpenAI `text-embedding-3-small` when `OPENAI_API_KEY` is configured.
+- **Embedding model of your choice:** `EMBEDDING_MODEL` names a model behind any OpenAI-compatible API, such as `bge-m3` in Ollama. Without one, both engines use bit-identical FNV-1a hashed vectors that need no model. Each passage remembers which model made its vector, and vectors of different models are never compared.
+- **Shared words count by coverage:** next to a model, the lexical vote of a passage is scaled by the squared share of question words it contains, so one common word does not outvote the meaning.
 - **Cloud-Parity Okapi BM25 + Cosine (`POST /api/v1/hybridsearch`):** Runs real `pgvector + tsvector` SQL locally and mirrors exact Okapi BM25 (`k1=1.2, b=0.75`) + `1536d` cosine RRF via [hybrid-search.ts](src/lib/hybrid-search.ts) in cloud standby mode (`ocaq.dev`), honoring dynamic `Dense % / BM25 %` weighting, `Top-k` caps, and optional `documentId`/`blockTypes` filters.
 - **Interactive Workspace Retrieval & Trace Jump (`ResearchStream` <-> `EvidenceCanvas`):** Supports `Cmd/Ctrl+K` focus, `ALL DOCS / THIS DOC` scope toggling, auto-expanding `Retrieval Trace` cards (`D#rank`, `S#rank`, `RRF` score), `[1]..[3]` click-to-jump `#F59E0B` BBox reticle locking, and debounced live re-scoring with sequence/abort race-condition protection.
 
@@ -188,6 +189,7 @@ Open [http://localhost:3000](http://localhost:3000). The database tables are cre
 
 - **Only this machine can open it** until you set `VERITAS_BIND=0.0.0.0`. Set `VERITAS_PASSWORD` first, and put HTTPS in front.
 - **Answers** use Ollama on the host machine by default. Set `LLM_BASE_URL`, `LLM_MODEL` and `LLM_API_KEY` for another server.
+- **Search by meaning** is on in `.env.example` and needs `ollama pull bge-m3`. Leave `EMBEDDING_MODEL` empty to match words only.
 - **The database has no open port**, and the app does not run as root.
 - **Documents survive restarts** in the `veritas-prod_pgdata` and `veritas-prod_uploads` volumes. `docker compose -f docker-compose.prod.yml down -v` deletes them.
 - It is separate from the development database in `docker-compose.yml`, but both apps use port 3000; change `VERITAS_PORT` to run them together.
@@ -223,6 +225,18 @@ ollama pull qwen2.5:7b
 ```
 
 To use another server, set `LLM_BASE_URL`, `LLM_MODEL` and `LLM_API_KEY`. Without a reachable model, search and passages keep working and the answer block says so.
+
+### Search by meaning
+
+```bash
+ollama pull bge-m3                      # 1.2 GB, needs no graphics card
+echo "EMBEDDING_MODEL=bge-m3" >> .env
+npm run dev:all
+```
+
+A question then finds passages that say the same in other words or in another language. Passages get their vectors in the background, about 0.15 seconds each without a graphics card; until then, and while the model is offline, words still find them and the workspace says so. Changing the model embeds every passage again. Set `EMBEDDING_BASE_URL` and `EMBEDDING_API_KEY` for a server of its own. A remote server receives the text of your documents.
+
+### Follow-up questions
 
 Follow-up questions send the last three turns and keep the passages the previous answer cited. Retrieval itself uses only the new question, so ask it with enough words to search for.
 
@@ -269,14 +283,16 @@ The question itself was answered correctly in all 50 runs. No prompt stops every
 
 ### Retrieval Quality (measured 2026-12-15)
 
-80 questions over 40 short passages. Half reuse the passage wording, half are paraphrased.
+80 questions over 40 short passages (`npm run eval:retrieval`). Half reuse the passage wording, half are paraphrased. Another 40 ask about the same English passages in Azerbaijani and Russian and are not part of the totals.
 
-| Engine | Recall@5 | Keyword | Paraphrase | MRR@10 | Hit@1 | Search p95 |
-| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| .NET 9 + pgvector | 68.8% | 100.0% | 37.5% | 0.584 | 50.0% | 10.0 ms |
-| Node.js fallback | 70.0% | 100.0% | 40.0% | 0.589 | 51.2% | 1.9 ms |
+| Engine and vectors | Recall@5 | Keyword | Paraphrase | Azerbaijani / Russian | MRR@10 | Hit@1 | Search p95 |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| .NET 9 + pgvector, `bge-m3` | 96.3% | 100.0% | 92.5% | 100.0% / 100.0% | 0.874 | 81.3% | 104.6 ms |
+| Node.js fallback, `bge-m3` | 96.3% | 100.0% | 92.5% | 100.0% / 100.0% | 0.870 | 80.0% | 92.3 ms |
+| .NET 9 + pgvector, built-in | 68.8% | 100.0% | 37.5% | not run | 0.584 | 50.0% | 10.0 ms |
+| Node.js fallback, built-in | 70.0% | 100.0% | 40.0% | not run | 0.589 | 51.2% | 1.9 ms |
 
-These runs use the default deterministic embeddings, which match word forms and not meaning. That is why paraphrased questions score low. Latency was measured on an 80-chunk document on a development machine.
+The built-in vectors match word forms and not meaning. The weight of shared words next to a model was chosen with the same 80 questions, so expect somewhat lower scores on your documents. Latency was measured on an 80-chunk document on a development machine without a graphics card; most of it is the model reading the question.
 
 ### Bounding Box Accuracy (measured 2026-12-14)
 
@@ -438,6 +454,7 @@ veritas/
   - [x] Day 1: Security. Next.js 15.5 and patched packages (`npm audit --omit=dev`: 0, was 1 critical and 3 high), request guard, optional password, content security policy, stricter PDF filter in both engines, server paths and Swagger no longer public, PostgreSQL bound to this machine, and `npm run eval:injection`. `41/41` xUnit + `15/15` dual parity + `29/29` unit + `58/58` Playwright E2E with and without the `.NET 9` engine.
   - [x] Day 2: Performance. `npm run eval:performance` measures both engines up to 50,000 passages. One user stays under the 140 ms p95 target at every size; vector search became exact, because the `HNSW` index missed most of the nearest passages. `43/43` xUnit + `15/15` dual parity + `30/30` unit + `58/58` Playwright E2E with and without the `.NET 9` engine.
   - [x] Day 3: Production package. `docker-compose.prod.yml` starts everything on an empty machine; `/health` now fails when the database is down. Scanned PDFs are read with OCR in both engines (`npm run eval:ocr`). Slow uploads no longer switch engines halfway. `46/46` xUnit + `15/15` dual parity + `33/33` unit + `65/65` Playwright E2E in the package. The document bar no longer hides the file name on wide screens.
+  - [x] Day 4: Search by meaning. `EMBEDDING_MODEL` (recommended: `bge-m3` in Ollama) raises Recall@5 on paraphrased questions from 37.5% to 92.5% in the `.NET 9` engine and finds English passages from Azerbaijani and Russian questions. Vectors are made in the background, vectors of different models are never mixed, and the workspace says when a search used words only. `52/52` xUnit + `15/15` dual parity + `41/41` unit + `66/66` Playwright E2E with and without the model and the `.NET 9` engine.
 
 ---
 

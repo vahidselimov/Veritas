@@ -126,7 +126,8 @@ CREATE TABLE document_chunks (
   -- x (sol), y (yuxarı), w (en), h (hündürlük)
   bbox JSONB NOT NULL,
   token_count INT NOT NULL,
-  embedding vector(1536), -- OpenAI text-embedding-3-small/large
+  embedding vector(1536), -- kiçik modellərin vektoru sıfırlarla 1536-ya tamamlanır
+  embedding_model TEXT, -- vektoru yaradan model; yalnız eyni modelin vektorları müqayisə olunur
   search_tsv tsvector GENERATED ALWAYS AS (to_tsvector('english', content)) STORED,
   created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
 );

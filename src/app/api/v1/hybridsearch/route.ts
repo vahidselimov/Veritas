@@ -73,7 +73,7 @@ export async function POST(req: NextRequest) {
     // Fallback cleanly to Node.js in-memory BM25 + Cosine RRF engine when .NET 9 is in standby
   }
 
-  const cloudResult = searchCloudCorpusHybrid({
+  const cloudResult = await searchCloudCorpusHybrid({
     query,
     embedding: body.embedding ?? null,
     denseWeight: body.denseWeight,
