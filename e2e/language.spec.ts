@@ -52,6 +52,51 @@ test.describe('Language selection', () => {
       });
     }
 
+  for (const language of ['en', 'az', 'ru'])
+    for (const width of [1280, 1600]) {
+      test(`keeps the document bar and the reranker choice whole in ${language} at ${width}px`, async ({ page, request }) => {
+        const upload = await request.post('/api/v1/documents/upload-batch', {
+          multipart: {
+            files: {
+              name: `bar-${Date.now()}.md`,
+              mimeType: 'text/markdown',
+              buffer: Buffer.from(`# Bar ${Date.now()}\n\nA short note that gives the canvas a document of its own.`),
+            },
+          },
+        });
+        const { document } = (await upload.json()).results[0];
+        try {
+          await page.setViewportSize({ width, height: 900 });
+          await page.goto('/');
+          await page.getByTestId('language-select').selectOption(language);
+          await page.getByText(document.name).first().click();
+          const name = page.getByTestId('canvas-document-name');
+          await expect(name).toHaveText(document.name);
+          await expect(page.getByTestId('canvas-mode')).toBeVisible();
+
+          const bar = await name.evaluate((el) => {
+            const title = el.parentElement!;
+            const controls = title.nextElementSibling!.getBoundingClientRect();
+            const shown = [...title.children].filter((c) => c.getClientRects().length > 0).map((c) => c.getBoundingClientRect());
+            const sameRow = controls.top < title.getBoundingClientRect().bottom;
+            return {
+              nameWidth: el.getBoundingClientRect().width,
+              overlap: sameRow ? Math.max(...shown.map((r) => r.right)) - controls.left : 0,
+            };
+          });
+          expect(bar.nameWidth).toBeGreaterThan(60);
+          expect(bar.overlap).toBeLessThanOrEqual(0);
+
+          const overflow = await page.getByTestId('reranker-select').evaluate(
+            (el) => el.getBoundingClientRect().right - el.closest('aside')!.getBoundingClientRect().right
+          );
+          expect(overflow).toBeLessThanOrEqual(-8);
+        } finally {
+          await request.delete(`/api/v1/documents/${document.id}`);
+        }
+      });
+    }
+
   for (const language of ['az', 'ru']) {
     test(`fits a 390px screen in ${language}`, async ({ page }) => {
       await page.setViewportSize({ width: 390, height: 844 });

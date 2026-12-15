@@ -7,7 +7,7 @@
 [![Framework](https://img.shields.io/badge/.NET-9.0%20(C%23%2013)-blue?style=flat-square)](https://dotnet.microsoft.com)
 [![Frontend](https://img.shields.io/badge/Next.js-15.5%20App%20Router-black?style=flat-square)](https://nextjs.org)
 [![Database](https://img.shields.io/badge/PostgreSQL-16%20%2B%20pgvector-blueviolet?style=flat-square)](https://github.com/pgvector/pgvector)
-[![E2E Tests](https://img.shields.io/badge/Playwright-59%2F59%20Passing-success?style=flat-square)](e2e/veritas-workspace.spec.ts)
+[![E2E Tests](https://img.shields.io/badge/Playwright-65%2F65%20Passing-success?style=flat-square)](e2e/veritas-workspace.spec.ts)
 [![Backend Tests](https://img.shields.io/badge/.NET%20xUnit-46%2F46%20Passing-success?style=flat-square)](backend/tests/Veritas.Core.Tests)
 [![Dual-Engine Parity](https://img.shields.io/badge/Dual--Engine%20Parity-15%2F15%20Verified-success?style=flat-square)](scripts/verify-parity.ts)
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-ocaq.dev-orange?style=flat-square)](https://veritas-7297.ocaq.dev/)
@@ -317,7 +317,7 @@ Target: p95 under 140 ms for one user. `npm run eval:performance` fills a separa
 
 ### End-to-End Tests (Playwright)
 ```bash
-# Run headless E2E verification (59/59 in the Docker package; the OCR test is skipped where the tools are missing)
+# Run headless E2E verification (65/65 in the Docker package; the OCR test is skipped where the tools are missing)
 npm run test:e2e
 
 # Run with interactive UI
@@ -437,7 +437,7 @@ veritas/
 - [ ] **Week 6: Grounding Benchmarks, Hardening & Production Release**
   - [x] Day 1: Security. Next.js 15.5 and patched packages (`npm audit --omit=dev`: 0, was 1 critical and 3 high), request guard, optional password, content security policy, stricter PDF filter in both engines, server paths and Swagger no longer public, PostgreSQL bound to this machine, and `npm run eval:injection`. `41/41` xUnit + `15/15` dual parity + `29/29` unit + `58/58` Playwright E2E with and without the `.NET 9` engine.
   - [x] Day 2: Performance. `npm run eval:performance` measures both engines up to 50,000 passages. One user stays under the 140 ms p95 target at every size; vector search became exact, because the `HNSW` index missed most of the nearest passages. `43/43` xUnit + `15/15` dual parity + `30/30` unit + `58/58` Playwright E2E with and without the `.NET 9` engine.
-  - [x] Day 3: Production package. `docker-compose.prod.yml` starts everything on an empty machine; `/health` now fails when the database is down. Scanned PDFs are read with OCR in both engines (`npm run eval:ocr`). Slow uploads no longer switch engines halfway. `46/46` xUnit + `15/15` dual parity + `33/33` unit + `59/59` Playwright E2E in the package.
+  - [x] Day 3: Production package. `docker-compose.prod.yml` starts everything on an empty machine; `/health` now fails when the database is down. Scanned PDFs are read with OCR in both engines (`npm run eval:ocr`). Slow uploads no longer switch engines halfway. `46/46` xUnit + `15/15` dual parity + `33/33` unit + `65/65` Playwright E2E in the package. The document bar no longer hides the file name on wide screens.
 
 ---
 

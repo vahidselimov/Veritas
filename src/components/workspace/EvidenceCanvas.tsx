@@ -570,7 +570,8 @@ data-tour="evidence"
     >
       {/* Evidence Canvas İdarəetmə Zolağı */}
       <div className="min-h-10 border-b border-panelBorder bg-panel px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs font-mono shrink-0">
-        <div className="flex items-center gap-1.5 text-xs font-sans min-w-[120px] flex-1">
+        {/* The basis leaves room for the name; when it does not fit, the controls move to a second row */}
+        <div className="flex items-center gap-1.5 text-xs font-sans min-w-0 flex-[1_1_300px] 2xl:flex-[1_1_440px]">
           <span className="text-zinc-500 shrink-0 hidden 2xl:inline">{t('canvas.document')}</span>
           <span
             data-testid="canvas-document-name"
@@ -616,7 +617,7 @@ data-tour="evidence"
         <div className="flex flex-wrap items-center gap-1.5 text-xs font-sans shrink-0 whitespace-nowrap">
           {/* Reading Flow vs Spatial 2D Plane */}
           {!isSeededCudaView && sortedChunks.length > 0 && (
-            <div className="flex items-center border border-panelBorder rounded-[2px] bg-obsidian p-0.5 font-mono text-[10px] shrink-0">
+            <div data-testid="canvas-mode" className="flex items-center border border-panelBorder rounded-[2px] bg-obsidian p-0.5 font-mono text-[10px] shrink-0">
               <button
                 type="button"
                 onClick={() => setCanvasMode('flow')}

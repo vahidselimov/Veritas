@@ -502,14 +502,14 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
               </div>
             )}
 
-            <div className="flex items-center justify-between text-[11px]">
+            <div className="flex items-center justify-between gap-2 text-[11px]">
               <span className="text-zinc-400">{t('sidebar.reranker')}</span>
               {onEnableRerankChange ? (
                 <select
                   data-testid="reranker-select"
                   value={enableRerank ? 'on' : 'off'}
                   onChange={(e) => onEnableRerankChange(e.target.value === 'on')}
-                  className="bg-panel border border-panelBorder rounded-[1px] px-1.5 py-0.5 text-zinc-300 font-mono focus:outline-none focus:border-zinc-500 text-[10px]"
+                  className="min-w-0 bg-panel border border-panelBorder rounded-[1px] px-1.5 py-0.5 text-zinc-300 font-mono focus:outline-none focus:border-zinc-500 text-[10px]"
                 >
                   <option value="on">cross-proximity-v1</option>
                   <option value="off">{t('sidebar.off_rrf_k_60')}</option>
