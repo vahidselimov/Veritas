@@ -7,8 +7,8 @@
 [![Framework](https://img.shields.io/badge/.NET-9.0%20(C%23%2013)-blue?style=flat-square)](https://dotnet.microsoft.com)
 [![Frontend](https://img.shields.io/badge/Next.js-15.5%20App%20Router-black?style=flat-square)](https://nextjs.org)
 [![Database](https://img.shields.io/badge/PostgreSQL-16%20%2B%20pgvector-blueviolet?style=flat-square)](https://github.com/pgvector/pgvector)
-[![E2E Tests](https://img.shields.io/badge/Playwright-65%2F65%20Passing-success?style=flat-square)](e2e/veritas-workspace.spec.ts)
-[![Backend Tests](https://img.shields.io/badge/.NET%20xUnit-46%2F46%20Passing-success?style=flat-square)](backend/tests/Veritas.Core.Tests)
+[![E2E Tests](https://img.shields.io/badge/Playwright-75%2F75%20Passing-success?style=flat-square)](e2e/veritas-workspace.spec.ts)
+[![Backend Tests](https://img.shields.io/badge/.NET%20xUnit-52%2F52%20Passing-success?style=flat-square)](backend/tests/Veritas.Core.Tests)
 [![Dual-Engine Parity](https://img.shields.io/badge/Dual--Engine%20Parity-15%2F15%20Verified-success?style=flat-square)](scripts/verify-parity.ts)
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-ocaq.dev-orange?style=flat-square)](https://veritas-7297.ocaq.dev/)
 [![Architecture](https://img.shields.io/badge/UI%20Design-Swiss%20Grid%20Obsidian-orange?style=flat-square)]()
@@ -457,6 +457,7 @@ veritas/
   - [x] Day 3: Production package. `docker-compose.prod.yml` starts everything on an empty machine; `/health` now fails when the database is down. Scanned PDFs are read with OCR in both engines (`npm run eval:ocr`). Slow uploads no longer switch engines halfway. `46/46` xUnit + `15/15` dual parity + `33/33` unit + `65/65` Playwright E2E in the package. The document bar no longer hides the file name on wide screens.
   - [x] Day 4: Search by meaning. `EMBEDDING_MODEL` (recommended: `bge-m3` in Ollama) raises Recall@5 on paraphrased questions from 37.5% to 92.5% in the `.NET 9` engine and finds English passages from Azerbaijani and Russian questions. Vectors are made in the background, vectors of different models are never mixed, and the workspace says when a search used words only. `52/52` xUnit + `15/15` dual parity + `41/41` unit + `66/66` Playwright E2E with and without the model and the `.NET 9` engine.
   - [x] Day 5: Configuration screen. It was a mock-up; now its search settings drive the Workspace and stay in the browser, the answer model is a real choice, and the screen shows the state of the embedding model, the engine and the storage (`GET /api/v1/system`, which holds no keys or addresses). `45/45` unit + `75/75` Playwright E2E in the production package.
+  - [ ] Release check. Passed from a clean clone: `52/52` xUnit + `15/15` dual parity + `45/45` unit + `75/75` Playwright E2E in the production package, and 74 with the `Node.js` engine alone (the OCR test needs the package). Open: the live site has no deployment and GitHub Actions has not run yet.
 
 ---
 
