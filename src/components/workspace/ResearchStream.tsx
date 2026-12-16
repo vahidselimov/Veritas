@@ -14,6 +14,7 @@ import {
   Crosshair,
 } from 'lucide-react';
 import type { HybridSearchResponseDto, SearchCandidateDto } from '@/types/document';
+import { parseCitations } from '@/lib/grounded-answer';
 import { GroundedAnswer, PastTurn } from './GroundedAnswer';
 import type { GroundedChat } from './useGroundedChat';
 
@@ -106,6 +107,13 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
       messages['stream.how_does_the_custom'].includes(typed) ? sampleQuestion : typed
     );
   }, [sampleQuestion]);
+
+  // Says only that a citation exists; nothing here checks that the source supports the sentence
+  const answer = chat.current;
+  const answerCites =
+    answer?.status === 'done'
+      ? parseCitations(answer.answer, answer.sources.length).some((s) => s.type === 'citation')
+      : null;
 
   // Global Cmd/Ctrl + K focuses research query bar
   useEffect(() => {
@@ -594,10 +602,12 @@ export const ResearchStream: React.FC<ResearchStreamProps> = ({
                 </span>
               </span>
             </div>
-            <div className="flex items-center gap-1.5 text-zinc-400 text-[11px] font-sans">
-              <CheckCheck className="w-3.5 h-3.5 text-status-pass" />
-              <span>{t('stream.source_verified')}</span>
-            </div>
+            {answerCites !== null && (
+              <div data-testid="citation-status" className="flex items-center gap-1.5 text-zinc-400 text-[11px] font-sans">
+                {answerCites && <CheckCheck className="w-3.5 h-3.5 text-status-pass" />}
+                <span>{answerCites ? t('stream.source_cited') : t('stream.no_source_cited')}</span>
+              </div>
+            )}
           </div>
         </div>
       </div>

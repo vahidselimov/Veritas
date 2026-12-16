@@ -1156,6 +1156,31 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
     await expect(page.getByTestId('grounded-answer')).toContainText('Second try');
   });
 
+  test('should say whether the answer cites a source, and only once it is finished', async ({ page }) => {
+    const answers = ['The sources do not say who wrote it.', 'It is reserved once [1].'];
+    let release = () => {};
+    let calls = 0;
+    await page.route('**/api/v1/answer', async (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      if (calls === 0) await new Promise<void>((resolve) => (release = resolve));
+      await route.fulfill({ contentType: 'text/plain', body: answers[Math.min(calls++, 1)] });
+    });
+    await page.goto('/');
+    const status = page.getByTestId('citation-status');
+    await expect(status).toHaveCount(0);
+
+    await ask(page, 'memory buffer allocation cache');
+    await expect(page.getByTestId('grounded-answer')).toHaveAttribute('data-status', 'waiting');
+    await expect(status).toHaveCount(0);
+    await expect.poll(() => (release(), calls)).toBe(1);
+
+    await expect(page.getByTestId('grounded-answer')).toHaveAttribute('data-status', 'done');
+    await expect(status).toHaveText('No source cited');
+    await page.getByTestId('answer-retry').click();
+    await expect(status).toHaveText('Source cited');
+    await expect(page.getByText('Source verified')).toHaveCount(0);
+  });
+
   test('should offer only the models the server reports and send the chosen one', async ({ page }) => {
     let model = '';
     await page.route('**/api/v1/answer', async (route) => {
