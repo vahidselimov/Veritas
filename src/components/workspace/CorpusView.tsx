@@ -1,36 +1,35 @@
 'use client';
 
 import { useT, useTerm } from '@/lib/i18n';
-import React, { useState, useEffect } from 'react';
-import {
-  Database,
-  Plus,
-  Search,
-  FileText,
-  CheckCircle2,
-  RefreshCw,
-  ExternalLink,
-  Download,
-  Check,
-  X,
-} from 'lucide-react';
-import type {
-  BatchIngestionResponse,
-  CoordinateCacheDto,
-  DocumentSummaryDto,
-  PageMetricDto,
-} from '@/types/document';
-import { uploadDocumentsBatch } from '@/lib/batch-upload-client';
+import React, { useState, useEffect, useRef } from 'react';
+import { ExternalLink, Download, Check, X } from 'lucide-react';
+import { newId, type Folder } from '@/lib/library';
+import { documentHref } from '@/lib/routes';
+import type { CoordinateCacheDto, DocumentSummaryDto, PageMetricDto } from '@/types/document';
+import { BTN, BTN_INK, BTN_PAPER, BTN_PRIMARY, FIELD, H1, Modal, PAGE, titleFromName } from './ui';
+import { UploadButton, UploadReport, type Uploader } from './Upload';
+import { goTo } from './useRoute';
 
 interface CorpusViewProps {
-  onInspectInWorkspace?: (docId: string, pageNumber?: number) => void;
-  onSearchDocuments?: (docIds: string[]) => void;
-  onDocumentsDeleted?: (docIds: string[]) => void;
+  /** Null until the list has been read. */
+  documents: DocumentSummaryDto[] | null;
+  folders: Folder[];
+  uploader: Uploader;
+  onPutFolder: (folder: Folder) => void;
+  onRemoveFolder: (id: string) => void;
+  onAskInDocuments: (docIds: string[]) => void;
+  onDocumentsChanged: () => void;
+  onDocumentsDeleted: (docIds: string[]) => void;
 }
 
 export const CorpusView: React.FC<CorpusViewProps> = ({
-  onInspectInWorkspace,
-  onSearchDocuments,
+  documents,
+  folders,
+  uploader,
+  onPutFolder,
+  onRemoveFolder,
+  onAskInDocuments,
+  onDocumentsChanged,
   onDocumentsDeleted,
 }) => {
   const t = useT();
@@ -40,7 +39,10 @@ export const CorpusView: React.FC<CorpusViewProps> = ({
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [filterText, setFilterText] = useState('');
-  const [liveDocs, setLiveDocs] = useState<DocumentSummaryDto[]>([]);
+  const [openFolderId, setOpenFolderId] = useState<string | null>(null);
+  const [folderDialog, setFolderDialog] = useState<'new' | 'choose' | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const inspectorRef = useRef<HTMLDivElement>(null);
   const [inspectedCache, setInspectedCache] = useState<CoordinateCacheDto | null>(null);
   const [inspectedDocName, setInspectedDocName] = useState<string>('');
   const [inspectedDocId, setInspectedDocId] = useState<string>('');
@@ -49,9 +51,12 @@ export const CorpusView: React.FC<CorpusViewProps> = ({
   const [inspectedAllMetrics, setInspectedAllMetrics] = useState<PageMetricDto[]>([]);
   const [isInspecting, setIsInspecting] = useState(false);
   const [isReparsing, setIsReparsing] = useState<string | null>(null);
-  const [isIngesting, setIsIngesting] = useState(false);
-  const [batchSummary, setBatchSummary] = useState<BatchIngestionResponse | null>(null);
   const [copiedCoords, setCopiedCoords] = useState(false);
+
+  // The details open below the covers, which can be far from the one that was pressed
+  useEffect(() => {
+    if (inspectedDocId) inspectorRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [inspectedDocId, inspectedCache]);
 
   const handleExportCoordinates = async () => {
     if (!inspectedCache) return;
@@ -77,45 +82,6 @@ export const CorpusView: React.FC<CorpusViewProps> = ({
     setCopiedCoords(true);
     setTimeout(() => setCopiedCoords(false), 2000);
   };
-
-  const loadSummaries = async () => {
-    try {
-      const res = await fetch('/api/v1/documents/summary', { cache: 'no-store' });
-      if (res.ok) {
-        const data: DocumentSummaryDto[] = await res.json();
-        if (Array.isArray(data)) {
-          setLiveDocs(data);
-        }
-      }
-    } catch {
-      // Silent fallback to baseline list
-    }
-  };
-
-  const handleCorpusUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (!e.target.files || e.target.files.length === 0) return;
-    setIsIngesting(true);
-    try {
-      const report = await uploadDocumentsBatch(e.target.files);
-      setBatchSummary(report);
-      await loadSummaries();
-      const ready = report.results.find((r) => r.document);
-      if (ready?.document) {
-        await handleInspectCoordinates({
-          id: ready.document.id,
-          name: ready.document.name,
-          totalPages: ready.document.totalPages,
-        });
-      }
-    } finally {
-      setIsIngesting(false);
-      e.target.value = '';
-    }
-  };
-
-  useEffect(() => {
-    loadSummaries();
-  }, []);
 
   const handleInspectCoordinates = async (
     doc: { id: string; name: string; totalPages?: number },
@@ -158,15 +124,14 @@ export const CorpusView: React.FC<CorpusViewProps> = ({
         setInspectedPageFilter(null);
         setInspectedAllMetrics(data.pageMetrics ?? []);
         setInspectedCache(data);
-        await loadSummaries();
+        onDocumentsChanged();
       }
     } finally {
       setIsReparsing(null);
     }
   };
 
-  // Only real documents can be selected, never the sample rows
-  const selected = selectedIds.filter((id) => liveDocs.some((d) => d.id === id));
+  const selected = selectedIds.filter((id) => documents?.some((d) => d.id === id));
 
   const toggleSelected = (ids: string[], on: boolean) => {
     setConfirmingDelete(false);
@@ -196,365 +161,259 @@ export const CorpusView: React.FC<CorpusViewProps> = ({
       setInspectedCache(null);
       setInspectedDocId('');
     }
-    await loadSummaries();
     setConfirmingDelete(false);
     setIsDeleting(false);
-    if (deleted.length > 0) onDocumentsDeleted?.(deleted);
+    if (deleted.length > 0) onDocumentsDeleted(deleted);
   };
 
-  const fallbackRows: DocumentSummaryDto[] = [
-    {
-      id: 'cuda_kernel',
-      name: 'cuda_kernel.pdf',
-      filePath: 'uploads/cuda_kernel.pdf',
-      mimeType: 'application/pdf',
-      fileSizeBytes: 3250585,
-      totalPages: 18,
-      checksum: 'sha256_8fa2b9c71e4d3a01',
-      status: 'indexed',
-      chunkCount: 342,
-      columnCount: 1,
-      totalCharacters: 18420,
-      createdAt: '',
-    },
-    {
-      id: 'architecture_v2',
-      name: 'architecture_v2.pdf',
-      filePath: 'uploads/architecture_v2.pdf',
-      mimeType: 'application/pdf',
-      fileSizeBytes: 4404019,
-      totalPages: 42,
-      checksum: 'sha256_a1b2c3d4e5f60718',
-      status: 'indexed',
-      chunkCount: 710,
-      columnCount: 2,
-      totalCharacters: 41200,
-      createdAt: '',
-    },
-    {
-      id: 'rfc_9110',
-      name: 'rfc_9110.pdf',
-      filePath: 'uploads/rfc_9110.pdf',
-      mimeType: 'application/pdf',
-      fileSizeBytes: 1887436,
-      totalPages: 165,
-      checksum: 'sha256_f9e8d7c6b5a43210',
-      status: 'indexed',
-      chunkCount: 1890,
-      columnCount: 1,
-      totalCharacters: 94100,
-      createdAt: '',
-    },
-    {
-      id: 'pgvector_bench',
-      name: 'pgvector_bench.md',
-      filePath: 'uploads/pgvector_bench.md',
-      mimeType: 'text/markdown',
-      fileSizeBytes: 860160,
-      totalPages: 12,
-      checksum: 'sha256_pgvector',
-      status: 'Processing (78%)',
-      chunkCount: 148,
-      columnCount: 1,
-      totalCharacters: 6420,
-      createdAt: '',
-    },
-  ];
-
-  const rows = liveDocs.length > 0 ? liveDocs : fallbackRows;
-  const filteredRows = rows.filter(
-    (d) =>
-      d.name.toLowerCase().includes(filterText.toLowerCase()) ||
-      d.checksum.toLowerCase().includes(filterText.toLowerCase())
+  const openFolder = folders.find((f) => f.id === openFolderId) ?? null;
+  const shown = (documents ?? []).filter(
+    (d) => d.name.toLowerCase().includes(filterText.trim().toLowerCase()) && (!openFolder || openFolder.documentIds.includes(d.id))
   );
+  const megabytes = ((documents ?? []).reduce((sum, d) => sum + (d.fileSizeBytes || 0), 0) / (1024 * 1024)).toFixed(2);
+  const inOpenFolder = openFolder?.documentIds.filter((id) => documents?.some((d) => d.id === id)) ?? [];
 
-  const liveStorageMb = (
-    rows.reduce((sum, r) => sum + (r.fileSizeBytes || 0), 0) /
-    (1024 * 1024)
-  ).toFixed(2);
+  const createFolder = (name: string) => {
+    const folder: Folder = { id: newId(), name, documentIds: selected };
+    onPutFolder(folder);
+    setFolderDialog(null);
+    setSelectedIds([]);
+    setOpenFolderId(folder.id);
+  };
+
+  const addToFolder = (folder: Folder) => {
+    onPutFolder({ ...folder, documentIds: [...new Set([...folder.documentIds, ...selected])] });
+    setFolderDialog(null);
+    setSelectedIds([]);
+    setOpenFolderId(folder.id);
+  };
+
+  const status = (doc: DocumentSummaryDto) => {
+    const state = doc.status.toLowerCase();
+    return state === 'indexed' ? t('library.ready') : state === 'ocr_required' ? t('library.needs_ocr') : doc.status;
+  };
 
   return (
-    <div className="flex-1 bg-obsidian flex flex-col overflow-hidden select-none">
-      {/* Corpus Alt Başlığı */}
-      <div className="min-h-12 border-b border-panelBorder bg-panel px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs font-mono shrink-0">
-        <div className="flex flex-wrap items-center gap-2 sm:gap-3 min-w-0">
-          <Database className="w-4 h-4 text-accent shrink-0" />
-          <span className="text-textPrimary font-bold break-words">
-            {t('corpus.corpus_management_chunk_coordinate')}
-          </span>
-          <span className="text-panelBorder hidden sm:inline">|</span>
-          <span data-testid="corpus-total-storage" className="text-textMuted whitespace-nowrap">
-            {t('corpus.total_storage')}{' '}{liveStorageMb} MB
-          </span>
-          <span className="text-panelBorder hidden xl:inline">|</span>
-          <span className="text-zinc-400 hidden xl:inline whitespace-nowrap">
-            {rows.length}{' '}{t('corpus.sources')}{liveDocs.length === 0 && ` ${t('corpus.sample')}`}
-          </span>
+    <div className={`${PAGE} py-6 sm:py-8 flex flex-col gap-5`}>
+      <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-5">
+        <div>
+          <h1 className={H1}>{t('nav.library')}</h1>
+          {documents && (
+            <p data-testid="library-totals" className="mt-2 text-[14px] text-textSecondary">
+              {t('library.totals', { n: documents.length, mb: megabytes })}
+            </p>
+          )}
         </div>
-
-        <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full lg:w-auto">
-          <div className="flex items-center gap-1.5 bg-obsidian border border-panelBorder px-2.5 py-1 rounded-[2px] flex-1 sm:flex-initial min-w-[180px]">
-            <Search className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
-            <input
-              type="text"
-              value={filterText}
-              onChange={(e) => setFilterText(e.target.value)}
-              placeholder={t('corpus.filter_documents_or_hashes')}
-              className="bg-transparent text-xs text-textPrimary placeholder-textMuted outline-none w-full"
-            />
-          </div>
-
-          <label className="px-3 py-1 bg-accent text-obsidian font-mono font-bold text-xs rounded-[2px] hover:brightness-105 transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0">
-            <Plus className="w-3.5 h-3.5" />
-            <span>{isIngesting ? t('corpus.batch_parsing') : t('corpus.ingest_document')}</span>
-            <input
-              type="file"
-              multiple
-              accept=".pdf,.md,.txt"
-              onChange={handleCorpusUpload}
-              disabled={isIngesting}
-              className="hidden"
-            />
-          </label>
+        <div className="flex flex-wrap gap-2.5 flex-[0_1_520px] max-w-full">
+          <input
+            type="search"
+            data-testid="library-search"
+            value={filterText}
+            onChange={(e) => setFilterText(e.target.value)}
+            aria-label={t('library.search')}
+            placeholder={t('library.search')}
+            className={`${FIELD} !w-auto flex-[1_1_200px] min-w-0`}
+          />
+          <UploadButton uploader={uploader} className={`${BTN_PRIMARY} !min-h-[46px] lg:!min-h-[40px]`} />
         </div>
       </div>
 
-      {/* Sənədlər Cədvəli + Coordinate Inspector */}
-      <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6">
-        {batchSummary && (
-          <div className="border border-panelBorder bg-panel rounded-[2px] p-3 font-mono text-xs space-y-2">
-            <div className="flex flex-wrap items-start justify-between gap-2 border-b border-panelBorder pb-2">
-              <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-                <span className="text-accent font-bold">{t('corpus.batch_ingestion_validation_report')}</span>
-                <span className="text-zinc-400">
-                  {t('corpus.total')}{' '}{batchSummary.totalFiles}{' '}{t('corpus.indexed')}{' '}{batchSummary.indexedCount}{' '}{t('corpus.dup')}{' '}
-                  {batchSummary.duplicateCount}{' '}{t('corpus.ocr')}{' '}{batchSummary.ocrRequiredCount}{' '}{t('corpus.rejected')}{' '}
-                  {batchSummary.rejectedCount}
-                </span>
-              </div>
-              <button
-                onClick={() => setBatchSummary(null)}
-                className="text-zinc-500 hover:text-textPrimary shrink-0"
-                aria-label={t('corpus.close_batch_summary')}
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-            <div className="space-y-1">
-              {batchSummary.results.map((item, idx) => (
-                <div
-                  key={`${item.fileName}-${idx}`}
-                  className="flex flex-wrap items-center justify-between gap-2 text-[11px]"
-                >
-                  <span className="text-zinc-200 break-all">{item.fileName}</span>
-                  <div className="flex items-center gap-3">
-                    {item.errorMessage && (
-                      <span className="text-red-400 text-[10px]">
-                        [{item.errorCode}] {term(item.errorCode ?? '', 'error', item.errorMessage)}
-                      </span>
-                    )}
-                    <span
-                      className={`font-semibold ${
-                        item.status === 'indexed'
-                          ? 'text-status-pass'
-                          : item.status === 'duplicate' || item.status === 'ocr_required'
-                          ? 'text-amber-400'
-                          : 'text-red-400'
-                      }`}
-                    >
-                      {term(item.status)}
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-        {selected.length > 0 && (
-          <div className="border border-panelBorder bg-panel rounded-[2px] px-3 py-2 flex flex-wrap items-center gap-2 font-mono text-xs">
-            <span className="text-textSecondary mr-auto">{selected.length}{' '}{t('corpus.selected')}</span>
+      <UploadReport uploader={uploader} />
+      {deleteError && (
+        <p role="alert" className="border border-status-fail/60 px-4 py-3 text-red-300">
+          {deleteError}
+        </p>
+      )}
+
+      <div role="group" aria-label={t('library.folders')} className="flex flex-wrap gap-2.5">
+        {[{ id: null, name: t('library.all') }, ...folders].map((folder) => {
+          const active = folder.id === (openFolder?.id ?? null);
+          return (
+            <button
+              key={folder.id ?? 'all'}
+              type="button"
+              data-testid={folder.id === null ? 'folder-all' : 'folder'}
+              aria-pressed={active}
+              onClick={() => setOpenFolderId(folder.id)}
+              className={active ? BTN_PRIMARY : BTN}
+            >
+              {folder.name}
+            </button>
+          );
+        })}
+        <button type="button" data-testid="folder-new" onClick={() => setFolderDialog('new')} className={`${BTN} border-dashed !border-zinc-600 text-zinc-300`}>
+          {t('library.new_folder')}
+        </button>
+      </div>
+
+      {openFolder && (
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            data-testid="folder-ask"
+            disabled={inOpenFolder.length === 0}
+            onClick={() => onAskInDocuments(inOpenFolder)}
+            className={BTN}
+          >
+            {t('library.ask_in_folder')}
+          </button>
+          {selected.some((id) => openFolder.documentIds.includes(id)) && (
+            <button
+              type="button"
+              data-testid="folder-take-out"
+              onClick={() => {
+                onPutFolder({ ...openFolder, documentIds: openFolder.documentIds.filter((id) => !selected.includes(id)) });
+                setSelectedIds([]);
+              }}
+              className={BTN}
+            >
+              {t('library.take_out')}
+            </button>
+          )}
+          <button
+            type="button"
+            data-testid="folder-remove"
+            onClick={() => {
+              onRemoveFolder(openFolder.id);
+              setOpenFolderId(null);
+            }}
+            className={`${BTN} text-zinc-300`}
+          >
+            {t('library.remove_folder')}
+          </button>
+          <span className="text-[14px] text-textSecondary">{t('library.remove_folder_note')}</span>
+        </div>
+      )}
+
+      {selected.length > 0 && (
+        <div
+          data-testid="selection-bar"
+          className="sticky top-3 z-10 bg-paper text-[#18181B] rounded-[2px] px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-3"
+        >
+          <span className="font-medium">
+            {confirmingDelete ? t('corpus.delete_the_files_and') : t('library.selected', { n: selected.length })}
+          </span>
+          <div className="flex flex-wrap gap-2.5">
             {confirmingDelete ? (
               <>
-                <span className="text-status-fail">{t('corpus.delete_the_files_and')}</span>
+                <button type="button" data-testid="corpus-delete-cancel" onClick={() => setConfirmingDelete(false)} disabled={isDeleting} className={BTN_PAPER}>
+                  {t('corpus.cancel')}
+                </button>
                 <button
                   type="button"
                   data-testid="corpus-delete-confirm"
                   onClick={handleDeleteSelected}
                   disabled={isDeleting}
-                  className="px-2 py-0.5 border border-status-fail text-status-fail rounded-[2px] hover:bg-status-fail/10"
+                  className={`${BTN_PAPER} !bg-[#B42318] !border-[#B42318] !text-white font-medium`}
                 >
-                  {isDeleting ? t('corpus.deleting') : `${t('corpus.delete')} ${selected.length}`}
-                </button>
-                <button
-                  type="button"
-                  data-testid="corpus-delete-cancel"
-                  onClick={() => setConfirmingDelete(false)}
-                  disabled={isDeleting}
-                  className="px-2 py-0.5 border border-panelBorder text-textSecondary rounded-[2px] hover:text-textPrimary"
-                >
-                  {t('corpus.cancel')}
+                  {isDeleting ? t('corpus.deleting') : t('library.delete_n', { n: selected.length })}
                 </button>
               </>
             ) : (
               <>
-                <button
-                  type="button"
-                  data-testid="corpus-search-selected"
-                  onClick={() => onSearchDocuments?.(selected)}
-                  className="px-2 py-0.5 border border-panelBorder text-textPrimary rounded-[2px] hover:border-zinc-500"
-                >
-                  {t('corpus.search_these')}
+                <button type="button" data-testid="corpus-search-selected" onClick={() => onAskInDocuments(selected)} className={`${BTN_INK} font-medium`}>
+                  {t('library.ask_in_these')}
                 </button>
-                <button
-                  type="button"
-                  data-testid="corpus-delete-selected"
-                  onClick={() => setConfirmingDelete(true)}
-                  className="px-2 py-0.5 border border-panelBorder text-textSecondary rounded-[2px] hover:text-status-fail hover:border-status-fail"
-                >
+                <button type="button" data-testid="selection-add-to-folder" onClick={() => setFolderDialog(folders.length > 0 ? 'choose' : 'new')} className={BTN_PAPER}>
+                  {t('library.add_to_folder')}
+                </button>
+                <button type="button" data-testid="corpus-delete-selected" onClick={() => setConfirmingDelete(true)} className={`${BTN_PAPER} !text-[#B42318]`}>
                   {t('corpus.delete')}
                 </button>
               </>
             )}
           </div>
-        )}
-        {deleteError && (
-          <div className="border border-status-fail/50 bg-panel px-3 py-2 text-xs font-mono text-status-fail rounded-[2px]">
-            {deleteError}
-          </div>
-        )}
-        <div className="border border-panelBorder bg-panel rounded-[2px] overflow-x-auto">
-          <table className="w-full min-w-[780px] text-left font-mono text-xs">
-            <thead className="bg-obsidian border-b border-panelBorder text-textMuted text-[11px]">
-              <tr>
-                <th className="py-3 pl-4 w-6 font-normal">
-                  <input
-                    type="checkbox"
-                    aria-label={t('corpus.select_all_listed_documents')}
-                    disabled={liveDocs.length === 0}
-                    checked={filteredRows.length > 0 && filteredRows.every((d) => selected.includes(d.id))}
-                    onChange={(e) => toggleSelected(filteredRows.map((d) => d.id), e.target.checked)}
-                    className="w-3 h-3 accent-zinc-400 cursor-pointer"
-                  />
-                </th>
-                <th className="py-3 px-4 font-normal">{t('corpus.document_name')}</th>
-                <th className="py-3 px-4 font-normal">{t('corpus.pages')}</th>
-                <th className="py-3 px-4 font-normal">{t('corpus.chunks_layout')}</th>
-                <th className="py-3 px-4 font-normal">{t('corpus.char_offsets')}</th>
-                <th className="py-3 px-4 font-normal">{t('corpus.index_size')}</th>
-                <th className="py-3 px-4 font-normal">{t('corpus.status')}</th>
-                <th className="py-3 px-4 font-normal text-right">{t('corpus.action')}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-panelBorder text-textPrimary">
-              {filteredRows.map((doc) => (
-                <tr
-                  key={doc.id}
-                  className="hover:bg-panelHover transition bg-panel/50"
-                >
-                  <td className="py-3.5 pl-4">
-                    <input
-                      type="checkbox"
-                      data-testid={`corpus-select-${doc.id}`}
-                      aria-label={`${t('corpus.select')} ${doc.name}`}
-                      disabled={liveDocs.length === 0}
-                      checked={selected.includes(doc.id)}
-                      onChange={(e) => toggleSelected([doc.id], e.target.checked)}
-                      className="w-3 h-3 accent-zinc-400 cursor-pointer"
-                    />
-                  </td>
-                  <td className="py-3.5 px-4 font-semibold text-textPrimary flex items-center gap-2">
-                    <FileText className="w-3.5 h-3.5 shrink-0" />
-                    <span>{doc.name}</span>
-                  </td>
-                  <td className="py-3.5 px-4 text-zinc-300">{doc.totalPages}</td>
-                  <td className="py-3.5 px-4">
-                    <span className="px-1.5 py-0.5 bg-obsidian border border-panelBorder rounded-[1px] mr-1.5">
-                      {doc.chunkCount}{' '}{t('corpus.chunks')}
-                    </span>
-                    <span className="text-[10px] text-zinc-400">
-                      {doc.columnCount}{t('corpus.col_xy_cut')}
-                    </span>
-                  </td>
-                  <td className="py-3.5 px-4 text-textMuted">
-                    {doc.totalCharacters > 0
-                      ? `0..${doc.totalCharacters.toLocaleString()} ${t('corpus.chars')}`
-                      : t('corpus.unmapped')}
-                  </td>
-                  <td className="py-3.5 px-4 text-zinc-300">
-                    {(doc.fileSizeBytes / (1024 * 1024)).toFixed(2)} MB
-                  </td>
-                  <td className="py-3.5 px-4">
-                    <span
-                      className={`font-semibold flex items-center gap-1 ${
-                        doc.status.toLowerCase() === 'indexed'
-                          ? 'text-status-pass'
-                          : doc.status.toLowerCase() === 'ocr_required'
-                          ? 'text-amber-400'
-                          : 'text-zinc-400'
-                      }`}
-                    >
-                      {doc.status.toLowerCase() === 'indexed' && (
-                        <CheckCircle2 className="w-3 h-3 text-status-pass" />
-                      )}
-                      <span>
-                        {doc.status.toLowerCase() === 'indexed'
-                          ? t('corpus.indexed2')
-                          : doc.status.toLowerCase() === 'ocr_required'
-                          ? t('corpus.ocr_needed')
-                          : doc.status}
-                      </span>
-                    </span>
-                  </td>
-                  <td className="py-3.5 px-4 text-right space-x-1.5 whitespace-nowrap">
-                    <button
-                      onClick={() => handleInspectCoordinates(doc)}
-                      className="px-2 py-0.5 bg-obsidian border border-panelBorder text-textMuted hover:text-textPrimary rounded-[1px] transition text-[10px]"
-                    >
-                      {t('corpus.inspect_bbox')}
-                    </button>
-                    {doc.name.endsWith('.pdf') && (
-                      <button
-                        onClick={() => handleReparse(doc.id, doc.name)}
-                        disabled={isReparsing === doc.id}
-                        className="px-2 py-0.5 bg-obsidian border border-panelBorder text-zinc-400 hover:text-accent rounded-[1px] transition text-[10px] inline-flex items-center gap-1"
-                        title={t('corpus.re_extract_xy_cut')}
-                      >
-                        <RefreshCw
-                          className={`w-2.5 h-2.5 ${
-                            isReparsing === doc.id ? 'animate-spin' : ''
-                          }`}
-                        />
-                        <span>{t('corpus.reparse')}</span>
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
         </div>
+      )}
 
-        {/* Live Coordinate & Offset Inspector Drawer */}
+      {documents && shown.length === 0 && (filterText || openFolder) && (
+        <p className="text-textSecondary">{filterText ? t('library.no_match') : t('library.folder_empty')}</p>
+      )}
+
+      <ul className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-x-5 gap-y-6">
+        {shown.map((doc) => {
+          const checked = selected.includes(doc.id);
+          const inFolders = folders.filter((f) => f.documentIds.includes(doc.id)).map((f) => f.name);
+          return (
+            <li key={doc.id} data-testid="document-card" className="min-w-0 flex flex-col">
+              <a
+                href={documentHref(doc.id)}
+                aria-label={`${t('library.open')}: ${doc.name}`}
+                className={`h-[124px] p-3.5 flex flex-col justify-between overflow-hidden bg-paper hover:bg-white text-[#18181B] outline-offset-[3px] ${
+                  checked ? 'outline outline-[3px] outline-textSecondary' : ''
+                }`}
+              >
+                <span className="font-editorial text-[18px] leading-[1.15] font-medium break-words line-clamp-3">{titleFromName(doc.name)}</span>
+                <span className="text-[13px] text-[#5B5A55]">{t('library.pages', { n: doc.totalPages })}</span>
+              </a>
+              <div className="pt-2.5 flex items-start gap-2.5">
+                <input
+                  type="checkbox"
+                  data-testid={`corpus-select-${doc.id}`}
+                  aria-label={`${t('corpus.select')} ${doc.name}`}
+                  checked={checked}
+                  onChange={(e) => toggleSelected([doc.id], e.target.checked)}
+                  className="w-[18px] h-[18px] shrink-0 accent-zinc-200 cursor-pointer"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="font-medium leading-[1.35] break-words">{doc.name}</p>
+                  <p className="text-[14px] text-textSecondary break-words">{[...inFolders, status(doc)].join(', ')}</p>
+                  <button
+                    type="button"
+                    data-testid={`document-details-${doc.id}`}
+                    onClick={() => handleInspectCoordinates(doc)}
+                    className="min-h-[36px] text-[13px] text-textSecondary underline underline-offset-4 hover:text-textPrimary"
+                  >
+                    {t('library.details')}
+                  </button>
+                </div>
+              </div>
+            </li>
+          );
+        })}
+        {documents && !filterText && !openFolder && (
+          <li
+            data-testid="drop-zone"
+            onDragOver={(e) => {
+              e.preventDefault();
+              setIsDragging(true);
+            }}
+            onDragLeave={() => setIsDragging(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setIsDragging(false);
+              if (!uploader.busy) void uploader.upload([...e.dataTransfer.files]);
+            }}
+            className={`min-h-[124px] p-4 flex flex-col items-center justify-center gap-1.5 text-center border border-dashed rounded-[2px] ${
+              isDragging ? 'border-textPrimary bg-panelHover' : 'border-zinc-600'
+            }`}
+          >
+            <span className="text-[16px] font-medium">{t('library.drop_here')}</span>
+            <span className="text-[14px] text-textSecondary">{t('library.file_types')}</span>
+          </li>
+        )}
+      </ul>
+
         {(isInspecting || inspectedCache) && (
-          <div className="border border-panelBorder bg-panel rounded-[2px] overflow-hidden font-mono text-xs">
+          <div ref={inspectorRef} data-testid="inspector" className="border border-[#333338] bg-panel rounded-[2px] overflow-hidden text-[13px] scroll-mt-4">
             <div className="px-4 py-2.5 bg-obsidian border-b border-panelBorder flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2 sm:gap-3 min-w-0">
-                <span className="text-accent font-semibold break-all">
+                <span className="font-semibold break-all">
                   {t('corpus.coordinate_offset_inspector')}{' '}{inspectedDocName}
                 </span>
                 {inspectedCache && (
                   <>
-                    <span className="px-1.5 py-0.5 border border-panelBorder bg-panel text-[10px]">
+                    <span className="px-2.5 py-1 border border-panelBorder bg-panel text-[13px]">
                       {t('corpus.cache')}{' '}{inspectedCache.cacheHit ? t('corpus.hit') : t('corpus.miss')} (
                       {inspectedCache.lookupMs.toFixed(2)}ms)
                     </span>
-                    <span className="px-1.5 py-0.5 border border-panelBorder bg-panel text-[10px]">
+                    <span className="px-2.5 py-1 border border-panelBorder bg-panel text-[13px]">
                       XY-CUT: {inspectedCache.columnCount} COL
                     </span>
-                    <span className="px-1.5 py-0.5 border border-panelBorder bg-panel text-[10px]">
+                    <span className="px-2.5 py-1 border border-panelBorder bg-panel text-[13px]">
                       {t('corpus.chars_0')}{inspectedCache.totalCharacters}
                     </span>
-                    <span className="px-1.5 py-0.5 border border-panelBorder bg-panel text-[10px]">
+                    <span className="px-2.5 py-1 border border-panelBorder bg-panel text-[13px]">
                       {t('corpus.spans')}{' '}
                       {inspectedCache.totalSpans ??
                         inspectedCache.chunks.reduce(
@@ -568,7 +427,7 @@ export const CorpusView: React.FC<CorpusViewProps> = ({
                         )}
                     </span>
                     <span
-                      className={`px-1.5 py-0.5 border bg-panel text-[10px] ${
+                      className={`px-2.5 py-1 border bg-panel text-[13px] ${
                         inspectedCache.boundsVerified !== false
                           ? 'border-status-pass/60 text-status-pass'
                           : 'border-amber-500 text-amber-400'
@@ -581,7 +440,7 @@ export const CorpusView: React.FC<CorpusViewProps> = ({
                     {inspectedCache.pageMetrics && inspectedCache.pageMetrics.length > 0 && (
                       <span
                         data-testid="inspector-geometry-badge"
-                        className="px-1.5 py-0.5 border border-panelBorder bg-panel text-[10px] text-zinc-300"
+                        className="px-2.5 py-1 border border-panelBorder bg-panel text-[13px] text-zinc-300"
                       >
                         {inspectedCache.pageMetrics.length === 1
                           ? `GEOM: ${Math.round(inspectedCache.pageMetrics[0].width)}×${Math.round(inspectedCache.pageMetrics[0].height)}pt ${term(inspectedCache.pageMetrics[0].orientation)}${inspectedCache.pageMetrics[0].rotation ? ` ${inspectedCache.pageMetrics[0].rotation}°` : ''}`
@@ -594,7 +453,7 @@ export const CorpusView: React.FC<CorpusViewProps> = ({
                         .map(([bType, cnt]) => (
                           <span
                             key={bType}
-                            className="px-1.5 py-0.5 border border-panelBorder bg-panel text-[10px] text-zinc-400"
+                            className="px-2.5 py-1 border border-panelBorder bg-panel text-[13px] text-zinc-400"
                           >
                             {term(bType)}: {cnt}
                           </span>
@@ -617,7 +476,7 @@ export const CorpusView: React.FC<CorpusViewProps> = ({
                           null
                         )
                       }
-                      className={`px-1.5 py-0.5 border text-[10px] rounded-[1px] ${
+                      className={`px-2.5 py-1 border text-[13px] rounded-[1px] ${
                         inspectedPageFilter === null
                           ? 'border-zinc-200 bg-zinc-200 text-obsidian font-semibold'
                           : 'border-panelBorder bg-panel text-zinc-400 hover:text-zinc-200'
@@ -639,7 +498,7 @@ export const CorpusView: React.FC<CorpusViewProps> = ({
                             pNum
                           )
                         }
-                        className={`px-1.5 py-0.5 border text-[10px] rounded-[1px] ${
+                        className={`px-2.5 py-1 border text-[13px] rounded-[1px] ${
                           inspectedPageFilter === pNum
                             ? 'border-zinc-200 bg-zinc-200 text-obsidian font-semibold'
                             : 'border-panelBorder bg-panel text-zinc-400 hover:text-zinc-200'
@@ -650,38 +509,46 @@ export const CorpusView: React.FC<CorpusViewProps> = ({
                     ))}
                   </div>
                 )}
+                {inspectedDocName.endsWith('.pdf') && (
+                  <button
+                    type="button"
+                    onClick={() => handleReparse(inspectedDocId, inspectedDocName)}
+                    disabled={isReparsing !== null}
+                    title={t('corpus.re_extract_xy_cut')}
+                    className="min-h-[36px] lg:min-h-[32px] px-3 border border-panelBorder hover:border-zinc-500 rounded-[2px] text-[13px] disabled:opacity-50"
+                  >
+                    {isReparsing ? t('corpus.reparsing') : t('corpus.reparse')}
+                  </button>
+                )}
                 {inspectedCache && (
                   <button
                     type="button"
                     data-testid="export-coords-json"
                     onClick={handleExportCoordinates}
-                    className="px-2 py-0.5 border border-panelBorder hover:border-zinc-500 bg-panel text-zinc-200 font-mono text-[10px] rounded-[1px] inline-flex items-center gap-1 transition-colors"
+                    className="min-h-[36px] lg:min-h-[32px] px-3 border border-panelBorder hover:border-zinc-500 bg-panel text-zinc-200 font-mono text-[13px] rounded-[1px] inline-flex items-center gap-1 transition-colors"
                   >
                     {copiedCoords ? (
                       <>
-                        <Check className="w-2.5 h-2.5 text-status-pass" />
+                        <Check className="w-4 h-4 text-status-pass" />
                         <span className="text-status-pass">{t('corpus.exported_json')}</span>
                       </>
                     ) : (
                       <>
-                        <Download className="w-2.5 h-2.5" />
+                        <Download className="w-4 h-4" />
                         <span>{t('corpus.export_json')}</span>
                       </>
                     )}
                   </button>
                 )}
-                {inspectedCache && onInspectInWorkspace && (
+                {inspectedCache && (
                   <button
                     onClick={() =>
-                      onInspectInWorkspace(
-                        inspectedCache.documentId,
-                        inspectedPageFilter ?? inspectedCache.chunks[0]?.pageNumber ?? 1
-                      )
+                      goTo(documentHref(inspectedCache.documentId, inspectedPageFilter ?? inspectedCache.chunks[0]?.pageNumber ?? 1))
                     }
-                    className="px-2 py-0.5 bg-accent text-obsidian font-semibold text-[10px] rounded-[1px] inline-flex items-center gap-1"
+                    className="min-h-[36px] lg:min-h-[32px] px-3 bg-textPrimary text-obsidian font-semibold text-[13px] rounded-[1px] inline-flex items-center gap-1"
                   >
                     <span>{t('corpus.open_canvas')}</span>
-                    <ExternalLink className="w-2.5 h-2.5" />
+                    <ExternalLink className="w-4 h-4" />
                   </button>
                 )}
                 <button
@@ -705,7 +572,7 @@ export const CorpusView: React.FC<CorpusViewProps> = ({
                     key={c.id}
                     className="px-4 py-2.5 flex flex-col gap-1 hover:bg-panelHover"
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-zinc-400">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[13px] text-zinc-400">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-textPrimary font-semibold">
                           {t('corpus.ord')}{c.readingOrder + 1}
@@ -713,7 +580,7 @@ export const CorpusView: React.FC<CorpusViewProps> = ({
                         <span>{t('corpus.page')}{' '}{c.pageNumber}</span>
                         <span>COL {c.columnIndex + 1}</span>
                         <span>{t('corpus.type')}{' '}{term(c.blockType)}</span>
-                        <span className="text-accent">
+                        <span className="text-textSecondary">
                           {t('corpus.chars2')}{c.charStartIndex}..{c.charEndIndex}]
                         </span>
                       </div>
@@ -725,7 +592,7 @@ export const CorpusView: React.FC<CorpusViewProps> = ({
                         {t('corpus.spans2')}
                       </span>
                     </div>
-                    <p className="text-[11px] font-sans text-zinc-300 line-clamp-2">
+                    <p className="text-[14px] font-sans text-zinc-300 line-clamp-2">
                       {c.content}
                     </p>
                   </div>
@@ -738,7 +605,62 @@ export const CorpusView: React.FC<CorpusViewProps> = ({
             )}
           </div>
         )}
-      </div>
+
+      {folderDialog && (
+        <FolderDialog
+          folders={folderDialog === 'choose' ? folders : []}
+          onChoose={addToFolder}
+          onCreate={createFolder}
+          onClose={() => setFolderDialog(null)}
+        />
+      )}
     </div>
+  );
+};
+
+interface FolderDialogProps {
+  folders: Folder[];
+  onChoose: (folder: Folder) => void;
+  onCreate: (name: string) => void;
+  onClose: () => void;
+}
+
+const FolderDialog: React.FC<FolderDialogProps> = ({ folders, onChoose, onCreate, onClose }) => {
+  const t = useT();
+  const [name, setName] = useState('');
+  return (
+    <Modal title={t(folders.length > 0 ? 'library.add_to_folder' : 'library.new_folder')} testId="folder-dialog" onClose={onClose}>
+      {folders.length > 0 && (
+        <div className="max-h-[40dvh] overflow-y-auto flex flex-wrap gap-2.5">
+          {folders.map((folder) => (
+            <button key={folder.id} type="button" onClick={() => onChoose(folder)} className={BTN}>
+              {folder.name}
+            </button>
+          ))}
+        </div>
+      )}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (name.trim()) onCreate(name.trim());
+        }}
+        className="flex flex-wrap gap-2.5"
+      >
+        <input
+          type="text"
+          data-testid="folder-name"
+          autoFocus={folders.length === 0}
+          maxLength={60}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          aria-label={t('library.folder_name')}
+          placeholder={t('library.folder_name')}
+          className={`${FIELD} !w-auto flex-[1_1_200px] min-w-0 bg-obsidian`}
+        />
+        <button type="submit" data-testid="folder-create" disabled={!name.trim()} className={`${BTN_PRIMARY} !min-h-[46px] lg:!min-h-[40px]`}>
+          {t('library.create')}
+        </button>
+      </form>
+    </Modal>
   );
 };

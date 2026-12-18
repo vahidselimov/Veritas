@@ -4,9 +4,9 @@ import './globals.css';
 import { LanguageProvider } from '@/lib/i18n';
 
 export const metadata: Metadata = {
-  title: 'VERITAS // CORPUS — Engineering Grounded Research AI',
+  title: 'VERITAS: answers from your documents, with sources',
   description:
-    'Visual Grounded Deep Research AI platform with deterministic PDF sub-pixel bounding box verification and hybrid RRF retrieval.',
+    'Upload PDFs and text files, ask questions, and open the exact passage behind every answer.',
   icons: {
     icon: [
       { url: '/icon.svg', type: 'image/svg+xml' },

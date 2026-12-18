@@ -15,12 +15,12 @@ export type AnswerStatus = 'waiting' | 'streaming' | 'done' | 'stopped' | 'unava
 export interface ChatTurn {
   question: string;
   answer: string;
+  model: string;
   sources: ChatSource[];
 }
 
 export interface CurrentAnswer extends ChatTurn {
   status: AnswerStatus;
-  model: string;
   seconds: number | null;
 }
 
@@ -36,8 +36,10 @@ function citedSources(turn: ChatTurn): ChatSource[] {
   return turn.sources.filter((_, i) => cited.has(i + 1)).map(({ cand }) => ({ cand, index: -1 }));
 }
 
-/** Owns the conversation, so it survives the Workspace being unmounted by a tab switch. */
-/** `scope` lists the documents a search may use, or null for the whole corpus. */
+/**
+ * Owns the conversation, so it survives its screen being unmounted.
+ * `scope` lists the documents a search may use, or null for the whole corpus.
+ */
 export function useGroundedChat(searchResult: HybridSearchResponseDto | null, scope: string[] | null = null) {
   const [turns, setTurns] = useState<ChatTurn[]>([]);
   const [current, setCurrent] = useState<CurrentAnswer | null>(null);
@@ -83,21 +85,14 @@ export function useGroundedChat(searchResult: HybridSearchResponseDto | null, sc
 
   useEffect(() => {
     const result = resultRef.current;
-    if (!result) {
-      turnsRef.current = [];
-      setTurns([]);
-      update(null);
-      return;
-    }
+    if (!result) return;
 
     const question = result.query;
     const previous = currentRef.current;
     if (previous && previous.question !== question) {
-      if (previous.answer.trim()) {
-        const { question: q, answer, sources } = previous;
-        turnsRef.current = [...turnsRef.current, { question: q, answer, sources }].slice(-KEPT_TURNS);
-        setTurns(turnsRef.current);
-      }
+      const { question: q, answer, model: by, sources } = previous;
+      turnsRef.current = [...turnsRef.current, { question: q, answer, model: by, sources }].slice(-KEPT_TURNS);
+      setTurns(turnsRef.current);
       update(null);
     }
 
@@ -136,7 +131,10 @@ export function useGroundedChat(searchResult: HybridSearchResponseDto | null, sc
           body: JSON.stringify({
             question,
             model: modelRef.current || undefined,
-            history: turnsRef.current.slice(-SENT_TURNS).map((t) => ({ question: t.question, answer: t.answer })),
+            history: turnsRef.current
+              .filter((t) => t.answer.trim())
+              .slice(-SENT_TURNS)
+              .map((t) => ({ question: t.question, answer: t.answer })),
             sources: sources.map(({ cand }) => ({
               documentName: cand.documentName,
               page: cand.chunk.pageNumber,
@@ -180,12 +178,24 @@ export function useGroundedChat(searchResult: HybridSearchResponseDto | null, sc
 
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
 
+  /** Shows a conversation that was kept earlier; without one, starts an empty conversation. */
+  const open = useCallback(
+    (kept: ChatTurn[] = []) => {
+      controllerRef.current?.abort();
+      const last = kept[kept.length - 1];
+      turnsRef.current = kept.slice(0, -1);
+      setTurns(turnsRef.current);
+      update(last ? { ...last, status: last.answer.trim() ? 'done' : 'stopped', seconds: null } : null);
+    },
+    [update]
+  );
+
   const chooseModel = useCallback((name: string) => {
     window.localStorage.setItem(MODEL_KEY, name);
     setModel(name);
   }, []);
 
-  return { turns, current, models, model, setModel: chooseModel, stop, retry };
+  return { turns, current, models, model, setModel: chooseModel, stop, retry, open };
 }
 
 export type GroundedChat = ReturnType<typeof useGroundedChat>;

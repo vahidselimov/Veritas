@@ -237,6 +237,15 @@ npm run dev:all
 
 A question then finds passages that say the same in other words or in another language. Passages get their vectors in the background, about 0.15 seconds each without a graphics card; until then, and while the model is offline, words still find them and the workspace says so. Changing the model embeds every passage again. Set `EMBEDDING_BASE_URL` and `EMBEDDING_API_KEY` for a server of its own. A remote server receives the text of your documents.
 
+### History, quotes and folders
+
+- **History.** Every question gets an address (`#answer/<id>`) and is kept with its answer and sources, so a reload or a link from the History screen opens it again without asking the model.
+- **Quotes.** Press a passage on a page and save it with a note. It opens again on its page, and all quotes download as one Markdown file. Whole answers can be saved too.
+- **Folders.** Group documents in the Library and limit a question to a folder or to ticked documents.
+- **Copy with sources.** The copied answer ends with the list of sources it cites.
+
+A visitor's history stays in the browser (`localStorage`). After signing in it moves into the account and is stored by the Next.js server in `VERITAS_DATA_DIR` (default `.veritas-cloud`, the `accounts` volume in the Docker package). Documents are not private: everyone who can open the address sees the same library.
+
 ### Follow-up questions
 
 Follow-up questions send the last three turns and keep the passages the previous answer cited. Retrieval itself uses only the new question, so ask it with enough words to search for.
@@ -334,8 +343,11 @@ Target: p95 under 140 ms for one user. `npm run eval:performance` fills a separa
 
 ### End-to-End Tests (Playwright)
 ```bash
-# Run headless E2E verification (65/65 in the Docker package; the OCR test is skipped where the tools are missing)
+# Run headless E2E verification (92 tests; the OCR test is skipped where the tools are missing)
 npm run test:e2e
+
+# Test the Docker package while a development server also uses port 3000
+APP_URL=http://127.0.0.1:3000 npm run test:e2e
 
 # Run with interactive UI
 npx playwright test --ui
@@ -346,7 +358,7 @@ npx playwright test --ui
 # Verify .NET solution compiles cleanly
 dotnet build backend/Veritas.slnx
 
-# Unit tests for prompt building and citation parsing, box scoring, OCR, request checks and interface languages (33/33)
+# Unit tests for prompt building and citation parsing, box scoring, OCR, request checks, interface languages, accounts and history (57/57)
 npm run test:unit
 
 # Run .NET 9 xUnit regression suite (46/46 tests)
@@ -397,7 +409,7 @@ veritas/
 │       └── Veritas.Core.Tests/           # xUnit Spatial Parser, Rotation, XY-Cut, Cache & Hybrid RRF Suite
 ├── src/                                  # Next.js 15 App Router Frontend
 │   ├── app/                              # Layout, Page, Route Handlers (/api/v1/documents, /hybridsearch, /health)
-│   ├── components/workspace/             # Swiss Grid Components (AppChrome, Canvas, CorpusView, Sidebar)
+│   ├── components/workspace/             # Screens and their parts (HomeView, ResearchStream, EvidenceCanvas, CorpusView, HistoryView)
 │   ├── lib/                              # Cloud Parity & Hybrid Search (node-pdf-parser, hybrid-search, cloud-store)
 │   ├── types/                            # Shared TypeScript Contracts (DocumentChunkDto, CoordinateCacheDto, PageMetricDto)
 │   └── db/                               # Drizzle ORM Schema & TypeScript Seeder
@@ -457,6 +469,7 @@ veritas/
   - [x] Day 3: Production package. `docker-compose.prod.yml` starts everything on an empty machine; `/health` now fails when the database is down. Scanned PDFs are read with OCR in both engines (`npm run eval:ocr`). Slow uploads no longer switch engines halfway. `46/46` xUnit + `15/15` dual parity + `33/33` unit + `65/65` Playwright E2E in the package. The document bar no longer hides the file name on wide screens.
   - [x] Day 4: Search by meaning. `EMBEDDING_MODEL` (recommended: `bge-m3` in Ollama) raises Recall@5 on paraphrased questions from 37.5% to 92.5% in the `.NET 9` engine and finds English passages from Azerbaijani and Russian questions. Vectors are made in the background, vectors of different models are never mixed, and the workspace says when a search used words only. `52/52` xUnit + `15/15` dual parity + `41/41` unit + `66/66` Playwright E2E with and without the model and the `.NET 9` engine.
   - [x] Day 5: Configuration screen. It was a mock-up; now its search settings drive the Workspace and stay in the browser, the answer model is a real choice, and the screen shows the state of the embedding model, the engine and the storage (`GET /api/v1/system`, which holds no keys or addresses). `45/45` unit + `75/75` Playwright E2E in the production package.
+  - [x] Redesign. A website with a home page, an answer beside its page, a Library with folders, and a History with saved quotes replaces the three panels; the same colours. Session keys are now random and kept on the server, so earlier sign-ins ended. `52/52` xUnit + `57/57` unit + `92/92` Playwright E2E in the production package, and 91 with the `Node.js` engine alone (the OCR test needs the package). Accounts and folders survive a new container.
   - [ ] Release check. Passed from a clean clone: `52/52` xUnit + `15/15` dual parity + `45/45` unit + `76/76` Playwright E2E in the production package, and 75 with the `Node.js` engine alone (the OCR test needs the package). The Workspace no longer says “Source verified” under every answer; it says whether a finished answer cites a source. Open: the live site has no deployment and GitHub Actions has not run yet.
 
 ---

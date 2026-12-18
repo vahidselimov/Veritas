@@ -12,6 +12,9 @@ dist/
 uploads/
 backend/**/uploads/
 
+# Accounts and what their users keep
+.veritas-cloud/
+
 # .NET & C# build artifacts
 bin/
 obj/

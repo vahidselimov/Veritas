@@ -35,6 +35,7 @@ ENV NEXT_TELEMETRY_DISABLED=1
 ENV PORT=3000
 ENV CORE_API_URL=http://127.0.0.1:5000
 ENV Logging__LogLevel__Default=Warning
+ENV VERITAS_DATA_DIR=/app/accounts
 
 COPY --from=frontend-builder /usr/local/bin/node /usr/local/bin/node
 COPY --from=frontend-builder /app/package.json /app/next.config.mjs ./
@@ -45,7 +46,7 @@ COPY --from=frontend-builder /app/drizzle ./drizzle
 COPY --from=frontend-builder /app/docker ./docker
 COPY --from=backend-builder /app/backend-publish ./backend
 # A new volume takes its owner from this directory.
-RUN mkdir -p backend/uploads && chown veritas backend/uploads
+RUN mkdir -p backend/uploads accounts && chown veritas backend/uploads accounts
 
 USER veritas
 EXPOSE 3000

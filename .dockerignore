@@ -10,4 +10,5 @@ test-results
 *.docx
 .agents
 .claude
+.veritas-cloud
 data

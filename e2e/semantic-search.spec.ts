@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openDetails } from './helpers';
 
 const NOTICES = {
   en: ['New passages are still being indexed by meaning', 'Embedding model offline: searching by words only'],
@@ -23,6 +24,7 @@ test('the workspace says when a search could not use the meaning of every passag
   };
 
   await search('ready');
+  await openDetails(page);
   await expect(page.getByTestId('search-engine-badge')).toBeVisible();
   await expect(page.getByTestId('semantic-status')).toHaveCount(0);
 

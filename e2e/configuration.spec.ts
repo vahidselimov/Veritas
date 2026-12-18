@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openDetails } from './helpers';
 
-const openConfiguration = (page: Page) => page.getByRole('button', { name: 'Configuration' }).click();
-const openWorkspace = (page: Page) => page.getByRole('button', { name: 'Workspace' }).click();
+const openConfiguration = (page: Page) => page.getByRole('link', { name: 'Configuration' }).click();
+const openHome = (page: Page) => page.getByRole('link', { name: 'Home' }).click();
 
 const STATUS = {
   engine: 'node',
@@ -10,7 +11,7 @@ const STATUS = {
   passwordProtected: false,
 };
 
-test('search settings reach the next search, the sidebar and the next visit', async ({ page }) => {
+test('search settings reach the next search, its details and the next visit', async ({ page }) => {
   await page.route('**/api/v1/answer', (route) => route.fulfill({ status: 503, json: {} }));
   await page.goto('/');
   await openConfiguration(page);
@@ -20,11 +21,7 @@ test('search settings reach the next search, the sidebar and the next visit', as
   await page.getByTestId('config-top-k').selectOption('20');
   await page.getByTestId('config-reranker').selectOption('off');
 
-  await openWorkspace(page);
-  await expect(page.getByTestId('hybrid-balance-slider')).toHaveValue('30');
-  await expect(page.getByTestId('topk-select')).toHaveValue('20');
-  await expect(page.getByTestId('reranker-select')).toHaveValue('off');
-
+  await openHome(page);
   const sent = page.waitForRequest((req) => req.url().includes('/api/v1/hybridsearch') && req.method() === 'POST');
   const answered = page.waitForResponse((res) => res.url().includes('/api/v1/hybridsearch'));
   await page.getByTestId('research-query-input').fill('pinned memory');
@@ -32,6 +29,12 @@ test('search settings reach the next search, the sidebar and the next visit', as
   expect((await sent).postDataJSON()).toMatchObject({ denseWeight: 30, topK: 20, rrfK: 25, enableRerank: false });
   expect(await (await answered).json()).toMatchObject({ rrfK: 25, topK: 20, reranked: false });
 
+  await openDetails(page);
+  await expect(page.getByTestId('hybrid-balance-slider')).toHaveValue('30');
+  await expect(page.getByTestId('topk-select')).toHaveValue('20');
+  await expect(page.getByTestId('reranker-select')).toHaveValue('off');
+
+  await openHome(page);
   await page.reload();
   await openConfiguration(page);
   await expect(page.getByTestId('config-dense-weight-value')).toHaveText('30%');
@@ -81,7 +84,7 @@ test('the screen explains each state of the embedding model', async ({ page }) =
   ];
   for (const [next, text] of cases) {
     embedding = next;
-    await openWorkspace(page);
+    await openHome(page);
     await openConfiguration(page);
     await expect(page.getByTestId('config-embedding-model')).toHaveText(next.model);
     await expect(page.getByTestId('config-embedding-state')).toHaveText(text);
@@ -113,7 +116,7 @@ for (const language of ['az', 'ru']) {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.addInitScript((lang) => localStorage.setItem('veritas.lang', lang), language);
     await page.goto('/');
-    await page.getByRole('button', { name: language === 'az' ? 'Ayarlar' : 'Настройки' }).click();
+    await page.getByRole('link', { name: language === 'az' ? 'Ayarlar' : 'Настройки' }).click();
     await expect(page.getByTestId('config-engine')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });

@@ -15,7 +15,7 @@ test('every message exists in every language with the same placeholders', () => 
 });
 
 test('fills placeholders in the chosen language', () => {
-  assert.equal(translate('ru', 'corpus.selected_count', { n: 2 }), 'Выбрано: 2');
+  assert.equal(translate('ru', 'library.selected', { n: 2 }), 'Выбрано: 2');
 });
 
 test('no interface text is written straight into a component', () => {

@@ -1,131 +1,437 @@
 'use client';
 
-import { useT } from '@/lib/i18n';
-import React, { useState, useCallback, useEffect, useRef } from 'react';
-import { Folder, MessageSquare, FileText, PanelLeftOpen } from 'lucide-react';
-import { AppChrome, NavTab } from '@/components/workspace/AppChrome';
-import { DocumentSidebar } from '@/components/workspace/DocumentSidebar';
-import { ResearchStream } from '@/components/workspace/ResearchStream';
-import { useGroundedChat } from '@/components/workspace/useGroundedChat';
-import { useSearchSettings } from '@/lib/search-settings';
-import { shouldOfferTour, startOnboardingTour } from '@/lib/onboarding-tour';
-import { EvidenceCanvas } from '@/components/workspace/EvidenceCanvas';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AppChrome, SiteFooter, type AuthUserSummary } from '@/components/workspace/AppChrome';
+import { AuthModal } from '@/components/workspace/AuthModal';
+import { ConfigView } from '@/components/workspace/ConfigView';
 import { CorpusView } from '@/components/workspace/CorpusView';
 import { EvalsView } from '@/components/workspace/EvalsView';
-import { ConfigView } from '@/components/workspace/ConfigView';
+import { EvidenceCanvas, type Passage } from '@/components/workspace/EvidenceCanvas';
+import { HistoryView } from '@/components/workspace/HistoryView';
+import { HomeView } from '@/components/workspace/HomeView';
+import { QuoteDialog } from '@/components/workspace/QuoteDialog';
+import { ResearchStream } from '@/components/workspace/ResearchStream';
+import type { ScopeProps } from '@/components/workspace/ScopePicker';
+import { SourceSheet } from '@/components/workspace/SourceSheet';
+import { useUploader } from '@/components/workspace/Upload';
+import { useGroundedChat, type ChatTurn } from '@/components/workspace/useGroundedChat';
+import { useLibrary } from '@/components/workspace/useLibrary';
+import { goTo, replaceWith, useRoute } from '@/components/workspace/useRoute';
+import { EXAMPLE_ID, exampleTurn, SAMPLE_PAGE } from '@/lib/example';
+import { useLanguage, useT } from '@/lib/i18n';
+import { newId, slimSource, type SavedQuote } from '@/lib/library';
+import { startOnboardingTour, TOUR_MEDIA } from '@/lib/onboarding-tour';
+import { answerHref, documentHref } from '@/lib/routes';
+import { useSearchSettings } from '@/lib/search-settings';
 import type {
+  BatchIngestionResponse,
   CoordinateCacheDto,
   DocumentChunkDto,
   DocumentSummaryDto,
   HybridSearchResponseDto,
   PageMetricDto,
   SearchCandidateDto,
+  UploadedDocumentDto,
 } from '@/types/document';
+
+/** The seed numbers the three sample passages 112, 115 and 119; the built-in store counts from 0. */
+const SAMPLE_CITATIONS: Record<number, number> = { 0: 1, 1: 2, 2: 3, 112: 1, 115: 2, 119: 3 };
+
+const quoteId = (chunkId: string) => `q-${chunkId}`;
 
 export default function Home() {
   const t = useT();
-  const [activeTab, setActiveTab] = useState<NavTab>('WORKSPACE');
-  const [selectedDocId, setSelectedDocId] = useState('cuda_kernel');
-  const [documentName, setDocumentName] = useState('cuda_kernel.pdf');
-  const [activeCitation, setActiveCitation] = useState<number | null>(1);
-  const { settings, changeSettings } = useSearchSettings();
-  const { denseWeight, topK, rrfK, enableRerank } = settings;
-  const [currentPage, setCurrentPage] = useState(4);
-  const [totalPages, setTotalPages] = useState(18);
-  const [showAllBboxes, setShowAllBboxes] = useState(false);
-  const [zoomPercent, setZoomPercent] = useState(100);
+  const { language } = useLanguage();
+  const route = useRoute();
+  const reading = route.view === 'answer' || route.view === 'document';
 
-  const [pageChunks, setPageChunks] = useState<DocumentChunkDto[]>([]);
-  const [pageMetric, setPageMetric] = useState<PageMetricDto | null>(null);
-  const [selectedChunkId, setSelectedChunkId] = useState<string | null>(null);
-  const preferredChunkIdRef = useRef<string | null>(null);
-  const [cacheTelemetry, setCacheTelemetry] = useState<{
-    cacheHit: boolean;
-    lookupMs: number;
-    columnCount: number;
-  } | null>(null);
-  const [latencyMs, setLatencyMs] = useState(14);
-  const [mobilePane, setMobilePane] = useState<'sources' | 'chat' | 'canvas'>('chat');
-  const [isTabletDrawerOpen, setIsTabletDrawerOpen] = useState(false);
-
-  const [searchScope, setSearchScope] = useState<'corpus' | 'document'>('corpus');
-  const [selectedBlockTypes, setSelectedBlockTypes] = useState<string[]>([]);
-  const [searchResult, setSearchResult] = useState<HybridSearchResponseDto | null>(null);
-  const [isSearching, setIsSearching] = useState(false);
-  const [searchError, setSearchError] = useState<string | null>(null);
-  const [activeCandidateId, setActiveCandidateId] = useState<string | null>(null);
-  const [includedDocIds, setIncludedDocIds] = useState<string[]>([]);
-  const [summaries, setSummaries] = useState<DocumentSummaryDto[] | null>(null);
-  const chat = useGroundedChat(
-    searchResult,
-    includedDocIds.length > 0 ? includedDocIds : searchScope === 'document' ? [selectedDocId] : null
-  );
-  const lastSubmittedQueryRef = useRef<string | null>(null);
-  const searchSeqRef = useRef(0);
-  const searchAbortRef = useRef<AbortController | null>(null);
-  const reweightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const selectedDocIdRef = useRef(selectedDocId);
-  const currentPageRef = useRef(currentPage);
+  // Undefined until the server has said whether someone is signed in
+  const [authUser, setAuthUser] = useState<AuthUserSummary | null | undefined>(undefined);
+  const [isAuthOpen, setIsAuthOpen] = useState(false);
+  const library = useLibrary(authUser === undefined ? undefined : authUser?.id ?? null);
+  const { data: kept, ready: keptReady, change: keep } = library;
 
   useEffect(() => {
-    selectedDocIdRef.current = selectedDocId;
-    currentPageRef.current = currentPage;
+    fetch('/api/v1/auth/me', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { user?: AuthUserSummary | null } | null) => setAuthUser(data?.user ?? null))
+      .catch(() => setAuthUser(null));
+  }, []);
+
+  // --- The open document ---
+  const [selectedDocId, setSelectedDocId] = useState<string | null>(null);
+  const [documentName, setDocumentName] = useState<string | null>(null);
+  const [documentMissing, setDocumentMissing] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [activeCitation, setActiveCitation] = useState<number | null>(null);
+  const [showAllBboxes, setShowAllBboxes] = useState(false);
+  const [zoomPercent, setZoomPercent] = useState(100);
+  const [pageChunks, setPageChunks] = useState<DocumentChunkDto[]>([]);
+  const [pageMetric, setPageMetric] = useState<PageMetricDto | null>(null);
+  const [columnCount, setColumnCount] = useState(1);
+  const [selectedChunkId, setSelectedChunkId] = useState<string | null>(null);
+  const preferredChunkIdRef = useRef<string | null>(null);
+  const openSeqRef = useRef(0);
+  const shownRef = useRef({ docId: selectedDocId, page: currentPage });
+  shownRef.current = { docId: selectedDocId, page: currentPage };
+
+  // Below 1024px the page is not beside the answer: a citation opens a sheet, and the sheet opens the page
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [pageOpen, setPageOpen] = useState(false);
+
+  useEffect(() => {
+    if (selectedDocId === null) return;
+    let cancelled = false;
+    const show = (data: CoordinateCacheDto | null) => {
+      if (cancelled) return;
+      const chunks = data?.chunks ?? [];
+      setPageChunks(chunks);
+      setPageMetric(data?.pageMetrics?.find((m) => m.pageNumber === currentPage) ?? data?.pageMetrics?.[0] ?? null);
+      setColumnCount(data?.columnCount || 1);
+      const preferred = preferredChunkIdRef.current;
+      preferredChunkIdRef.current = null;
+      setSelectedChunkId(chunks.some((c) => c.id === preferred) ? preferred : null);
+    };
+    fetch(`/api/v1/documents/${selectedDocId}/coordinates?pageNumber=${currentPage}`, { cache: 'no-store' })
+      .then((res) => (res.ok ? (res.json() as Promise<CoordinateCacheDto>) : null))
+      .then(show, () => show(null));
+    return () => {
+      cancelled = true;
+    };
   }, [selectedDocId, currentPage]);
 
-  const fetchCoordinates = useCallback(async (docId: string, page: number) => {
-    try {
-      const res = await fetch(
-        `/api/v1/documents/${docId}/coordinates?pageNumber=${page}`,
-        { cache: 'no-store' }
-      );
-      if (res.ok) {
-        const data: CoordinateCacheDto = await res.json();
-        setPageChunks(data.chunks || []);
-        const metricForPage =
-          (data.pageMetrics ?? []).find((m) => m.pageNumber === page) ??
-          data.pageMetrics?.[0] ??
-          null;
-        setPageMetric(metricForPage);
-        setCacheTelemetry({
-          cacheHit: data.cacheHit,
-          lookupMs: data.lookupMs,
-          columnCount: data.columnCount || 1,
-        });
-        setLatencyMs(Math.max(1, Math.round(data.lookupMs)));
-
-        const preferred = preferredChunkIdRef.current;
-        if (preferred && data.chunks?.some((c) => c.id === preferred)) {
-          setSelectedChunkId(preferred);
-          preferredChunkIdRef.current = null;
-        } else if (data.chunks && data.chunks.length > 0) {
-          setSelectedChunkId(data.chunks[0].id);
-        } else {
-          setSelectedChunkId(null);
-        }
+  const showDocument = useCallback(
+    async (docId: string, page: number, passage: { chunkId: string; sample?: number } | null = null) => {
+      const seq = ++openSeqRef.current;
+      setActiveCitation(docId === SAMPLE_PAGE.documentId || passage?.sample ? passage?.sample ?? null : null);
+      if (docId === shownRef.current.docId && page === shownRef.current.page) {
+        setSelectedChunkId(passage?.chunkId ?? null);
+        setDocumentMissing(false);
+        return;
       }
+      let doc: Pick<UploadedDocumentDto, 'name' | 'totalPages'> | null = null;
+      try {
+        const res = await fetch(`/api/v1/documents/${docId}`, { cache: 'no-store' });
+        if (res.ok) doc = (await res.json()) as UploadedDocumentDto;
+      } catch {
+        // Treated as missing below
+      }
+      if (seq !== openSeqRef.current) return;
+      // The sample page is part of the app, so the example works even when the document was deleted
+      if (!doc && docId === SAMPLE_PAGE.documentId) doc = { name: SAMPLE_PAGE.documentName, totalPages: SAMPLE_PAGE.totalPages };
+      setDocumentMissing(doc === null);
+      if (!doc) {
+        setSelectedDocId(null);
+        setDocumentName(null);
+        return;
+      }
+      preferredChunkIdRef.current = passage?.chunkId ?? null;
+      setSelectedChunkId(null);
+      setDocumentName(doc.name);
+      setTotalPages(doc.totalPages || 1);
+      setSelectedDocId(docId);
+      setCurrentPage(page);
+    },
+    []
+  );
+
+  // --- Documents, uploads ---
+  const [documents, setDocuments] = useState<DocumentSummaryDto[] | null>(null);
+
+  const refreshDocuments = useCallback(async () => {
+    try {
+      const res = await fetch('/api/v1/documents/summary', { cache: 'no-store' });
+      if (res.ok) setDocuments((await res.json()) as DocumentSummaryDto[]);
     } catch {
-      setPageChunks([]);
-      setPageMetric(null);
-      setCacheTelemetry(null);
+      // The lists stay as they were
     }
   }, []);
 
-  const [tourRequest, setTourRequest] = useState(0);
-
   useEffect(() => {
-    if (shouldOfferTour()) setTourRequest((n) => n + 1);
-  }, []);
+    void refreshDocuments();
+  }, [route.view, refreshDocuments]);
 
-  const handleStartTour = () => {
-    setActiveTab('WORKSPACE');
-    setTourRequest((n) => n + 1);
+  const viewRef = useRef(route.view);
+  viewRef.current = route.view;
+  const uploader = useUploader(
+    useCallback(
+      (report: BatchIngestionResponse) => {
+        void refreshDocuments();
+        // One file from the home page is a file the reader wants to open
+        const [only] = report.results;
+        if (viewRef.current === 'home' && report.results.length === 1 && only.document) goTo(documentHref(only.document.id));
+      },
+      [refreshDocuments]
+    )
+  );
+  const { dismiss: dismissReport } = uploader;
+
+  // --- Search ---
+  const { settings, changeSettings } = useSearchSettings();
+  const { denseWeight, topK, rrfK, enableRerank } = settings;
+  const [scopeIds, setScopeIds] = useState<string[]>([]);
+  const [blockTypes, setBlockTypes] = useState<string[]>([]);
+  const [searchResult, setSearchResult] = useState<HybridSearchResponseDto | null>(null);
+  const [pendingQuestion, setPendingQuestion] = useState<string | null>(null);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const [activeCandidateId, setActiveCandidateId] = useState<string | null>(null);
+  const chat = useGroundedChat(searchResult, scopeIds.length > 0 ? scopeIds : null);
+  const { open: openChat } = chat;
+  const lastQuestionRef = useRef<string | null>(null);
+  const searchSeqRef = useRef(0);
+  const searchAbortRef = useRef<AbortController | null>(null);
+  const reweightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showSource = useCallback(
+    (cand: SearchCandidateDto) => {
+      setActiveCandidateId(cand.chunk.id);
+      const page = Math.max(1, cand.chunk.pageNumber || 1);
+      const onSample = cand.documentName === SAMPLE_PAGE.documentName && page === SAMPLE_PAGE.page;
+      void showDocument(cand.chunk.documentId, page, {
+        chunkId: cand.chunk.id,
+        sample: onSample ? SAMPLE_CITATIONS[cand.chunk.chunkIndex] : undefined,
+      });
+    },
+    [showDocument]
+  );
+
+  const handleSelectCandidate = (cand: SearchCandidateDto) => {
+    showSource(cand);
+    setSheetOpen(true);
   };
 
-  // Runs after the Workspace has rendered, so every step finds its panel
+  const search = useCallback(
+    async (
+      question: string,
+      options: { denseWeight: number; topK: number; rrfK: number; enableRerank: boolean; documentIds: string[]; blockTypes: string[] },
+      isNewQuestion: boolean
+    ) => {
+      const seq = ++searchSeqRef.current;
+      searchAbortRef.current?.abort();
+      const controller = new AbortController();
+      searchAbortRef.current = controller;
+      setSearchError(null);
+      if (isNewQuestion) setPendingQuestion(question);
+      try {
+        const res = await fetch('/api/v1/hybridsearch', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            query: question,
+            denseWeight: options.denseWeight,
+            topK: options.topK,
+            rrfK: options.rrfK,
+            documentIds: options.documentIds.length > 0 ? options.documentIds : null,
+            blockTypes: options.blockTypes.length > 0 ? options.blockTypes : null,
+            enableRerank: options.enableRerank,
+          }),
+          signal: controller.signal,
+          cache: 'no-store',
+        });
+        if (!res.ok) throw new Error(String(res.status));
+        const data = (await res.json()) as HybridSearchResponseDto;
+        if (seq !== searchSeqRef.current) return;
+        setSearchResult(data);
+        const first = data.candidates.find((c) => c.chunk.id === data.sourceChunkIds?.[0]) ?? data.candidates[0];
+        if (!first) setActiveCandidateId(null);
+        else if (isNewQuestion) showSource(first);
+      } catch (err: unknown) {
+        if (seq !== searchSeqRef.current || (err instanceof Error && err.name === 'AbortError')) return;
+        // The HTTP status only; the message around it is translated where it is shown
+        setSearchError(err instanceof Error && /^\d+$/.test(err.message) ? err.message : '');
+      } finally {
+        if (seq === searchSeqRef.current) setPendingQuestion(null);
+      }
+    },
+    [showSource]
+  );
+
+  const cancelReweight = () => {
+    if (reweightTimerRef.current) clearTimeout(reweightTimerRef.current);
+    reweightTimerRef.current = null;
+  };
+
+  const searchOptions = { denseWeight, topK, rrfK, enableRerank, documentIds: scopeIds, blockTypes };
+  const optionsKey = JSON.stringify(searchOptions);
+
+  // Changing a search setting or the scope answers the open question again
+  useEffect(() => {
+    if (!lastQuestionRef.current || viewRef.current !== 'answer') return;
+    cancelReweight();
+    reweightTimerRef.current = setTimeout(() => {
+      reweightTimerRef.current = null;
+      if (lastQuestionRef.current) void search(lastQuestionRef.current, JSON.parse(optionsKey), false);
+    }, 180);
+    return cancelReweight;
+  }, [optionsKey, search]);
+
+  // --- Conversations ---
+  const conversationIdRef = useRef<string | null>(null);
+
+  const clearConversation = useCallback(
+    (turns?: ChatTurn[]) => {
+      cancelReweight();
+      searchSeqRef.current++;
+      searchAbortRef.current?.abort();
+      lastQuestionRef.current = null;
+      setPendingQuestion(null);
+      setSearchResult(null);
+      setSearchError(null);
+      setActiveCandidateId(null);
+      setSheetOpen(false);
+      setPageOpen(false);
+      openChat(turns);
+    },
+    [openChat]
+  );
+
+  const ask = (question: string) => {
+    cancelReweight();
+    setSheetOpen(false);
+    setPageOpen(false);
+    if (route.view !== 'answer' || route.id === EXAMPLE_ID) {
+      const id = newId();
+      clearConversation();
+      conversationIdRef.current = id;
+      goTo(answerHref(id));
+    }
+    lastQuestionRef.current = question;
+    void search(question, searchOptions, true);
+  };
+
+  const keptRef = useRef(kept);
+  keptRef.current = kept;
+
+  // The address decides what is open, so Back, a reload and a link all lead to the same place
+  const openedRef = useRef('');
+  useEffect(() => {
+    if (route.view === 'answer') {
+      const example = route.id === EXAMPLE_ID;
+      const key = example ? `${route.id}-${language}` : route.id;
+      if (key === openedRef.current || (route.id === conversationIdRef.current && !example)) return;
+      if (!example && !keptReady) return;
+      const found = example ? { scope: [], turns: [exampleTurn(t)] } : keptRef.current.conversations.find((c) => c.id === route.id);
+      if (!found) {
+        replaceWith('');
+        return;
+      }
+      openedRef.current = key;
+      conversationIdRef.current = route.id;
+      clearConversation(found.turns.map((turn) => ({ ...turn, sources: turn.sources.map((cand) => ({ cand, index: -1 })) })));
+      setScopeIds(found.scope);
+      const last = found.turns[found.turns.length - 1];
+      if (last.sources[0]) showSource(last.sources[0]);
+      return;
+    }
+    openedRef.current = '';
+    if (route.view === 'document') {
+      conversationIdRef.current = null;
+      clearConversation();
+      setScopeIds([route.id]);
+      // On a phone the page is what was asked for, so it opens over the question box
+      setPageOpen(true);
+      void showDocument(route.id, route.page, route.chunkId ? { chunkId: route.chunkId, sample: sampleNumber(route.chunkId) } : null);
+    }
+  }, [route, keptReady, language, t, clearConversation, showSource, showDocument]);
+
+  // An answer is kept as soon as its question is asked, and again when it is finished
+  const { current, turns: pastTurns } = chat;
+  useEffect(() => {
+    const id = conversationIdRef.current;
+    if (!id || id === EXAMPLE_ID || !current || !keptReady || current.status === 'streaming') return;
+    const turns = [...pastTurns, current].map(({ question, answer, model, sources }) => ({
+      question,
+      answer,
+      model,
+      sources: sources.map((s) => slimSource(s.cand)),
+    }));
+    const before = keptRef.current.conversations.find((c) => c.id === id);
+    const same = (a: typeof turns, b: typeof turns) =>
+      JSON.stringify(a.map((x) => [x.question, x.answer])) === JSON.stringify(b.map((x) => [x.question, x.answer]));
+    // Opening an old conversation must not date it today, and a failed retry must not lose the answer it replaces
+    if (before && (same(before.turns, turns) || (!current.answer.trim() && before.turns.length >= turns.length))) return;
+    keep({ type: 'putConversation', item: { id, updatedAt: new Date().toISOString(), scope: scopeIds, turns } });
+  }, [current, pastTurns, keptReady, keep, scopeIds]);
+
+  // --- Quotes ---
+  const [quoteDraft, setQuoteDraft] = useState<SavedQuote | null>(null);
+  const isSaved = (chunkId: string) => kept.quotes.some((q) => q.id === quoteId(chunkId));
+
+  const draftQuote = (passage: Passage & { documentId: string; documentName: string; page: number }) =>
+    setQuoteDraft(
+      kept.quotes.find((q) => q.id === quoteId(passage.chunkId)) ?? {
+        id: quoteId(passage.chunkId),
+        savedAt: new Date().toISOString(),
+        note: '',
+        ...passage,
+      }
+    );
+
+  const answerQuoteId = conversationIdRef.current ? `a-${conversationIdRef.current}-${pastTurns.length}` : null;
+  const toggleAnswerSaved = () => {
+    const source = current?.sources[0]?.cand;
+    if (!answerQuoteId || !conversationIdRef.current || !current || !source) return;
+    if (kept.quotes.some((q) => q.id === answerQuoteId)) {
+      keep({ type: 'remove', from: 'quotes', id: answerQuoteId });
+      return;
+    }
+    keep({
+      type: 'putQuote',
+      item: {
+        id: answerQuoteId,
+        savedAt: new Date().toISOString(),
+        text: `${current.question}\n\n${current.answer.trim()}`,
+        note: '',
+        documentId: source.chunk.documentId,
+        documentName: source.documentName,
+        page: source.chunk.pageNumber,
+        chunkId: source.chunk.id,
+        conversationId: conversationIdRef.current,
+      },
+    });
+  };
+
+  // --- Other actions ---
+  const handleLogout = async () => {
+    await fetch('/api/v1/auth/logout', { method: 'POST' }).catch(() => undefined);
+    // The conversation belongs to the account that has just been left
+    conversationIdRef.current = null;
+    clearConversation();
+    setScopeIds([]);
+    setAuthUser(null);
+    goTo('');
+  };
+
+  const handleDocumentsDeleted = (docIds: string[]) => {
+    setScopeIds((ids) => ids.filter((id) => !docIds.includes(id)));
+    for (const folder of kept.folders) {
+      if (folder.documentIds.some((id) => docIds.includes(id))) {
+        keep({ type: 'putFolder', item: { ...folder, documentIds: folder.documentIds.filter((id) => !docIds.includes(id)) } });
+      }
+    }
+    if (selectedDocId && docIds.includes(selectedDocId)) {
+      setSelectedDocId(null);
+      setDocumentName(null);
+    }
+    void refreshDocuments();
+  };
+
+  const askInDocuments = (docIds: string[]) => {
+    setScopeIds(docIds);
+    goTo('');
+  };
+
+  const [tourRequest, setTourRequest] = useState(0);
+  const handleShowExample = () => {
+    goTo(answerHref(EXAMPLE_ID));
+    if (window.matchMedia(TOUR_MEDIA).matches) setTourRequest((n) => n + 1);
+  };
   useEffect(() => {
     if (tourRequest === 0) return;
     let cancelled = false;
     let destroy: (() => void) | undefined;
+    // Runs after the example has rendered, so every step finds its panel
     const timer = setTimeout(async () => {
       const stop = await startOnboardingTour(t);
       if (cancelled) stop();
@@ -138,466 +444,179 @@ export default function Home() {
     };
   }, [tourRequest, t]);
 
-  const refreshSummaries = useCallback(async () => {
-    try {
-      const res = await fetch('/api/v1/documents/summary', { cache: 'no-store' });
-      if (res.ok) setSummaries(await res.json());
-    } catch {
-      // The header shows "-" until the corpus can be read
-    }
-  }, []);
+  const handleZoomChange = useCallback((delta: number) => setZoomPercent((z) => Math.min(Math.max(z + delta, 60), 200)), []);
+  const handleZoomReset = useCallback(() => setZoomPercent(100), []);
 
-  // Uploads happen on other screens, so the totals are re-read on every tab change
+  const mainRef = useRef<HTMLElement>(null);
   useEffect(() => {
-    refreshSummaries();
-  }, [activeTab, selectedDocId, refreshSummaries]);
+    mainRef.current?.scrollTo(0, 0);
+    if (route.view !== 'home') dismissReport();
+  }, [route.view, dismissReport]);
 
-  useEffect(() => {
-    fetchCoordinates(selectedDocId, currentPage);
-  }, [selectedDocId, currentPage, fetchCoordinates]);
-
-  // Sənəd seçildikdə məlumatları və koordinat keşini dinamik yenilə
-  const handleSelectDoc = async (docId: string, preferredPage?: number, preservePreferredChunk = false) => {
-    if (!preservePreferredChunk) {
-      preferredChunkIdRef.current = null;
-      setActiveCitation(null);
-    }
-    setMobilePane('canvas');
-    setIsTabletDrawerOpen(false);
-    try {
-      const res = await fetch(`/api/v1/documents/${docId}`, { cache: 'no-store' });
-      if (res.ok) {
-        const doc = await res.json();
-        const name = doc.name || documentName;
-        const targetPage =
-          preferredPage ?? (name === 'cuda_kernel.pdf' ? 4 : 1);
-        setDocumentName(name);
-        setTotalPages(doc.totalPages || 1);
-        setSelectedDocId(docId);
-        setCurrentPage(targetPage);
-        if (!preservePreferredChunk && name === 'cuda_kernel.pdf' && targetPage === 4) {
-          setActiveCitation(1);
-        }
-        return;
-      }
-    } catch {
-      // Fallback for mock id
-    }
-    setSelectedDocId(docId);
-    setCurrentPage(preferredPage ?? 1);
-  };
-
-  const handleJumpToCandidate = async (candidate: SearchCandidateDto, index: number) => {
-    setActiveCandidateId(candidate.chunk.id);
-    setMobilePane('canvas');
-    preferredChunkIdRef.current = candidate.chunk.id;
-
-    const targetDocId = candidate.chunk.documentId;
-    const targetPage = Math.max(1, candidate.chunk.pageNumber || 1);
-
-    if (candidate.documentName === 'cuda_kernel.pdf' && targetPage === 4) {
-      const citIdx =
-        candidate.chunk.chunkIndex === 112
-          ? 1
-          : candidate.chunk.chunkIndex === 115
-          ? 2
-          : candidate.chunk.chunkIndex === 119
-          ? 3
-          : (index % 3) + 1;
-      setActiveCitation(citIdx);
-    } else {
-      setActiveCitation(null);
-    }
-
-    if (targetDocId === selectedDocIdRef.current && targetPage === currentPageRef.current) {
-      setSelectedChunkId(candidate.chunk.id);
-      preferredChunkIdRef.current = null;
-      return;
-    }
-
-    await handleSelectDoc(targetDocId, targetPage, true);
-  };
-
-  const handleJumpToCandidateRef = useRef(handleJumpToCandidate);
-  handleJumpToCandidateRef.current = handleJumpToCandidate;
-
-  const executeHybridSearch = useCallback(
-    async (
-      query: string,
-      weights: {
-        denseWeight: number;
-        topK: number;
-        rrfK: number;
-        scope: 'corpus' | 'document';
-        docId: string;
-        documentIds: string[];
-        blockTypes: string[];
-        enableRerank: boolean;
-      },
-      jumpToFirst: boolean
-    ) => {
-      const trimmed = query.trim();
-      if (!trimmed) return;
-
-      const seq = ++searchSeqRef.current;
-      searchAbortRef.current?.abort();
-      const controller = new AbortController();
-      searchAbortRef.current = controller;
-
-      setIsSearching(true);
-      setSearchError(null);
-      try {
-        const res = await fetch('/api/v1/hybridsearch', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            query: trimmed,
-            denseWeight: weights.denseWeight,
-            topK: weights.topK,
-            rrfK: weights.rrfK,
-            documentId: weights.scope === 'document' && weights.docId !== 'cuda_kernel'
-              ? weights.docId
-              : null,
-            documentIds: weights.documentIds.length > 0 ? weights.documentIds : null,
-            blockTypes: weights.blockTypes.length > 0 ? weights.blockTypes : null,
-            enableRerank: weights.enableRerank,
-          }),
-          signal: controller.signal,
-          cache: 'no-store',
-        });
-
-        if (!res.ok) {
-          throw new Error(`${res.status}`);
-        }
-
-        const data: HybridSearchResponseDto = await res.json();
-        if (seq !== searchSeqRef.current) return;
-
-        setSearchResult(data);
-        setLatencyMs(Math.max(1, Math.round(data.lookupMs)));
-
-        if (jumpToFirst && data.candidates.length > 0) {
-          const firstSource = Math.max(
-            0,
-            data.candidates.findIndex((c) => c.chunk.id === data.sourceChunkIds?.[0])
-          );
-          await handleJumpToCandidateRef.current(data.candidates[firstSource], firstSource);
-        } else if (data.candidates.length === 0) {
-          setActiveCandidateId(null);
-        }
-      } catch (err: unknown) {
-        if (err instanceof Error && err.name === 'AbortError') return;
-        if (seq !== searchSeqRef.current) return;
-        // The HTTP status only; the message around it is translated where it is shown
-        setSearchError(err instanceof Error ? err.message : '');
-      } finally {
-        if (seq === searchSeqRef.current) {
-          setIsSearching(false);
-        }
-      }
-    },
-    []
+  // A document that has been deleted cannot limit a question
+  const knownScope = useMemo(
+    () => (documents ? scopeIds.filter((id) => documents.some((d) => d.id === id)) : scopeIds),
+    [documents, scopeIds]
   );
-
-  const clearPendingReweightTimer = () => {
-    if (reweightTimerRef.current) {
-      clearTimeout(reweightTimerRef.current);
-      reweightTimerRef.current = null;
-    }
+  const scope: ScopeProps = {
+    documents: documents ?? [],
+    folders: kept.folders,
+    scopeIds: knownScope,
+    onScopeChange: setScopeIds,
+    openDocumentId: reading ? selectedDocId : null,
   };
-
-  const handleSubmitQuery = async (query: string) => {
-    clearPendingReweightTimer();
-    lastSubmittedQueryRef.current = query;
-    await executeHybridSearch(
-      query,
-      {
-        denseWeight,
-        topK,
-        rrfK,
-        scope: searchScope,
-        docId: selectedDocId,
-        documentIds: includedDocIds,
-        blockTypes: selectedBlockTypes,
-        enableRerank,
-      },
-      true
-    );
-  };
-
-  // Scope changes re-trigger search only when narrowed to THIS DOC
-  const scopedDocKey = searchScope === 'document' ? selectedDocId : null;
-  const blockTypesKey = selectedBlockTypes.join(',');
-  const includedKey = includedDocIds.join(',');
-
-  // Live re-score open hybrid query when slider, Top-k, block filter, reranker, or scope changes
-  useEffect(() => {
-    if (!lastSubmittedQueryRef.current) return;
-    clearPendingReweightTimer();
-    reweightTimerRef.current = setTimeout(() => {
-      reweightTimerRef.current = null;
-      const latestQuery = lastSubmittedQueryRef.current;
-      if (!latestQuery) return;
-      executeHybridSearch(
-        latestQuery,
-        {
-          denseWeight,
-          topK,
-          rrfK,
-          scope: searchScope,
-          docId: scopedDocKey ?? 'cuda_kernel',
-          documentIds: includedKey ? includedKey.split(',') : [],
-          blockTypes: blockTypesKey ? blockTypesKey.split(',') : [],
-          enableRerank,
-        },
-        false
-      );
-    }, 180);
-    return clearPendingReweightTimer;
-  }, [denseWeight, topK, rrfK, searchScope, scopedDocKey, blockTypesKey, includedKey, enableRerank, executeHybridSearch]);
-
-  const handleClearSession = () => {
-    clearPendingReweightTimer();
-    searchSeqRef.current++;
-    searchAbortRef.current?.abort();
-    lastSubmittedQueryRef.current = null;
-    setIsSearching(false);
-    setSearchResult(null);
-    setSearchError(null);
-    setActiveCandidateId(null);
-    setActiveCitation(null);
-  };
-
-  const handleCitationClick = (citationIndex: number) => {
-    setActiveCitation(citationIndex);
-    setMobilePane('canvas');
-  };
-
-  const handlePageChange = (newPage: number) => {
-    if (newPage >= 1 && newPage <= totalPages) {
-      setCurrentPage(newPage);
-      setActiveCitation(null);
-    }
-  };
-
-  const handleZoomChange = useCallback((delta: number) => {
-    setZoomPercent((prev) => Math.min(Math.max(prev + delta, 60), 200));
-  }, []);
-
-  const handleZoomReset = useCallback(() => {
-    setZoomPercent(100);
-  }, []);
-
-  const handleSearchFromCorpus = (docIds: string[]) => {
-    setIncludedDocIds(docIds);
-    setActiveTab('WORKSPACE');
-    setMobilePane('chat');
-  };
-
-  // Answers and highlights may quote a deleted document, so the session starts over
-  const handleDocumentsDeleted = (docIds: string[]) => {
-    setIncludedDocIds((ids) => ids.filter((id) => !docIds.includes(id)));
-    handleClearSession();
-    if (docIds.includes(selectedDocId)) {
-      setSelectedDocId('cuda_kernel');
-      setDocumentName('cuda_kernel.pdf');
-      setCurrentPage(4);
-      setTotalPages(18);
-    }
-    refreshSummaries();
-  };
-
-  const handleInspectFromCorpus = (docId: string, pageNumber = 1) => {
-    setActiveTab('WORKSPACE');
-    handleSelectDoc(docId, pageNumber);
-  };
+  const activeSource = current?.sources.find((s) => s.cand.chunk.id === activeCandidateId)?.cand ?? null;
 
   return (
-    <div className="flex flex-col h-[100dvh] w-full max-w-[100vw] overflow-hidden bg-obsidian text-textPrimary">
-      {/* 1. Ümumi Yuxarı Header (App Chrome) */}
-      <AppChrome
-        activeTab={activeTab}
-        onTabChange={setActiveTab}
-        chunksCount={summaries?.reduce((sum, d) => sum + d.chunkCount, 0) ?? null}
-        documentsCount={summaries?.length ?? null}
-        latencyMs={latencyMs}
-        onStartTour={handleStartTour}
-      />
+    <div className="flex flex-col h-[100dvh] w-full max-w-[100vw] overflow-hidden bg-obsidian text-textPrimary text-[15px] leading-[1.55]">
+      <AppChrome view={route.view} authUser={authUser ?? null} onOpenAuth={() => setIsAuthOpen(true)} onLogout={handleLogout} />
 
-      {/* 2. Əsas Dinamik Ekran */}
-      <main className="flex-1 relative overflow-hidden flex flex-col">
-        {/* VIEW 1: WORKSPACE (Swiss 3-Pane Split Screen + Responsive Mobile/Tablet) */}
-        {activeTab === 'WORKSPACE' && (
-          <div className="flex-1 flex flex-col overflow-hidden w-full h-full">
-            {/* Mobil Görünüş (< md): 3 Panel Keçid Zolağı */}
-            <div className="md:hidden border-b border-panelBorder bg-panel px-2.5 py-1.5 flex items-center justify-between gap-2 shrink-0 font-mono text-[11px]">
-              <div className="flex items-center gap-1 flex-1 bg-obsidian p-0.5 border border-panelBorder rounded-[2px]">
-                <button
-                  type="button"
-                  data-testid="mobile-pane-sources"
-                  aria-pressed={mobilePane === 'sources'}
-                  onClick={() => setMobilePane('sources')}
-                  className={`flex-1 py-1 px-2 rounded-[1px] flex items-center justify-center gap-1 transition ${
-                    mobilePane === 'sources'
-                      ? 'bg-[#1c2029] text-textPrimary border border-panelBorder font-medium'
-                      : 'text-zinc-400 hover:text-textPrimary'
-                  }`}
-                >
-                  <Folder className="w-3 h-3 shrink-0" />
-                  <span>{t('page.sources')}</span>
-                </button>
-                <button
-                  type="button"
-                  data-testid="mobile-pane-chat"
-                  aria-pressed={mobilePane === 'chat'}
-                  onClick={() => setMobilePane('chat')}
-                  className={`flex-1 py-1 px-2 rounded-[1px] flex items-center justify-center gap-1 transition ${
-                    mobilePane === 'chat'
-                      ? 'bg-[#1c2029] text-textPrimary border border-panelBorder font-medium'
-                      : 'text-zinc-400 hover:text-textPrimary'
-                  }`}
-                >
-                  <MessageSquare className="w-3 h-3 shrink-0" />
-                  <span>{t('page.chat')}</span>
-                </button>
-                <button
-                  type="button"
-                  data-testid="mobile-pane-canvas"
-                  aria-pressed={mobilePane === 'canvas'}
-                  onClick={() => setMobilePane('canvas')}
-                  className={`flex-1 py-1 px-2 rounded-[1px] flex items-center justify-center gap-1 transition ${
-                    mobilePane === 'canvas'
-                      ? 'bg-[#1c2029] text-textPrimary border border-panelBorder font-medium'
-                      : 'text-zinc-400 hover:text-textPrimary'
-                  }`}
-                >
-                  <FileText className="w-3 h-3 shrink-0" />
-                  <span>{t('page.paper')}</span>
-                </button>
-              </div>
-              <span
-                className="text-[10px] text-zinc-400 truncate max-w-[96px] shrink-0"
-                title={documentName}
-              >
-                {documentName}
-              </span>
-            </div>
+      {library.notSaved && (
+        <p role="alert" data-testid="not-saved" className="shrink-0 px-4 py-2.5 text-center text-[14px] bg-paper text-[#18181B]">
+          {t(authUser ? 'library.not_saved_account' : 'library.not_saved_browser')}
+        </p>
+      )}
 
-            {/* Planşet Görünüşü (md..xl): Sources Drawer Zolağı */}
-            <div className="hidden md:flex xl:hidden border-b border-panelBorder bg-panel px-3 py-1 items-center justify-between gap-2 shrink-0 font-mono text-[11px]">
-              <button
-                type="button"
-                data-testid="tablet-sources-toggle"
-                onClick={() => setIsTabletDrawerOpen(true)}
-                className="px-2 py-0.5 bg-obsidian border border-panelBorder rounded-[2px] text-zinc-300 hover:text-textPrimary hover:border-zinc-500 flex items-center gap-1.5 transition"
-              >
-                <PanelLeftOpen className="w-3.5 h-3.5 text-accent" />
-                <span>{t('page.sources')}</span>
-              </button>
-              <span className="text-zinc-400 truncate">
-                {t('page.active')}{' '}<span className="text-textPrimary">{documentName}</span> • {t('canvas.p')}{' '}
-                {currentPage}/{totalPages}
-              </span>
-            </div>
-
-            <div className="flex-1 flex flex-row overflow-hidden w-full h-full relative">
-              {isTabletDrawerOpen && (
-                <div
-                  className="hidden md:block xl:hidden fixed inset-0 bg-black/60 z-40"
-                  onClick={() => setIsTabletDrawerOpen(false)}
-                />
-              )}
-
-              {/* Sol Panel: Sənədlər və Axtarış Nəzarəti (Desktop 260px, Planşet Drawer, Mobil Tab) */}
-              <DocumentSidebar
-                selectedDocId={selectedDocId}
-                onSelectDoc={handleSelectDoc}
-                includedDocIds={includedDocIds}
-                onIncludedDocIdsChange={setIncludedDocIds}
-                denseWeight={denseWeight}
-                onDenseWeightChange={(value) => changeSettings({ denseWeight: value })}
-                topK={topK}
-                onTopKChange={(value) => changeSettings({ topK: value })}
-                rrfK={rrfK}
-                selectedBlockTypes={selectedBlockTypes}
-                onBlockTypesChange={setSelectedBlockTypes}
-                enableRerank={enableRerank}
-                onEnableRerankChange={(value) => changeSettings({ enableRerank: value })}
-                onCloseDrawer={() => setIsTabletDrawerOpen(false)}
-                className={
-                  isTabletDrawerOpen
-                    ? 'flex fixed inset-y-0 left-0 z-50 w-[280px] xl:static xl:w-[260px] xl:z-auto shadow-2xl xl:shadow-none'
-                    : `${mobilePane === 'sources' ? 'flex w-full' : 'hidden'} md:hidden xl:flex xl:w-[260px]`
-                }
-              />
-
-              {/* Orta Panel: Tədqiqat Çat və Retrieval Trace */}
-              <ResearchStream
-                activeCitation={activeCitation}
-                onCitationClick={handleCitationClick}
-                onClearSession={handleClearSession}
-                onSubmitQuery={handleSubmitQuery}
-                searchResult={searchResult}
-                isSearching={isSearching}
-                searchError={searchError}
-                searchScope={searchScope}
-                onSearchScopeChange={setSearchScope}
-                includedCount={includedDocIds.length}
-                onClearIncluded={() => setIncludedDocIds([])}
-                activeDocumentName={documentName}
-                denseWeight={denseWeight}
-                topK={topK}
-                rrfK={rrfK}
-                activeCandidateId={activeCandidateId}
-                chat={chat}
-                onSelectCandidate={handleJumpToCandidate}
-                className={mobilePane === 'chat' ? 'flex' : 'hidden md:flex'}
-              />
-
-              {/* Sağ Panel: Kağız Sənəd Evidence Canvas (#F8F7F4) */}
-              <EvidenceCanvas
-                documentName={documentName}
-                currentPage={currentPage}
-                totalPages={totalPages}
-                onPageChange={handlePageChange}
-                activeCitation={activeCitation}
-                showAllBboxes={showAllBboxes}
-                onToggleAllBboxes={() => setShowAllBboxes(!showAllBboxes)}
-                zoomPercent={zoomPercent}
-                onZoomChange={handleZoomChange}
-                onZoomReset={handleZoomReset}
-                pageChunks={pageChunks}
-                pageMetric={pageMetric}
-                cacheTelemetry={cacheTelemetry}
-                selectedChunkId={selectedChunkId}
-                onSelectChunk={setSelectedChunkId}
-                queryHitTerms={
-                  searchResult
-                    ? searchResult.candidates.find((c) => c.chunk.id === activeCandidateId)?.matchedTerms ??
-                      (searchResult.query.toLowerCase().match(/[a-z0-9]{2,}/g) ?? [])
-                    : []
-                }
-                className={mobilePane === 'canvas' ? 'flex' : 'hidden md:flex'}
-              />
-            </div>
+      {reading ? (
+        <main className="flex-1 min-h-0 relative flex flex-col">
+          <div className="flex-1 min-h-0 flex">
+            <ResearchStream
+              chat={chat}
+              searchResult={searchResult}
+              pendingQuestion={pendingQuestion}
+              searchError={searchError}
+              scope={scope}
+              settings={settings}
+              onSettingsChange={changeSettings}
+              blockTypes={blockTypes}
+              onBlockTypesChange={setBlockTypes}
+              activeCandidateId={activeCandidateId}
+              onSelectCandidate={handleSelectCandidate}
+              onAsk={ask}
+              onRetry={() => (searchResult ? chat.retry() : current && ask(current.question))}
+              answerSaved={kept.quotes.some((q) => q.id === answerQuoteId)}
+              onToggleSaved={toggleAnswerSaved}
+              documentName={documentName}
+              sheetOpen={sheetOpen && activeSource !== null}
+            />
+            <EvidenceCanvas
+              documentName={documentName}
+              missing={documentMissing}
+              currentPage={currentPage}
+              totalPages={totalPages}
+              onPageChange={(page) => {
+                if (page < 1 || page > totalPages) return;
+                setCurrentPage(page);
+                setActiveCitation(null);
+              }}
+              activeCitation={activeCitation}
+              showAllBboxes={showAllBboxes}
+              onToggleAllBboxes={() => setShowAllBboxes(!showAllBboxes)}
+              zoomPercent={zoomPercent}
+              onZoomChange={handleZoomChange}
+              onZoomReset={handleZoomReset}
+              pageChunks={pageChunks}
+              pageMetric={pageMetric}
+              columnCount={columnCount}
+              selectedChunkId={selectedChunkId}
+              onSelectChunk={setSelectedChunkId}
+              queryHitTerms={searchResult?.candidates.find((c) => c.chunk.id === selectedChunkId)?.matchedTerms ?? []}
+              onAskAbout={({ text }) => {
+                const short = text.length > 320 ? `${text.slice(0, 320).trimEnd()}...` : text;
+                ask(t('canvas.explain_question', { text: short }));
+              }}
+              onSaveQuote={(passage) =>
+                selectedDocId && documentName && draftQuote({ ...passage, documentId: selectedDocId, documentName, page: currentPage })
+              }
+              isSaved={isSaved}
+              onClose={() => setPageOpen(false)}
+              open={pageOpen}
+              className={`${pageOpen ? 'flex absolute inset-0 z-20' : 'hidden'} lg:flex lg:static lg:flex-1 lg:basis-1/2 lg:border-l border-panelBorder`}
+            />
           </div>
-        )}
+          {sheetOpen && activeSource && !pageOpen && (
+            <SourceSheet
+              source={activeSource}
+              onClose={() => setSheetOpen(false)}
+              onOpenPage={() => setPageOpen(true)}
+              onSaveQuote={() =>
+                draftQuote({
+                  text: activeSource.chunk.content,
+                  chunkId: activeSource.chunk.id,
+                  documentId: activeSource.chunk.documentId,
+                  documentName: activeSource.documentName,
+                  page: activeSource.chunk.pageNumber,
+                })
+              }
+              saved={isSaved(activeSource.chunk.id)}
+            />
+          )}
+        </main>
+      ) : (
+        <main ref={mainRef} className="flex-1 min-h-0 overflow-y-auto flex flex-col">
+          <div className="flex-1 shrink-0">
+            {route.view === 'home' && (
+              <HomeView
+                scope={scope}
+                onAsk={ask}
+                uploader={uploader}
+                conversations={kept.conversations}
+                documents={documents}
+                onShowExample={handleShowExample}
+              />
+            )}
+            {route.view === 'library' && (
+              <CorpusView
+                documents={documents}
+                folders={kept.folders}
+                uploader={uploader}
+                onPutFolder={(item) => keep({ type: 'putFolder', item })}
+                onRemoveFolder={(id) => keep({ type: 'remove', from: 'folders', id })}
+                onAskInDocuments={askInDocuments}
+                onDocumentsChanged={refreshDocuments}
+                onDocumentsDeleted={handleDocumentsDeleted}
+              />
+            )}
+            {route.view === 'history' && (
+              <HistoryView
+                data={kept}
+                ready={keptReady}
+                signedIn={Boolean(authUser)}
+                onEditQuote={setQuoteDraft}
+                onRemove={(from, id) => keep({ type: 'remove', from, id })}
+              />
+            )}
+            {route.view === 'benchmarks' && <EvalsView />}
+            {route.view === 'settings' && <ConfigView settings={settings} onChange={changeSettings} chat={chat} />}
+          </div>
+          <SiteFooter onStartTour={handleShowExample} />
+        </main>
+      )}
 
-        {/* VIEW 2: CORPUS & CHUNK COORDINATE INSPECTOR */}
-        {activeTab === 'CORPUS' && (
-          <CorpusView
-            onInspectInWorkspace={handleInspectFromCorpus}
-            onSearchDocuments={handleSearchFromCorpus}
-            onDocumentsDeleted={handleDocumentsDeleted}
-          />
-        )}
-
-        {/* VIEW 3: GROUNDING BENCHMARKS & EVALS */}
-        {activeTab === 'EVALS' && <EvalsView />}
-
-        {/* VIEW 4: SYSTEM CONFIGURATION & HYPERPARAMETERS */}
-        {activeTab === 'CONFIG' && <ConfigView settings={settings} onChange={changeSettings} chat={chat} />}
-      </main>
+      {quoteDraft && (
+        <QuoteDialog
+          quote={quoteDraft}
+          onSave={(item) => {
+            keep({ type: 'putQuote', item });
+            setQuoteDraft(null);
+          }}
+          onClose={() => setQuoteDraft(null)}
+        />
+      )}
+      {isAuthOpen && (
+        <AuthModal
+          onClose={() => setIsAuthOpen(false)}
+          onAuthenticated={(user) => {
+            setAuthUser(user);
+            setIsAuthOpen(false);
+          }}
+        />
+      )}
     </div>
   );
 }
+
+const sampleNumber = (chunkId: string) => {
+  const n = chunkId.match(/^cuda_kernel-chunk-(\d)$/)?.[1];
+  return n === undefined ? undefined : SAMPLE_CITATIONS[Number(n)];
+};

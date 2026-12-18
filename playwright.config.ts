@@ -1,5 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 
+// On Windows "localhost" can reach a development server while the Docker package listens on 127.0.0.1
+const baseURL = process.env.APP_URL || 'http://localhost:3000';
+
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
@@ -8,13 +11,8 @@ export default defineConfig({
   workers: 1,
   reporter: 'list',
   use: {
-    baseURL: 'http://localhost:3000',
+    baseURL,
     trace: 'on-first-retry',
-    // The onboarding tour opens on a first visit; tests start as a returning visitor
-    storageState: {
-      cookies: [],
-      origins: [{ origin: 'http://localhost:3000', localStorage: [{ name: 'veritas.tour.seen', value: '1' }] }],
-    },
   },
   projects: [
     {
@@ -24,7 +22,7 @@ export default defineConfig({
   ],
   webServer: {
     command: 'npm run start',
-    url: 'http://localhost:3000',
+    url: baseURL,
     reuseExistingServer: !process.env.CI,
     timeout: 60000,
   },

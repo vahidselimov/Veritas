@@ -1,14 +1,9 @@
-/** The four-step first-visit tour: corpus, question, citation, proof on the page. */
+/** The four-step tour on the example answer: where to search, question, citation, proof on the page. */
 
 import type { MessageKey } from '@/lib/i18n/messages';
 
-const SEEN_KEY = 'veritas.tour.seen';
-
-/** All three panels sit side by side from this width, so every step has a target. */
-export const TOUR_MEDIA = '(min-width: 1280px)';
-
-export const shouldOfferTour = () =>
-  window.matchMedia(TOUR_MEDIA).matches && !window.localStorage.getItem(SEEN_KEY);
+/** The answer and the page sit side by side from this width, so every step has a target. */
+export const TOUR_MEDIA = '(min-width: 1024px)';
 
 /** Loads driver.js only when a tour actually runs. */
 export async function startOnboardingTour(t: (key: MessageKey) => string): Promise<() => void> {
@@ -25,14 +20,13 @@ export async function startOnboardingTour(t: (key: MessageKey) => string): Promi
     nextBtnText: t('tour.next'),
     prevBtnText: t('tour.back'),
     doneBtnText: t('tour.done'),
-    onDestroyed: () => window.localStorage.setItem(SEEN_KEY, '1'),
     steps: [
       {
         element: '[data-tour="sources"]',
         popover: {
           title: t('tour.documents_title'),
           description: t('tour.documents_text'),
-          side: 'right',
+          side: 'top',
         },
       },
       {

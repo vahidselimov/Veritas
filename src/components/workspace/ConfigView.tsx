@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Cpu, Database, RotateCcw, Server, Sliders } from 'lucide-react';
 import { useT } from '@/lib/i18n';
 import {
   DEFAULT_SEARCH_SETTINGS,
@@ -10,31 +9,25 @@ import {
   type SearchSettings,
 } from '@/lib/search-settings';
 import type { SystemStatusDto } from '@/types/system';
+import { BTN, H1, PAGE } from './ui';
 import type { GroundedChat } from './useGroundedChat';
 
 const REFRESH_MS = 5000;
 const FIELD =
-  'w-full bg-obsidian border border-panelBorder px-3 py-1.5 rounded-[2px] text-xs font-mono text-textPrimary focus:outline-none focus:border-zinc-500 disabled:text-zinc-500';
-const LABEL = 'block text-xs text-zinc-400 mb-1';
-const HINT = 'mt-1 text-[11px] text-zinc-400 leading-snug';
+  'w-full min-h-[46px] lg:min-h-[40px] bg-obsidian border border-[#333338] px-3 rounded-[2px] text-textPrimary disabled:text-textSecondary';
+const LABEL = 'block mb-1.5';
+const HINT = 'mt-1.5 text-[14px] text-textSecondary leading-snug';
 
-const Section: React.FC<{ icon: React.ElementType; title: string; children: React.ReactNode }> = ({
-  icon: Icon,
-  title,
-  children,
-}) => (
+const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
   <section className="border border-panelBorder bg-panel rounded-[2px] p-4 sm:p-5 space-y-4">
-    <h2 className="flex items-center gap-2 text-xs font-mono font-bold text-textPrimary border-b border-panelBorder pb-2">
-      <Icon className="w-4 h-4 text-zinc-400 shrink-0" aria-hidden />
-      <span>{title}</span>
-    </h2>
+    <h2 className="text-[18px] leading-tight font-semibold">{title}</h2>
     {children}
   </section>
 );
 
 const Row: React.FC<{ testId: string; label: string; children: React.ReactNode }> = ({ testId, label, children }) => (
-  <div className="flex flex-col sm:flex-row sm:gap-4 py-2 border-b border-panelBorder/60 last:border-b-0 text-xs">
-    <dt className="sm:w-44 shrink-0 text-zinc-400">{label}</dt>
+  <div className="flex flex-col sm:flex-row sm:gap-4 py-3 border-b border-panelBorder last:border-b-0">
+    <dt className="sm:w-56 shrink-0 text-textSecondary">{label}</dt>
     <dd data-testid={testId} className="text-textPrimary min-w-0 break-words">
       {children}
     </dd>
@@ -103,32 +96,27 @@ export const ConfigView: React.FC<ConfigViewProps> = ({ settings, onChange, chat
   const placeholder = t(failed ? 'config.status_unavailable' : 'config.checking');
 
   return (
-    <div className="flex-1 bg-obsidian flex flex-col overflow-hidden">
-      <div className="min-h-12 border-b border-panelBorder bg-panel px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs font-mono shrink-0">
-        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-          <Sliders className="w-4 h-4 text-zinc-400 shrink-0" aria-hidden />
-          <span className="text-textPrimary font-bold break-words">
-            {t('config.system_engine_configuration_hyperparameters')}
-          </span>
+    <div className={`${PAGE} py-6 sm:py-8`}>
+      <div className="mb-5 flex flex-wrap items-end justify-between gap-x-8 gap-y-5">
+        <div>
+          <h1 className={H1}>{t('config.system_engine_configuration_hyperparameters')}</h1>
+          <p className="mt-2 text-[14px] text-textSecondary">{t('config.applies_at_once')}</p>
         </div>
         <button
           type="button"
           data-testid="config-reset"
           onClick={() => onChange(DEFAULT_SEARCH_SETTINGS)}
-          className="px-3 py-1 bg-panel border border-panelBorder hover:border-zinc-500 text-textPrimary text-xs rounded-[2px] transition flex items-center gap-1.5"
+          className={BTN}
         >
-          <RotateCcw className="w-3.5 h-3.5" aria-hidden />
-          <span>{t('config.reset')}</span>
+          {t('config.reset')}
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-4 sm:p-6">
-        <div className="max-w-4xl space-y-6">
-          <Section icon={Database} title={t('config.hybrid_retrieval_rrf_parameters')}>
-            <p className="text-xs text-zinc-400">{t('config.applies_at_once')}</p>
+      <div className="space-y-6">
+          <Section title={t('config.hybrid_retrieval_rrf_parameters')}>
             <div className="space-y-2">
-              <div className="flex justify-between text-xs">
-                <label htmlFor="config-dense-weight" className="text-zinc-400">
+              <div className="flex justify-between gap-4">
+                <label htmlFor="config-dense-weight" >
                   {t('config.dense_vector_weight')}
                 </label>
                 <span data-testid="config-dense-weight-value" className="text-textPrimary font-mono font-bold">
@@ -143,9 +131,9 @@ export const ConfigView: React.FC<ConfigViewProps> = ({ settings, onChange, chat
                 max="100"
                 value={settings.denseWeight}
                 onChange={(e) => onChange({ denseWeight: Number(e.target.value) })}
-                className="w-full accent-zinc-300 h-1 bg-obsidian rounded-[1px] cursor-pointer"
+                className="w-full h-[32px] accent-zinc-200 cursor-pointer"
               />
-              <div className="flex justify-between gap-4 text-[11px] text-zinc-400">
+              <div className="flex justify-between gap-4 text-[14px] text-textSecondary">
                 <span>{t('config.0_bm25_pure_lexical')}</span>
                 <span className="text-right">{t('config.100_pure_semantic_vector')}</span>
               </div>
@@ -197,7 +185,7 @@ export const ConfigView: React.FC<ConfigViewProps> = ({ settings, onChange, chat
             </div>
           </Section>
 
-          <Section icon={Cpu} title={t('config.models')}>
+          <Section title={t('config.models')}>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label htmlFor="config-answer-model" className={LABEL}>
@@ -226,7 +214,7 @@ export const ConfigView: React.FC<ConfigViewProps> = ({ settings, onChange, chat
                 <span className={LABEL}>{t('config.embedding_model')}</span>
                 <div
                   data-testid="config-embedding-model"
-                  className="border border-panelBorder px-3 py-1.5 rounded-[2px] text-xs font-mono text-textPrimary break-words"
+                  className="min-h-[46px] lg:min-h-[36px] lg:min-h-[32px] flex items-center border border-panelBorder px-3 py-2 rounded-[2px] break-all"
                 >
                   {embedding?.model ?? placeholder}
                 </div>
@@ -239,8 +227,8 @@ export const ConfigView: React.FC<ConfigViewProps> = ({ settings, onChange, chat
             </div>
           </Section>
 
-          <Section icon={Server} title={t('config.server')}>
-            <p className="text-xs text-zinc-400">{t('config.server_hint')}</p>
+          <Section title={t('config.server')}>
+            <p className="text-[14px] text-textSecondary">{t('config.server_hint')}</p>
             {status && !failed ? (
               <dl>
                 <Row testId="config-engine" label={t('config.engine')}>
@@ -254,12 +242,11 @@ export const ConfigView: React.FC<ConfigViewProps> = ({ settings, onChange, chat
                 </Row>
               </dl>
             ) : (
-              <p role="status" className="text-xs text-textPrimary">
+              <p role="status" className="text-textSecondary">
                 {placeholder}
               </p>
             )}
           </Section>
-        </div>
       </div>
     </div>
   );

@@ -40,22 +40,36 @@
     font-family: 'IBM Plex Sans', -apple-system, sans-serif;
     -webkit-font-smoothing: antialiased;
     overflow: hidden;
-    user-select: none;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--text-primary);
+    outline-offset: 2px;
+  }
+
+  /* The frame around the form shows the focus instead */
+  textarea.outline-none:focus-visible {
+    outline: none;
+  }
+
+  .bg-paper :focus-visible,
+  .paper-sheet :focus-visible {
+    outline-color: var(--paper-text);
   }
 
   /* Custom Engineering Scrollbar */
   ::-webkit-scrollbar {
-    width: 4px;
-    height: 4px;
+    width: 10px;
+    height: 10px;
   }
   ::-webkit-scrollbar-track {
     background: #09090B;
   }
   ::-webkit-scrollbar-thumb {
-    background: #222226;
+    background: #333338;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: #333338;
+    background: #52525B;
   }
 }
 
@@ -100,12 +114,13 @@
 
 .veritas-tour .driver-popover-title {
   font-family: inherit;
-  font-size: 14px;
+  font-size: 15px;
 }
 
 .veritas-tour .driver-popover-description,
 .veritas-tour .driver-popover-progress-text {
-  font-size: 12px;
+  font-size: 14px;
+  line-height: 1.5;
   color: #a1a1aa;
 }
 
@@ -113,6 +128,9 @@
   background: #09090b;
   color: #ededed;
   text-shadow: none;
+  font-family: inherit;
+  font-size: 14px;
+  padding: 6px 12px;
   border: 1px solid #3f3f46;
   border-radius: 2px;
 }

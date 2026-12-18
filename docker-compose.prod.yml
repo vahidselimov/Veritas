@@ -52,6 +52,7 @@ services:
       - "host.docker.internal:host-gateway"
     volumes:
       - uploads:/app/backend/uploads
+      - accounts:/app/accounts
     security_opt:
       - no-new-privileges:true
     healthcheck:
@@ -64,3 +65,4 @@ services:
 volumes:
   pgdata:
   uploads:
+  accounts:

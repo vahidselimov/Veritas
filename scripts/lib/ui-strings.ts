@@ -7,8 +7,11 @@ import ts from 'typescript';
 const SAME_EVERYWHERE =
   /VERITAS|\/\/ CORPUS|\b(VK|ms|MB|pt|FP16|RRF|RR|BM25|UTC|ID|COL|XY-CUT|GEOM|BBox|CHUNK|Score|Cosine|Live|searches|wD|wS|138ms|142ms|PINNED_DIRECT_DMA|cross-proximity-v1|NET|PostgreSQL|pgvector|stream|0x9af4|Δt)\b|pinned memory ring buffer cuda bypass|DMA physical host registers asynchronous tensor|Span chars|Chars|Col|k=|X:/g;
 
-/** The sample paper on the Evidence Canvas is document content, not interface text. */
-const SAMPLE_DOCUMENT = { file: 'EvidenceCanvas.tsx', from: 'MIT CSAIL', to: 'MIT CSAIL Systems' };
+/** Pages of sample documents are document content, not interface text. */
+const SAMPLE_DOCUMENTS = [
+  { file: 'SamplePaper.tsx', from: 'MIT CSAIL', to: 'MIT CSAIL Systems' },
+  { file: 'HomeView.tsx', from: 'field-notes-on-data-systems.pdf', to: 'the table keeps growing on disk' },
+];
 
 const ATTRIBUTES = new Set(['title', 'placeholder', 'aria-label', 'alt', 'label']);
 
@@ -27,10 +30,11 @@ export function hardcodedStrings(file: string): UiString[] {
   const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const found: UiString[] = [];
   const content = source.text;
-  const sampleStart = file.endsWith(SAMPLE_DOCUMENT.file) ? content.indexOf(SAMPLE_DOCUMENT.from) : -1;
-  const sampleEnd = content.lastIndexOf(SAMPLE_DOCUMENT.to);
+  const sample = SAMPLE_DOCUMENTS.find((d) => file.endsWith(d.file));
+  const sampleStart = sample ? content.indexOf(sample.from) : -1;
+  const sampleEnd = sample ? content.lastIndexOf(sample.to) : -1;
   const add = (node: ts.Node, raw: string) => {
-    if (sampleStart >= 0 && node.getStart() >= sampleStart - 400 && node.getStart() <= sampleEnd) return;
+    if (sampleStart >= 0 && node.getEnd() >= sampleStart && node.getStart() <= sampleEnd) return;
     const text = raw.replace(/&[a-z]+;/g, ' ').replace(/\s+/g, ' ').trim();
     if (/\p{L}{2,}/u.test(text.replace(SAME_EVERYWHERE, ''))) {
       found.push({ file, line: source.getLineAndCharacterOfPosition(node.getStart()).line + 1, text });

@@ -66,31 +66,20 @@ VERITAS platforması heç bir "AI bəzəyi", ümumi şablon və ya qeyri-ciddi v
 
 ---
 
-## 2. 3 PANELLİ İŞ MÜHİTİ STRUKTURU (SWISS SPLIT SCREEN)
+## 2. SAYT STRUKTURU (2026-12-17-dən, əvvəlki 3 panelli quruluşun yerinə)
 
-1. **Sol Panel (Indexed Documents & Retrieval Controls — 260px sabit):**
-   - İndekslənmiş sənədlərin siyahısı (`cuda_kernel.pdf`, `architecture_v2.pdf`, və s.).
-   - Sənəd yükləmə qutusu (PDF, Markdown — 120MB-a qədər).
-   - Real vaxt indekslənmə statusu (məs: `Processing 78%` tərəqqi zolağı ilə).
-   - Hibrid balans slayderi: Dense Vector % vs BM25 Lexical %.
-   - Top-k namizədlər seçimi və aktiv Re-ranker modeli göstəricisi (`bge-reranker-large`).
+Hər ekranın öz ünvanı var (`src/lib/routes.ts`), ona görə "Geri", yenidən yükləmə və link eyni yerə aparır.
 
-2. **Orta Panel (Research Q&A Stream & Retrieval Trace — 42% - 48% enində):**
-   - Aktiv sessiya başlığı və FP16 dəqiqlik statusu.
-   - İstifadəçinin araşdırma sualı kartı (`Query #884-AX`).
-   - Süni intellektin vizual istinadlı cavabı (hər bir faktın arxasında `[1]`, `[2]` sitat düymələri).
-   - Açılıb-bağlanan **Retrieval & Rerank Trace** paneli:
-     * Leksik sorğu və BM25 xalı,
-     * Semantik sorğu və Kosinus oxşarlıq dərəcəsi,
-     * Top 3 chunk kartları və yekun hibrid RRF balları.
-   - Araşdırma daxiletmə sahəsi (`Ask a research question...`), model seçicisi və `⌘K` / `⌘↵` qısayolları.
+1. **Ana səhifə (`#`):** böyük sual qutusu, fayl yükləmə, axtarış yeri, hazır suallar, nümunə kağız səhifə, son suallar və sənədlər.
+2. **Cavab (`#answer/<id>`) və sənəd (`#document/<id>/<səhifə>`):** solda sual, istinadlı cavab və mənbələr; sağda kağız vərəq (#F8F7F4). Hər sütun ayrıca sürüşür.
+   - Axtarış ayarları, ballar və RRF izi "Bu cavab necə tapıldı?" altında bağlı durur.
+   - Miqyas, düzülüş, qutular və söz axtarışı "Görünüş" düyməsinin altındadır.
+   - 1024px-dən dar ekranda istinad cavabın altında kağız zolaqda açılır, oradan tam səhifəyə keçilir.
+3. **Kitabxana (`#library`):** kağız üzlüklər, qovluqlar, seçilənlərdə soruşmaq, silmək, texniki təfərrüat (koordinat inspektoru).
+4. **Tarixçə (`#history`):** günlər üzrə suallar və qeydli sitatlar.
+5. **Ölçmələr (`#benchmarks`) və Ayarlar (`#settings`):** altlıqdakı linklərdən.
 
-3. **Sağ Panel (Tactile #F8F7F4 Document Evidence Canvas — 52% - 58% enində):**
-   - Kağız ətrafında #151518 tünd işçi fonu (24px padding).
-   - Vərəq başlığı idarəedicisi: Sənəd adı, Cari səhifə / Ümumi səhifə (`p. 04 / 18`), `<` `>` səhifələmə düymələri, `- 100% +` böyütmə miqyası, və bütün BBox-ları göstər/gizlət keçidi.
-   - İsti kağız tonunda (#F8F7F4) mərkəzləşdirilmiş real A4 vərəqi.
-   - Səhifə üzərindəki mətnlər və düsturlar (Equation 4.2).
-   - Sitat klikləndikdə avtomatik sürüşmə (smooth scroll) və `[Ref 1] Y: 142.4, X: 48.0, W: 540` koordinatlı optik sarı çərçivə.
+**Rahatlıq qaydaları:** yığcam ölçülər: əsas mətn 14-16px, texniki etiketlər 12-13px, səhifə başlıqları 24-28px. Düymələr 36px, 1024px-dən dar (toxunma) ekranlarda 44px; obsidian fonda kiçik mətn `#A1A1AA`-dan sönük olmur. Uydurma telemetriya göstərilmir.
 
 ---
 

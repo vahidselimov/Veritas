@@ -2,8 +2,10 @@
 
 import { useT, useTerm } from '@/lib/i18n';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { BarChart2, Download, X } from 'lucide-react';
+import { Download, X } from 'lucide-react';
 import reportJson from '@/data/retrieval-eval.json';
+import { downloadText } from '@/lib/export';
+import { H1, PAGE } from './ui';
 import type { RetrievalEvalCase, RetrievalEvalReport } from '@/types/retrieval-eval';
 
 const report = reportJson as RetrievalEvalReport;
@@ -15,7 +17,7 @@ const orDash = (value: number | null, digits = 4) => (value === null ? '-' : val
 
 const PANEL = 'border border-panelBorder bg-panel rounded-[2px]';
 const CONTROL =
-  'h-7 px-2.5 border rounded-[2px] text-[11px] font-mono transition duration-75 active:scale-[0.98]';
+  'min-h-[44px] lg:min-h-[36px] px-4 border rounded-[2px] text-[13px] font-mono transition duration-75 active:scale-[0.98]';
 const controlState = (active: boolean) =>
   active
     ? 'border-zinc-400 bg-panelElevated text-textPrimary'
@@ -32,12 +34,12 @@ interface MetricCardProps {
 
 const MetricCard: React.FC<MetricCardProps> = ({ testId, label, value, ratio, left, right }) => (
   <div data-testid={testId} className={`${PANEL} p-3.5 font-mono`}>
-    <div className="text-xs text-textSecondary">{label}</div>
+    <div className="text-[14px] text-textSecondary">{label}</div>
     <div className="my-2.5 text-3xl font-semibold font-display text-textPrimary tabular-nums">{value}</div>
     <div className="h-1 bg-obsidian">
       <div className="h-1 bg-zinc-300" style={{ width: `${Math.min(100, ratio * 100)}%` }} />
     </div>
-    <div className="mt-2 flex justify-between gap-2 text-[11px] text-textSecondary tabular-nums">
+    <div className="mt-2 flex justify-between gap-2 text-[13px] text-textSecondary tabular-nums">
       <span>{left}</span>
       <span>{right}</span>
     </div>
@@ -86,25 +88,17 @@ export const EvalsView: React.FC = () => {
   };
 
   const exportJson = () => {
-    const url = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'veritas-retrieval-eval.json';
-    link.click();
-    URL.revokeObjectURL(url);
+    downloadText('veritas-retrieval-eval.json', JSON.stringify(report, null, 2), 'application/json');
   };
 
   return (
-    <div className="flex-1 bg-obsidian flex flex-col overflow-hidden">
-      <div className="min-h-12 border-b border-panelBorder bg-panel px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs font-mono shrink-0">
-        <div className="flex flex-wrap items-center gap-2 sm:gap-3 min-w-0">
-          <BarChart2 className="w-4 h-4 text-zinc-400 shrink-0" />
-          <span className="text-textPrimary font-bold break-words">
-            {t('evals.grounding_accuracy_retrieval_benchmarks')}
-          </span>
-          <span className="text-textSecondary">
+    <div className={`${PAGE} py-6 sm:py-8`}>
+      <div className="mb-5 flex flex-wrap items-end justify-between gap-x-8 gap-y-5">
+        <div className="min-w-0">
+          <h1 className={H1}>{t('evals.grounding_accuracy_retrieval_benchmarks')}</h1>
+          <p className="mt-2 text-[14px] text-textSecondary">
             {report.dataset} / {report.embeddingModel}{' '}{t('evals.measured')}{' '}{report.generatedAt.slice(0, 10)}
-          </span>
+          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {report.engines.map((e) => (
@@ -124,13 +118,13 @@ export const EvalsView: React.FC = () => {
             onClick={exportJson}
             className={`${CONTROL} ${controlState(false)} flex items-center gap-1.5`}
           >
-            <Download className="w-3 h-3" />
+            <Download className="w-4 h-4" />
             {t('corpus.export_json')}
           </button>
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-4 space-y-3">
+      <div className="space-y-4">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
           <MetricCard
             testId="eval-recall"
@@ -168,7 +162,7 @@ export const EvalsView: React.FC = () => {
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-2">
           <figure className={`${PANEL} p-4 lg:col-span-8`}>
-            <figcaption className="flex flex-wrap justify-between gap-2 text-xs mb-3">
+            <figcaption className="flex flex-wrap justify-between gap-2 text-[14px] mb-3">
               <span className="text-textPrimary font-semibold">{t('evals.search_latency_distribution')}</span>
               <span className="font-mono text-textSecondary">
                 {engine.latency.samples}{' '}{t('evals.searches_over')}{' '}{report.chunks}{' '}{t('corpus.chunks')}
@@ -187,7 +181,7 @@ export const EvalsView: React.FC = () => {
                     className="flex-1 h-full flex flex-col justify-end items-center hover:bg-panelHover"
                   >
                     {bin.count > 0 && (
-                      <span className="text-[10px] font-mono text-textSecondary tabular-nums">{bin.count}</span>
+                      <span className="text-[12px] font-mono text-textSecondary tabular-nums">{bin.count}</span>
                     )}
                     <div
                       className="w-full bg-zinc-400 min-h-px"
@@ -197,7 +191,7 @@ export const EvalsView: React.FC = () => {
                 );
               })}
             </div>
-            <div className="mt-1 px-2 flex gap-0.5 text-[10px] font-mono text-textSecondary tabular-nums">
+            <div className="mt-1 px-2 flex gap-0.5 text-[12px] font-mono text-textSecondary tabular-nums">
               {engine.latency.histogram.map((bin) => (
                 <span key={bin.fromMs} className="flex-1">
                   {bin.fromMs}
@@ -207,7 +201,7 @@ export const EvalsView: React.FC = () => {
             </div>
           </figure>
 
-          <div className={`${PANEL} p-4 lg:col-span-4 text-xs`}>
+          <div className={`${PANEL} p-4 lg:col-span-4 text-[14px]`}>
             <div className="text-textPrimary font-semibold mb-3">{t('evals.recall_5_by_method')}</div>
             <div className="space-y-3 font-mono">
               {(
@@ -237,7 +231,7 @@ export const EvalsView: React.FC = () => {
 
         <div className={PANEL}>
           <div className="p-3 border-b border-panelBorder flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-textPrimary">
+            <span className="text-[14px] font-semibold text-textPrimary">
               {t('evals.test_questions')}{' '}
               <span className="font-mono font-normal text-textSecondary">
                 {rows.length}{' '}{t('evals.of')}{' '}{engine.cases.length}
@@ -250,7 +244,7 @@ export const EvalsView: React.FC = () => {
                 onChange={(e) => setSearch(e.target.value)}
                 aria-label={t('evals.filter_test_questions')}
                 placeholder={t('evals.filter_by_id_or')}
-                className="h-7 w-52 bg-panelInset px-2.5 border border-panelBorder rounded-[2px] text-xs text-textPrimary placeholder:text-textMuted focus:outline-none focus:border-zinc-400"
+                className="min-h-[44px] lg:min-h-[36px] w-full sm:w-64 bg-panelInset px-2.5 border border-panelBorder rounded-[2px] text-[14px] text-textPrimary placeholder:text-textSecondary"
               />
               {(['all', 'hit', 'miss'] as const).map((value) => (
                 <button
@@ -270,7 +264,7 @@ export const EvalsView: React.FC = () => {
           {openCase && (
             <div ref={traceRef} data-testid="eval-trace" className="p-4 border-b border-panelBorder bg-obsidian">
               <div className="flex items-start justify-between gap-3 mb-3">
-                <h3 className="text-sm font-medium text-textPrimary">
+                <h3 className="text-[15px] font-medium text-textPrimary">
                   <span className="font-mono text-textSecondary mr-2">{openCase.id}</span>
                   {openCase.question}
                 </h3>
@@ -283,12 +277,12 @@ export const EvalsView: React.FC = () => {
                   <X className="w-4 h-4" />
                 </button>
               </div>
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 text-xs">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 text-[14px]">
                 <div className={`${PANEL} p-3`}>
                   <div className="font-mono text-textSecondary mb-2">
                     {t('evals.correct_passage_p')}{openCase.page}: {openCase.expectedTitle}
                   </div>
-                  <p className="text-sm text-zinc-200 leading-relaxed">{openCase.expectedText}</p>
+                  <p className="text-[15px] text-zinc-200 leading-relaxed">{openCase.expectedText}</p>
                 </div>
                 <dl className={`${PANEL} p-3 font-mono`}>
                   <TraceRow label={t('evals.final_rank')} value={openCase.rank === null ? t('evals.not_retrieved') : `#${openCase.rank}`} />
@@ -303,8 +297,8 @@ export const EvalsView: React.FC = () => {
           )}
 
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-left text-xs">
-              <thead className="bg-obsidian border-b border-panelBorder text-textSecondary font-mono text-[11px]">
+            <table className="w-full min-w-[760px] text-left text-[14px]">
+              <thead className="bg-obsidian border-b border-panelBorder text-textSecondary font-mono text-[13px]">
                 <tr>
                   <th className="py-2.5 px-3 font-normal">ID</th>
                   <th className="py-2.5 px-3 font-normal">{t('evals.question')}</th>
@@ -343,7 +337,7 @@ export const EvalsView: React.FC = () => {
               </tbody>
             </table>
             {rows.length === 0 && (
-              <p className="p-6 text-center text-xs text-textSecondary">{t('evals.no_questions_match_this')}</p>
+              <p className="p-6 text-center text-[14px] text-textSecondary">{t('evals.no_questions_match_this')}</p>
             )}
           </div>
         </div>

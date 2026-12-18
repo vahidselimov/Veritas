@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { test, expect } from '@playwright/test';
 import type { RetrievalEvalReport } from '../src/types/retrieval-eval';
+import { ask, fitsScreen, openDetails } from './helpers';
 
 test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
   // The search and answer tests need passages to find, also on a new installation with an empty corpus
@@ -26,97 +27,77 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
     await request.delete(`/api/v1/documents/${notesId}`);
   });
 
-  test('should load workspace with 3-panel layout and system telemetry', async ({ page }) => {
+  test('should show the home page with its question box, example page and real documents', async ({ page }) => {
     await page.goto('/');
 
-    // 1. Header Telemetriyasının yoxlanması
-    const banner = page.getByRole('banner');
-    await expect(banner).toContainText('VERITAS');
-    await expect(banner).toContainText('CORPUS');
-    await expect(banner).toContainText('Coordinates synced');
-    await expect(page.getByTestId('header-chunk-count')).toHaveText(/^[\d,]+$/);
+    await expect(page.getByRole('banner')).toContainText('VERITAS');
     await expect(page.locator('body')).toHaveCSS('font-family', /^"IBM Plex Sans"/);
-
-    // 2. Sol Sənəd Paneli
-    const sidebar = page.getByRole('complementary');
-    await expect(sidebar.getByText('Indexed Documents')).toBeVisible();
-    await expect(sidebar.getByText(/\.(pdf|md)$/).first()).toBeVisible();
-    await expect(sidebar.getByText('Hybrid balance')).toBeVisible();
-
-    // 3. Orta Araşdırma Çat Paneli
-    await expect(page.getByText('Active Session')).toBeVisible();
-    await expect(page.getByText('Synthesized Response')).toBeVisible();
-    await expect(page.getByText('Retrieval Trace')).toBeVisible();
-
-    // 4. Sağ Kağız Evidence Canvas (#F8F7F4)
-    await expect(page.getByText('Zero-Copy Asynchronous Pinned Allocations')).toBeVisible();
-    await expect(page.getByText('MIT CSAIL Technical Report')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Ask your documents, see every answer on the page');
+    await expect(page.getByTestId('research-query-input')).toBeVisible();
+    await expect(page.getByRole('figure')).toContainText('Multiversion Concurrency');
+    await expect(page.getByTestId('recent-documents')).toContainText(/\.(pdf|md|txt)/);
   });
 
-  test('should interactively highlight PDF bounding box when citation button is clicked', async ({ page }) => {
+  test('should mark the cited passage of the example answer when its number is pressed', async ({ page }) => {
     await page.goto('/');
+    await page.getByTestId('show-example').click();
 
-    // Sitat [2] düyməsini tap və kliklə
-    const citation2 = page.getByRole('button', { name: '[2]' });
-    await expect(citation2).toBeVisible();
+    const citation2 = page.getByTestId('answer-citation-2');
     await citation2.click();
-
-    // Citation [2] aktiv stilini və BBox Reticle nişangahını yoxla
     await expect(citation2).toHaveClass(/bg-accent/);
-    await expect(page.getByText('[Ref 2]')).toBeVisible();
-    await expect(page.getByText('Y: 280.1, X: 48.0, W: 540')).toBeVisible();
+    await expect(citation2).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('canvas-document-name')).toHaveText('cuda_kernel.pdf');
+    const passage = page.locator('[data-sample-passage="2"]');
+    await expect(passage).toContainText('asynchronous Direct Memory Access');
+    await expect(passage.getByTestId('optical-reticle')).toBeVisible();
+    await expect(passage).toBeInViewport();
   });
 
-  test('should expand and collapse Retrieval & Rerank Trace drawer', async ({ page }) => {
+  test('should keep the search details folded until they are asked for', async ({ page }) => {
     await page.goto('/');
+    await ask(page, 'memory buffer allocation cache');
 
-    const traceHeader = page.getByText('Retrieval Trace');
-    await expect(traceHeader).toBeVisible();
-
-    // Trace açılsın
-    await traceHeader.click();
-    await expect(page.getByText('BM25: 18.4')).toBeVisible();
-    await expect(page.getByText('Cosine: 0.941')).toBeVisible();
-    await expect(page.getByText('CHUNK #112')).toBeVisible();
+    const drawer = page.getByTestId('retrieval-trace-drawer');
+    await expect(page.getByTestId('retrieval-trace-toggle')).toBeVisible();
+    await expect(drawer).toHaveCount(0);
+    await page.getByTestId('retrieval-trace-toggle').click();
+    await expect(drawer).toContainText('RRF k=60');
+    await expect(page.getByTestId('trace-candidate-0')).toContainText(/RRF 0\.\d{5}/);
+    await page.getByTestId('retrieval-trace-toggle').click();
+    await expect(drawer).toHaveCount(0);
   });
 
-  test('should seamlessly switch between WORKSPACE, CORPUS, EVALS, and CONFIG views', async ({ page }) => {
+  test('should reach every screen from the menu and the footer, and go back', async ({ page }) => {
     await page.goto('/');
+    const heading = page.getByRole('heading', { level: 1 });
 
-    // Corpus tabına keçid
-    await page.getByRole('button', { name: 'Corpus' }).click();
-    await expect(page.getByText('CORPUS MANAGEMENT & CHUNK COORDINATE INSPECTOR')).toBeVisible();
-    await expect(page.getByTestId('corpus-total-storage')).toBeVisible();
+    await page.getByRole('link', { name: 'Library' }).first().click();
+    await expect(heading).toHaveText('Library');
+    await expect(page.getByTestId('library-totals')).toBeVisible();
 
-    // Benchmarks tabına keçid
-    await page.getByRole('button', { name: 'Benchmarks' }).click();
-    await expect(page.getByText('GROUNDING ACCURACY & RETRIEVAL BENCHMARKS')).toBeVisible();
+    await page.getByRole('link', { name: 'History' }).click();
+    await expect(heading).toHaveText('Question history');
+
+    await page.getByRole('link', { name: 'Benchmarks' }).click();
     await expect(page.getByTestId('eval-recall')).toBeVisible();
 
-    // Configuration tabına keçid
-    await page.getByRole('button', { name: 'Configuration' }).click();
-    await expect(page.getByText('SYSTEM ENGINE CONFIGURATION & HYPERPARAMETERS')).toBeVisible();
-    await expect(page.getByText('HYBRID RETRIEVAL & RRF PARAMETERS')).toBeVisible();
+    await page.getByRole('link', { name: 'Configuration' }).click();
+    await expect(heading).toHaveText('Settings');
 
-    // Workspace-ə qayıdış
-    await page.getByRole('button', { name: 'Workspace' }).click();
-    await expect(page.getByText('Indexed Documents')).toBeVisible();
+    await page.goBack();
+    await expect(page.getByTestId('eval-recall')).toBeVisible();
+
+    await page.getByTestId('new-question').click();
+    await expect(page.getByTestId('research-query-input')).toBeVisible();
   });
 
-  test('should inspect live chunk offsets, XY-Cut columns, and coordinate cache in Corpus Inspector', async ({ page }) => {
-    await page.goto('/');
-
-    // Corpus bölməsinə keçid və BBox + Char Offset inspektorunu açmaq
-    await page.getByRole('button', { name: 'Corpus' }).click();
-    await expect(page.getByText('XY-Cut').first()).toBeVisible();
-
-    const inspectBtn = page.getByRole('button', { name: 'INSPECT BBOX' }).first();
-    await expect(inspectBtn).toBeVisible();
-    await inspectBtn.click();
-
+  test('should inspect live chunk offsets and the coordinate cache in the library', async ({ page }) => {
+    await page.goto('/#library');
+    await page.getByTestId(`document-details-${notesId}`).click();
     await expect(page.getByText(/COORDINATE & OFFSET INSPECTOR:/)).toBeVisible();
     await expect(page.getByText(/CACHE: (HIT|MISS)/)).toBeVisible();
     await expect(page.getByText(/CHARS: 0\.\./)).toBeVisible();
+    await expect(page.getByTestId('inspector')).toBeInViewport();
   });
 
   test('should validate multi-document batch ingestion, SHA-256 deduplication, and invalid PDF rejection', async ({ page }) => {
@@ -130,7 +111,7 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
       (res) => res.url().includes('/api/v1/documents/upload-batch') && res.request().method() === 'POST'
     );
 
-    const fileInput = page.getByRole('complementary').locator('input[type="file"]');
+    const fileInput = page.getByTestId('upload-input');
     await fileInput.setInputFiles([
       { name: `${uniqueToken}-a.md`, mimeType: 'text/markdown', buffer: validMd },
       { name: `${uniqueToken}-dup.md`, mimeType: 'text/markdown', buffer: validMd },
@@ -146,7 +127,8 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
     expect(body.duplicateCount).toBe(1);
     expect(body.rejectedCount).toBe(1);
 
-    await expect(page.getByText(/BATCH \(3\): 1 new • 1 dup • 1 err/)).toBeVisible();
+    await expect(page.getByTestId('upload-report')).toContainText('Added: 1, already there: 1, rejected: 1');
+    await expect(page.getByTestId('upload-report')).toContainText('This is not a real PDF file.');
 
     // Clean up uploaded E2E test document so corpus stays clean
     const createdId = body.results?.[0]?.document?.id;
@@ -157,7 +139,7 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
 
   test('should support optical reticle corners and zoom mechanics (60%-200% & Reset)', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/');
+    await page.goto('/#answer/example');
 
     // Toolbar filename must not be squeezed to zero at 1440px
     const docBadge = page.getByTestId('canvas-document-name');
@@ -168,6 +150,7 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
     // 4-corner Swiss optical reticle must appear on locked citation
     await expect(page.getByTestId('optical-reticle')).toBeVisible();
 
+    await page.getByTestId('view-options-toggle').click();
     const resetBtn = page.getByRole('button', { name: 'Reset zoom' });
     await expect(resetBtn).toHaveText('100%');
 
@@ -189,55 +172,48 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
     await expect(resetBtn).toHaveText('100%');
   });
 
-  test('should adapt workspace cleanly for mobile viewports (390x844) without horizontal overflow', async ({ page }) => {
+  test('should open a cited passage as a sheet on a phone (390x844) without horizontal overflow', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/');
+    expect(await fitsScreen(page)).toBe(true);
 
-    const hasNoHorizontalOverflow = async () =>
-      page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+    await page.goto('/#answer/example');
+    await expect(page.getByTestId('source-sheet')).toHaveCount(0);
+    await page.getByTestId('answer-citation-2').click();
+    const sheet = page.getByTestId('source-sheet');
+    await expect(sheet).toContainText('asynchronous Direct Memory Access');
+    await expect(page.getByTestId('active-query-heading')).toBeInViewport();
+    expect(await fitsScreen(page)).toBe(true);
 
-    expect(await hasNoHorizontalOverflow()).toBe(true);
+    await page.getByTestId('sheet-open-page').click();
+    await expect(page.getByTestId('optical-reticle')).toBeInViewport();
+    expect(await fitsScreen(page)).toBe(true);
+    await page.getByRole('button', { name: 'Back to the answer' }).click();
+    await expect(sheet).toBeVisible();
+    await sheet.getByRole('button', { name: 'Close' }).click();
+    await expect(sheet).toHaveCount(0);
+    await expect(page.getByTestId('research-query-input')).toBeVisible();
 
-    // Mobile switcher bar is visible and Chat is default
-    await expect(page.getByTestId('mobile-pane-chat')).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByText('Synthesized Response')).toBeVisible();
-
-    // Switch to Sources tab on mobile
-    await page.getByTestId('mobile-pane-sources').click();
-    await expect(page.getByText('Indexed Documents')).toBeVisible();
-    expect(await hasNoHorizontalOverflow()).toBe(true);
-
-    // Switch back to Chat and click citation [2] -> should auto-switch to Paper + show optical reticle
-    await page.getByTestId('mobile-pane-chat').click();
-    await page.getByRole('button', { name: '[2]' }).click();
-    await expect(page.getByTestId('mobile-pane-canvas')).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByTestId('optical-reticle')).toBeVisible();
-    await expect(page.getByText('[Ref 2]')).toBeVisible();
-    expect(await hasNoHorizontalOverflow()).toBe(true);
-
-    // Verify Corpus, Benchmarks, Configuration tabs also avoid viewport overflow on mobile
-    for (const tabName of ['Corpus', 'Benchmarks', 'Configuration']) {
-      await page.getByRole('button', { name: tabName }).click();
-      expect(await hasNoHorizontalOverflow()).toBe(true);
+    for (const hash of ['library', 'history', 'benchmarks', 'settings']) {
+      await page.goto(`/#${hash}`);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      expect(await fitsScreen(page)).toBe(true);
     }
+
+    await page.getByTestId('menu-toggle').click();
+    await page.getByRole('link', { name: 'Home' }).click();
+    await expect(page.getByRole('link', { name: 'History' })).toBeHidden();
   });
 
-  test('should support tablet viewport (768x1024) split view and Sources slide-over drawer', async ({ page }) => {
+  test('should open a document over the question box on a tablet (768x1024)', async ({ page }) => {
     await page.setViewportSize({ width: 768, height: 1024 });
-    await page.goto('/');
+    await page.goto(`/#document/${notesId}/1`);
 
-    // Chat and Paper panes sit side-by-side on tablet
-    await expect(page.getByText('Synthesized Response')).toBeVisible();
-    await expect(page.getByText('Zero-Copy Asynchronous Pinned Allocations')).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-
-    // Slide-over Sources drawer opens & closes cleanly (280px drawer width, not full 768px)
-    await page.getByTestId('tablet-sources-toggle').click();
-    await expect(page.getByText('Indexed Documents')).toBeVisible();
-    const drawerBox = await page.getByRole('complementary').boundingBox();
-    expect(drawerBox?.width ?? 0).toBeGreaterThan(200);
-    expect(drawerBox?.width ?? 0).toBeLessThanOrEqual(300);
-    await page.getByRole('button', { name: 'Close sources drawer' }).click();
+    await expect(page.locator('[data-chunk-id]').first()).toBeVisible();
+    expect(await fitsScreen(page)).toBe(true);
+    await page.getByRole('button', { name: 'Back to the answer' }).click();
+    await expect(page.getByTestId('research-query-input')).toBeVisible();
+    await expect(page.getByTestId('search-scope-toggle')).toContainText('buffers-');
   });
 
   test('should normalize rotated CropBox PDFs, isolate headers/footers, and classify structural blocks', async ({ page }) => {
@@ -295,7 +271,7 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
     );
 
     const fileName = `${token}-rotated.pdf`;
-    await page.getByRole('complementary').locator('input[type="file"]').setInputFiles({
+    await page.getByTestId('upload-input').setInputFiles({
       name: fileName,
       mimeType: 'application/pdf',
       buffer: buildPdf(),
@@ -333,10 +309,8 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
     expect(headingChunk?.bbox.y).toBeLessThan(0.28);
 
     // Verify Corpus Inspector shows BOUNDS: 0..1 VERIFIED badge and structural chips
-    await page.getByRole('button', { name: 'Corpus' }).click();
-    const targetRow = page.locator('tr', { hasText: fileName });
-    await expect(targetRow).toBeVisible();
-    await targetRow.getByRole('button', { name: 'INSPECT BBOX' }).click();
+    await page.goto('/#library');
+    await page.getByTestId(`document-details-${docId}`).click();
 
     await expect(page.getByText('BOUNDS: 0..1 VERIFIED')).toBeVisible();
 
@@ -459,7 +433,7 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
     );
 
     const fileName = `${token}-mixed.pdf`;
-    await page.getByRole('complementary').locator('input[type="file"]').setInputFiles({
+    await page.getByTestId('upload-input').setInputFiles({
       name: fileName,
       mimeType: 'application/pdf',
       buffer: buildMixedPdf(),
@@ -543,22 +517,21 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
     expect(sawSubpixelSpan).toBe(true);
 
     // Inspect in UI: Flow multi-column layout + sub-line span finder + Spatial BBox span overlay
-    await page.getByRole('button', { name: 'Corpus' }).click();
-    const targetRow = page.locator('tr', { hasText: fileName });
-    await expect(targetRow).toBeVisible();
-    await targetRow.getByRole('button', { name: 'INSPECT BBOX' }).click();
+    await page.goto('/#library');
+    await page.getByTestId(`document-details-${docId}`).click();
     await expect(page.getByText(/SPANS:\s*\d+/)).toBeVisible();
 
-    await page.getByRole('button', { name: 'OPEN CANVAS' }).click();
+    await page.getByTestId('inspector').getByRole('button', { name: 'Open the page' }).click();
+    await page.getByTestId('view-options-toggle').click();
     await expect(page.getByTestId('canvas-document-name')).toHaveText(fileName);
     await expect(page.getByTestId('multi-column-flow-band')).toBeVisible();
 
     const spanInput = page.getByTestId('span-filter-input');
     await spanInput.fill('subpixel');
-    await expect(page.getByTestId('span-match-count')).toContainText('1 span hit');
+    await expect(page.getByTestId('span-match-count')).toContainText('Found: 1');
     await expect(page.getByTestId('flow-span-highlight').first()).toHaveText(/subpixel/i);
 
-    await page.getByRole('button', { name: /Spatial/ }).click();
+    await page.getByTestId('canvas-mode-spatial').click();
     await expect(page.getByTestId('spatial-span-highlight')).toHaveCount(1);
 
     await page.request.delete(`/api/v1/documents/${docId}`);
@@ -633,7 +606,7 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
     );
 
     const fileName = `${token}-landscape.pdf`;
-    await page.getByRole('complementary').locator('input[type="file"]').setInputFiles({
+    await page.getByTestId('upload-input').setInputFiles({
       name: fileName,
       mimeType: 'application/pdf',
       buffer: Buffer.from(pdfRaw, 'utf8'),
@@ -658,24 +631,23 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
     expect(fullText).toContain('coordinate');
 
     // Open in Workspace Canvas via Corpus Inspector & verify Export JSON + landscape canvas + filters
-    await page.getByRole('button', { name: 'Corpus' }).click();
-    const targetRow = page.locator('tr', { hasText: fileName });
-    await expect(targetRow).toBeVisible();
-    await targetRow.getByRole('button', { name: 'INSPECT BBOX' }).click();
+    await page.goto('/#library');
+    await page.getByTestId(`document-details-${docId}`).click();
 
     const exportBtn = page.getByTestId('export-coords-json');
     await expect(exportBtn).toBeVisible();
     await exportBtn.click();
-    await expect(exportBtn).toContainText('EXPORTED JSON');
+    await expect(exportBtn).toContainText('Downloaded');
 
-    await page.getByRole('button', { name: 'OPEN CANVAS' }).click();
-    await expect(page.getByTestId('page-geometry-badge')).toContainText('LANDSCAPE');
+    await page.getByTestId('inspector').getByRole('button', { name: 'Open the page' }).click();
+    await page.getByTestId('view-options-toggle').click();
+    await expect(page.getByTestId('page-geometry-badge')).toContainText('landscape');
 
     const spanInput = page.getByTestId('span-filter-input');
     await spanInput.fill('find');
-    await expect(page.getByTestId('span-match-count')).toContainText('1 span hit');
+    await expect(page.getByTestId('span-match-count')).toContainText('Found: 1');
 
-    await page.getByRole('button', { name: /Spatial/ }).click();
+    await page.getByTestId('canvas-mode-spatial').click();
     const spatialCanvas = page.getByTestId('spatial-bbox-canvas');
     await expect(spatialCanvas).toBeVisible();
     const box = await spatialCanvas.boundingBox();
@@ -732,7 +704,7 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
     );
 
     const fileName = `${token}-mixed-pages.pdf`;
-    await page.getByRole('complementary').locator('input[type="file"]').setInputFiles({
+    await page.getByTestId('upload-input').setInputFiles({
       name: fileName,
       mimeType: 'application/pdf',
       buffer: Buffer.from(pdfRaw, 'utf8'),
@@ -745,10 +717,8 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
     expect(docId).toBeTruthy();
 
     // Verify Corpus Inspector page-level switcher & geometry badges
-    await page.getByRole('button', { name: 'Corpus' }).click();
-    const row = page.locator('tr', { hasText: fileName });
-    await expect(row).toBeVisible();
-    await row.getByRole('button', { name: 'INSPECT BBOX' }).click();
+    await page.goto('/#library');
+    await page.getByTestId(`document-details-${docId}`).click();
 
     await expect(page.getByTestId('inspector-geometry-badge')).toContainText('2 PAGES');
     await expect(page.getByTestId('inspector-page-filter')).toBeVisible();
@@ -758,18 +728,19 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
     await expect(page.getByTestId('inspector-geometry-badge')).toContainText('270');
 
     // Open Page 2 directly in Canvas and switch to Spatial BBox (wide), then flip to Page 1 (tall)
-    await page.getByRole('button', { name: 'OPEN CANVAS' }).click();
-    await expect(page.getByTestId('page-geometry-badge')).toContainText('LANDSCAPE');
+    await page.getByTestId('inspector').getByRole('button', { name: 'Open the page' }).click();
+    await page.getByTestId('view-options-toggle').click();
+    await expect(page.getByTestId('page-geometry-badge')).toContainText('landscape');
     await expect(page.getByTestId('page-geometry-badge')).toContainText('270');
 
-    await page.getByRole('button', { name: /Spatial/ }).click();
+    await page.getByTestId('canvas-mode-spatial').click();
     const canvasBoxP2 = await page.getByTestId('spatial-bbox-canvas').boundingBox();
     expect(canvasBoxP2).toBeTruthy();
     expect(canvasBoxP2!.width).toBeGreaterThan(canvasBoxP2!.height);
 
     // Flip to Page 1 (Portrait) via Previous page button & verify height > width
     await page.getByRole('button', { name: 'Previous page' }).click();
-    await expect(page.getByTestId('page-geometry-badge')).toContainText('PORTRAIT');
+    await expect(page.getByTestId('page-geometry-badge')).toContainText('portrait');
     const canvasBoxP1 = await page.getByTestId('spatial-bbox-canvas').boundingBox();
     expect(canvasBoxP1).toBeTruthy();
     expect(canvasBoxP1!.height).toBeGreaterThan(canvasBoxP1!.width);
@@ -816,7 +787,7 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
       (res) => res.url().includes('/api/v1/documents/upload-batch') && res.request().method() === 'POST'
     );
     const fileName = `${token}.pdf`;
-    await page.getByRole('complementary').locator('input[type="file"]').setInputFiles({
+    await page.getByTestId('upload-input').setInputFiles({
       name: fileName,
       mimeType: 'application/pdf',
       buffer: Buffer.from(pdfRaw, 'utf8'),
@@ -857,6 +828,7 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
     const topCand1 = searchJson1.candidates[0];
     expect(topCand1.chunk.pageNumber).toBe(2);
     await expect(page.getByTestId('live-grounded-passages')).toContainText('Byzantine consensus');
+    await openDetails(page);
     await expect(page.getByTestId('retrieval-trace-drawer')).toContainText('RRF');
     await expect(page.getByTestId('trace-candidate-0')).toBeVisible();
     await expect(page.getByTestId('canvas-document-name')).toHaveText(fileName);
@@ -866,9 +838,11 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
     expect(hybridRequests).toHaveLength(1);
     await expect(page.getByTestId('run-query-button')).toBeEnabled();
 
-    // 2. Toggle scope to THIS DOC & immediately query Page 1 -> pending debounce must not abort new query
+    // 2. Widen the scope & immediately query Page 1 -> pending debounce must not abort new query
     await page.getByTestId('search-scope-toggle').click();
-    await expect(page.getByTestId('search-scope-toggle')).toContainText('THIS DOC');
+    await page.getByTestId('scope-all').click();
+    await page.getByTestId('scope-done').click();
+    await expect(page.getByTestId('search-scope-toggle')).toContainText('All documents');
     await queryInput.fill('Quantum photonic waveguide deterministic');
     const searchPromise2 = page.waitForResponse(
       (res) =>
@@ -884,7 +858,7 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
     await expect(page.locator(`[data-chunk-id="${topCand2.chunk.id}"]`)).toHaveAttribute('data-selected', 'true');
     await page.waitForTimeout(260);
     expect(failedHybridRequests).toHaveLength(0);
-    expect(hybridRequests).toHaveLength(2);
+    expect(hybridRequests.filter((body) => body.includes('Quantum'))).toHaveLength(1);
 
     // 3. Re-weight via slider -> triggers live hybrid re-scoring (100% dense / 0% sparse)
     const slider = page.getByTestId('hybrid-balance-slider');
@@ -900,9 +874,10 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
     expect(reweightJson.effectiveDenseWeight).toBe(1);
     expect(reweightJson.effectiveSparseWeight).toBe(0);
 
-    // 4. Reset session restores baseline view cleanly
-    await page.getByRole('button', { name: 'Reset research session' }).click();
-    await expect(page.getByText('Synthesized Response')).toBeVisible();
+    // 4. A new question starts from a clean page
+    await page.getByTestId('new-question').click();
+    await expect(page.getByTestId('research-query-input')).toHaveValue('');
+    await expect(page.getByTestId('grounded-answer')).toHaveCount(0);
 
     await page.request.delete(`/api/v1/documents/${docId}`);
   });
@@ -940,7 +915,7 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
     const uploadPromise = page.waitForResponse(
       (res) => res.url().includes('/api/v1/documents/upload-batch') && res.request().method() === 'POST'
     );
-    await page.getByRole('complementary').locator('input[type="file"]').setInputFiles({
+    await page.getByTestId('upload-input').setInputFiles({
       name: `${token}.pdf`,
       mimeType: 'application/pdf',
       buffer: Buffer.from(pdfRaw, 'utf8'),
@@ -952,7 +927,7 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
     expect(docId).toBeTruthy();
 
     // 1. Run live query -> verify reranker active & query-hit highlight on EvidenceCanvas
-    await page.getByTestId('search-scope-toggle').click();
+    await expect(page.getByTestId('search-scope-toggle')).toContainText(`${token}.pdf`);
     const queryInput = page.getByTestId('research-query-input');
     await queryInput.fill('cudaHostAllocRing cudaHostAllocMapped');
     const searchPromise1 = page.waitForResponse(
@@ -964,7 +939,8 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
     const json1 = await res1.json();
     expect(json1.reranked).toBe(true);
     expect(json1.rerankerModel).toBe('veritas-cross-proximity-v1');
-    await expect(page.getByTestId('rerank-status-badge')).toHaveText('RERANK: ON');
+    await openDetails(page);
+    await expect(page.getByTestId('rerank-status-badge')).toHaveText('reranking on');
     await expect(page.getByTestId('query-hit-highlight').first()).toBeVisible();
 
     // 2. Narrow to CODE blocks via block-filter-code
@@ -993,7 +969,7 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
     expect(offRes.status()).toBe(200);
     const offJson = await offRes.json();
     expect(offJson.reranked).toBe(false);
-    await expect(page.getByTestId('rerank-status-badge')).toHaveText('RERANK: OFF');
+    await expect(page.getByTestId('rerank-status-badge')).toHaveText('reranking off');
 
     await page.request.delete(`/api/v1/documents/${docId}`);
   });
@@ -1003,8 +979,7 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
     const percent = (value: number) => `${(value * 100).toFixed(1)}%`;
     const [first, second] = report.engines;
 
-    await page.goto('/');
-    await page.getByRole('button', { name: 'Benchmarks' }).click();
+    await page.goto('/#benchmarks');
 
     await expect(page.getByTestId('eval-recall')).toContainText(percent(first.scores.hybridRerank.recallAt5));
     await expect(page.getByTestId('eval-p95')).toContainText(`${first.latency.p95.toFixed(1)} ms`);
@@ -1037,8 +1012,7 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
   });
 
   test('should bring the trace into view when opened from the bottom of the question table', async ({ page }) => {
-    await page.goto('/');
-    await page.getByRole('button', { name: 'Benchmarks' }).click();
+    await page.goto('/#benchmarks');
     await page.getByTestId('eval-row').last().getByRole('button').click();
     await expect(page.getByTestId('eval-trace')).toBeInViewport();
   });
@@ -1056,6 +1030,7 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
 
     await expect(page.locator(`[data-source-id="${chosen}"]`)).toHaveAttribute('data-selected', 'true');
 
+    await openDetails(page);
     pending = search();
     await page.getByTestId('hybrid-balance-slider').fill('0');
     const second = await (await pending).json();
@@ -1103,11 +1078,6 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
     expect(res.status()).toBe(400);
   });
 
-  const ask = async (page: import('@playwright/test').Page, question: string) => {
-    await page.getByTestId('research-query-input').fill(question);
-    await page.getByTestId('run-query-button').click();
-  };
-
   test('should keep the conversation and send it with a follow-up question', async ({ page }) => {
     const sent: Array<{ question: string; history: Array<{ question: string; answer: string }>; sources: Array<{ content: string }> }> = [];
     await page.route('**/api/v1/answer', async (route) => {
@@ -1128,16 +1098,20 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
     expect(followUp.history).toEqual([{ question: 'memory buffer allocation cache', answer: 'Answer 1 [1].' }]);
     expect(followUp.sources.map((s) => s.content)).toContain(sent[0].sources[0].content);
 
-    // Switching tabs must not lose the conversation or regenerate the answer.
+    // Leaving the answer must not lose the conversation or regenerate the answer.
     const requests = sent.length;
-    await page.getByRole('button', { name: /Benchmarks/ }).first().click();
-    await page.getByRole('button', { name: /Workspace/ }).first().click();
+    await page.getByRole('link', { name: 'History' }).click();
+    await page.getByTestId('history-item').first().getByRole('link').click();
     await expect(page.getByTestId('chat-turn')).toHaveCount(1);
     await expect(page.getByTestId('grounded-answer')).toContainText('Answer 2');
     expect(sent.length).toBe(requests);
 
-    await page.getByRole('button', { name: 'Reset research session' }).click();
+    await page.getByTestId('new-question').click();
+    await expect(page.getByTestId('recent-questions')).toBeVisible();
+    await ask(page, 'buffer cache');
+    await expect(page.getByTestId('grounded-answer')).toContainText('Answer 3');
     await expect(page.getByTestId('chat-turn')).toHaveCount(0);
+    expect(sent[sent.length - 1].history).toEqual([]);
   });
 
   test('should stop a running answer and generate it again on retry', async ({ page }) => {
@@ -1191,11 +1165,12 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
       await route.fulfill({ contentType: 'text/plain', body: 'Ok [1].' });
     });
     await page.goto('/');
+    await ask(page, 'buffer limit');
+    await openDetails(page);
     await expect(page.getByTestId('model-select').locator('option')).toHaveText(['alpha:7b', 'beta:3b']);
     await page.getByTestId('model-select').selectOption('beta:3b');
     await ask(page, 'memory buffer allocation cache');
-    await expect(page.getByTestId('grounded-answer')).toHaveAttribute('data-status', 'done');
-    expect(model).toBe('beta:3b');
+    await expect.poll(() => model).toBe('beta:3b');
   });
 
   test('should replay the optical lock on the cited passage', async ({ page }) => {
@@ -1225,8 +1200,10 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
 
     try {
       await page.goto('/');
+      await page.getByTestId('search-scope-toggle').click();
       await page.getByTestId(`doc-include-${ids[0]}`).check();
-      await expect(page.getByTestId('search-scope-toggle')).toHaveText('SCOPE: 1 DOC');
+      await page.getByTestId('scope-done').click();
+      await expect(page.getByTestId('search-scope-toggle')).toHaveText(`${stamp}-first.md`);
 
       const search = () => page.waitForResponse((r) => r.url().includes('/api/v1/hybridsearch'));
       let response = search();
@@ -1237,14 +1214,15 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
       ];
       expect(await found()).toEqual([ids[0]]);
 
+      await page.getByTestId('search-scope-toggle').click();
       response = search();
       await page.getByTestId(`doc-include-${ids[1]}`).check();
       expect((await found()).sort()).toEqual([...ids].sort());
-      await expect(page.getByTestId('search-scope-toggle')).toHaveText('SCOPE: 2 DOCS');
+      await expect(page.getByTestId('search-scope-toggle')).toHaveText('2 documents');
 
-      await page.getByTestId('search-scope-toggle').click();
+      await page.getByTestId('scope-all').click();
       await expect(page.getByTestId(`doc-include-${ids[0]}`)).not.toBeChecked();
-      await expect(page.getByTestId('search-scope-toggle')).toHaveText('SCOPE: ALL DOCS');
+      await expect(page.getByTestId('search-scope-toggle')).toHaveText('All documents');
     } finally {
       for (const id of ids) await page.request.delete(`/api/v1/documents/${id}`);
     }
@@ -1271,15 +1249,13 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
   const summaries = async (page: import('@playwright/test').Page) =>
     (await (await page.request.get('/api/v1/documents/summary')).json()) as Array<{
       id: string;
-      chunkCount: number;
       fileSizeBytes: number;
     }>;
 
   test('should delete the selected documents only after confirmation', async ({ page }) => {
     const ids = await uploadNotes(page, ['one', 'two']);
     try {
-      await page.goto('/');
-      await page.getByRole('button', { name: 'Corpus' }).click();
+      await page.goto('/#library');
       for (const id of ids) await page.getByTestId(`corpus-select-${id}`).check();
 
       await page.getByTestId('corpus-delete-selected').click();
@@ -1295,32 +1271,28 @@ test.describe('VERITAS // CORPUS — Swiss Grid Research Workspace E2E', () => {
     }
   });
 
-  test('should search the documents selected in the Corpus screen', async ({ page }) => {
+  test('should ask only in the documents selected in the library', async ({ page }) => {
     const ids = await uploadNotes(page, ['picked']);
     try {
-      await page.goto('/');
-      await page.getByRole('button', { name: 'Corpus' }).click();
+      await page.goto('/#library');
       await page.getByTestId(`corpus-select-${ids[0]}`).check();
       await page.getByTestId('corpus-search-selected').click();
 
-      await expect(page.getByTestId('search-scope-toggle')).toHaveText('SCOPE: 1 DOC');
+      await expect(page.getByTestId('search-scope-toggle')).toContainText('-picked.md');
+      await page.getByTestId('search-scope-toggle').click();
       await expect(page.getByTestId(`doc-include-${ids[0]}`)).toBeChecked();
     } finally {
       for (const id of ids) await page.request.delete(`/api/v1/documents/${id}`);
     }
   });
 
-  test('should show the real corpus size in the header and Corpus screen', async ({ page }) => {
+  test('should show the real size of the library', async ({ page }) => {
     const ids = await uploadNotes(page, ['counted']);
     try {
       const docs = await summaries(page);
-      const chunks = docs.reduce((sum, d) => sum + d.chunkCount, 0);
       const megabytes = docs.reduce((sum, d) => sum + d.fileSizeBytes, 0) / (1024 * 1024);
-      await page.goto('/');
-      await expect(page.getByTestId('header-chunk-count')).toHaveText(chunks.toLocaleString('en-US'));
-      await expect(page.getByTestId('corpus-tab-count')).toHaveText(String(docs.length));
-      await page.getByRole('button', { name: 'Corpus' }).click();
-      await expect(page.getByTestId('corpus-total-storage')).toHaveText(`TOTAL STORAGE: ${megabytes.toFixed(2)} MB`);
+      await page.goto('/#library');
+      await expect(page.getByTestId('library-totals')).toHaveText(`Documents: ${docs.length}, ${megabytes.toFixed(2)} MB`);
     } finally {
       for (const id of ids) await page.request.delete(`/api/v1/documents/${id}`);
     }

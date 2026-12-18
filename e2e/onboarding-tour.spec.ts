@@ -1,48 +1,45 @@
 import { test, expect } from '@playwright/test';
 
-test.describe('Onboarding tour on a first visit', () => {
-  test.use({ storageState: { cookies: [], origins: [] } });
+const tourIn = (page: import('@playwright/test').Page) => page.locator('.driver-popover');
 
-  test('walks four steps, locks the reticle, and does not return', async ({ page }) => {
-    await page.goto('/');
-    const tour = page.locator('.driver-popover');
-    for (const [step, title] of ['Your documents', 'Ask a question', 'Numbered citations', 'Proof on the page'].entries()) {
-      await expect(tour).toContainText(title);
-      await expect(tour).toContainText(`${step + 1} / 4`);
-      if (step === 3) await expect(page.getByTestId('optical-reticle').first()).toBeVisible();
-      await tour.locator('.driver-popover-next-btn').click();
-    }
-    await expect(tour).toHaveCount(0);
-
-    await page.reload();
-    await expect(page.getByTestId('research-query-input')).toBeVisible();
-    await page.waitForTimeout(1000);
-    await expect(tour).toHaveCount(0);
-  });
-
-  test('stays closed after Escape', async ({ page }) => {
-    await page.goto('/');
-    await expect(page.locator('.driver-popover')).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(page.locator('.driver-popover')).toHaveCount(0);
-    await page.reload();
-    await page.waitForTimeout(1000);
-    await expect(page.locator('.driver-popover')).toHaveCount(0);
-  });
-
-  test('does not open on a phone, where the three panels are not side by side', async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto('/');
-    await page.waitForTimeout(1500);
-    await expect(page.locator('.driver-popover')).toHaveCount(0);
-    await expect(page.getByTestId('start-tour')).toBeHidden();
-  });
+test('the tour walks four steps over the example answer and marks the cited passage', async ({ page }) => {
+  await page.goto('/#library');
+  await page.getByTestId('start-tour').click();
+  const tour = tourIn(page);
+  for (const [step, title] of ['Where to search', 'Ask a question', 'Numbered citations', 'Proof on the page'].entries()) {
+    await expect(tour).toContainText(title);
+    await expect(tour).toContainText(`${step + 1} / 4`);
+    if (step === 3) await expect(page.getByTestId('optical-reticle').first()).toBeVisible();
+    await tour.locator('.driver-popover-next-btn').click();
+  }
+  await expect(tour).toHaveCount(0);
+  await expect(page.getByTestId('grounded-answer')).toBeVisible();
 });
 
-test('the Tour button replays the tour from another screen', async ({ page }) => {
+test('the tour closes with Escape and starts only when asked', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Corpus' }).click();
-  await expect(page.locator('.driver-popover')).toHaveCount(0);
+  await expect(page.getByTestId('research-query-input')).toBeVisible();
+  await page.waitForTimeout(800);
+  await expect(tourIn(page)).toHaveCount(0);
+
   await page.getByTestId('start-tour').click();
-  await expect(page.locator('.driver-popover')).toContainText('Your documents');
+  await expect(tourIn(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(tourIn(page)).toHaveCount(0);
+});
+
+test('on a phone "How it works" opens the example without the tour', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.getByTestId('start-tour').click();
+  await expect(page.getByTestId('grounded-answer')).toBeVisible();
+  await page.waitForTimeout(800);
+  await expect(tourIn(page)).toHaveCount(0);
+});
+
+test('the example answer is not kept in the history', async ({ page }) => {
+  await page.goto('/#answer/example');
+  await expect(page.getByTestId('grounded-answer')).toBeVisible();
+  await page.goto('/#history');
+  await expect(page.getByText('You have not asked anything yet.')).toBeVisible();
 });
