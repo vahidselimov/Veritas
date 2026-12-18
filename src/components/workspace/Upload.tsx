@@ -81,10 +81,10 @@ export const UploadButton: React.FC<{ uploader: Uploader; className?: string }> 
   );
 };
 
-/** Says who will see the files, before they are chosen. Silent until it is known whether someone is signed in. */
+/** Says who will see the files, before they are chosen. Until it is known whether someone is signed in, it keeps the line free. */
 export const UploadAudience: React.FC<{ signedIn: boolean | undefined }> = ({ signedIn }) => {
   const t = useT();
-  if (signedIn === undefined) return null;
+  if (signedIn === undefined) return <p aria-hidden="true" className="text-[14px]">&nbsp;</p>;
   return (
     <p data-testid="upload-audience" className="text-[14px] text-textSecondary">
       {t(signedIn ? 'upload.only_you' : 'upload.everyone')}
