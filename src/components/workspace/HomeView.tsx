@@ -1,11 +1,13 @@
 'use client';
 
 import React from 'react';
+import dynamic from 'next/dynamic';
 import { useLanguage, useT } from '@/lib/i18n';
 import { formatDay } from '@/lib/format-day';
 import { citedNumbers, groupByDay, type Conversation } from '@/lib/library';
 import { answerHref, documentHref } from '@/lib/routes';
 import type { DocumentSummaryDto } from '@/types/document';
+import { SceneGate } from '../three/SceneGate';
 import { AskForm } from './AskForm';
 import type { ScopeProps } from './ScopePicker';
 import { BTN, LINK, MARKED, PAGE, titleFromName } from './ui';
@@ -21,11 +23,13 @@ interface HomeViewProps {
   onShowExample: () => void;
 }
 
+const HeroScene = dynamic(() => import('../three/HeroScene'), { ssr: false });
+
 /** Shows what a cited passage looks like. The text is from a sample document, so it stays in its own language. */
 const ExamplePage = () => {
   const t = useT();
   return (
-    <figure lang="en" className="paper-sheet min-w-0 flex-[1_1_360px] px-5 sm:px-7 pt-6 pb-7 font-editorial">
+    <figure lang="en" className="paper-sheet px-5 sm:px-7 pt-6 pb-7 font-editorial">
       <figcaption className="flex justify-between gap-4 pb-3 border-b border-[#D4D2CA] font-sans text-[13px] text-[#5B5A55]">
         <span className="min-w-0 break-words">field-notes-on-data-systems.pdf</span>
         <span className="shrink-0">{t('copy.page')} 1</span>
@@ -86,7 +90,10 @@ export const HomeView: React.FC<HomeViewProps> = ({ scope, onAsk, uploader, sign
             ))}
           </div>
         </div>
-        <ExamplePage />
+        <div className="relative isolate min-w-0 flex-[1_1_360px]">
+          <SceneGate scene={HeroScene} className="absolute -inset-6 -z-10" />
+          <ExamplePage />
+        </div>
       </section>
 
       <section className="bg-paper text-[#18181B]">

@@ -18,6 +18,8 @@ VERITAS platforması heç bir "AI bəzəyi", ümumi şablon və ya qeyri-ciddi v
 4. **Pulsasiya / Animasiya təlxəkliyi:** `animate-pulse`, fırlanan göy qurşağı spinnirləri qadağandır. Bütün keçidlər mexaniki və deterministikdir.
 5. **Dairəvi künclər:** Heç bir `rounded-xl`, `rounded-2xl` və ya `rounded-full` düymə yoxdur. Bütün UI elementləri ya `rounded-none` (0px), ya da ən çox `rounded-[2px]` (kəskin 2px) olmalıdır.
 
+**3D istisnası (2026-12-18):** Three.js yalnız ana səhifədəki nümunə kağızın ətrafında işlənir (`src/components/three/`). Kağız və mürəkkəb rəngləri, kəhrəba yalnız istinad üçün; parıltı, işıq effekti, kölgə və sonsuz hərəkət yoxdur, dönmə 8°-dən azdır. Oxu səthlərinə (cavab, sənəd vərəqi, kitabxana) 3D qoyulmur. Səhnə bəzəkdir: mətn və düymələr DOM-da qalır, hərəkət olmayanda kadr çəkilmir, 640px-dən dar ekranda, `prefers-reduced-motion` ilə və WebGL 2 olmayanda three.js yüklənmir.
+
 ### 1.2 Rəng Palitrası və Token İyerarxiyası
 ```css
 /* ƏSAS QARANLIQ PALİTRA (DARK OBSIDIAN) */
