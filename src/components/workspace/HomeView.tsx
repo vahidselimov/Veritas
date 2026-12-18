@@ -9,12 +9,13 @@ import type { DocumentSummaryDto } from '@/types/document';
 import { AskForm } from './AskForm';
 import type { ScopeProps } from './ScopePicker';
 import { BTN, LINK, MARKED, PAGE, titleFromName } from './ui';
-import { UploadButton, UploadReport, type Uploader } from './Upload';
+import { UploadAudience, UploadButton, UploadReport, type Uploader } from './Upload';
 
 interface HomeViewProps {
   scope: ScopeProps;
   onAsk: (question: string) => void;
   uploader: Uploader;
+  signedIn: boolean | undefined;
   conversations: Conversation[];
   documents: DocumentSummaryDto[] | null;
   onShowExample: () => void;
@@ -47,7 +48,7 @@ const ExamplePage = () => {
   );
 };
 
-export const HomeView: React.FC<HomeViewProps> = ({ scope, onAsk, uploader, conversations, documents, onShowExample }) => {
+export const HomeView: React.FC<HomeViewProps> = ({ scope, onAsk, uploader, signedIn, conversations, documents, onShowExample }) => {
   const t = useT();
   const { language } = useLanguage();
   const recent = groupByDay(conversations)
@@ -69,6 +70,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ scope, onAsk, uploader, conv
           <AskForm large scope={scope} onAsk={onAsk} busy={false} placeholder={t('ask.placeholder')}>
             <UploadButton uploader={uploader} className={`${BTN} bg-panelHover text-[14px]`} />
           </AskForm>
+          <UploadAudience signedIn={signedIn} />
           <UploadReport uploader={uploader} />
           <div data-testid="quick-prompts-bar" className="flex flex-wrap gap-2.5 text-[14px]">
             {[t('studio.prompt_summarize'), t('studio.prompt_compare'), t('studio.prompt_methods')].map((text, i) => (
@@ -147,7 +149,10 @@ export const HomeView: React.FC<HomeViewProps> = ({ scope, onAsk, uploader, conv
                         {titleFromName(doc.name)}
                       </span>
                       <span className="block mt-2.5 text-[14px] leading-[1.35] break-words">{doc.name}</span>
-                      <span className="text-[13px] text-textSecondary">{t('library.pages', { n: doc.totalPages })}</span>
+                      <span className="text-[13px] text-textSecondary">
+                        {t('library.pages', { n: doc.totalPages })}
+                        {doc.isPrivate && `, ${t('library.only_you')}`}
+                      </span>
                     </a>
                   </li>
                 ))}

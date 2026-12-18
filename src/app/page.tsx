@@ -39,6 +39,12 @@ const SAMPLE_CITATIONS: Record<number, number> = { 0: 1, 1: 2, 2: 3, 112: 1, 115
 
 const quoteId = (chunkId: string) => `q-${chunkId}`;
 
+const fetchUser = (): Promise<AuthUserSummary | null> =>
+  fetch('/api/v1/auth/me', { cache: 'no-store' })
+    .then((res) => (res.ok ? res.json() : null))
+    .then((data: { user?: AuthUserSummary | null } | null) => data?.user ?? null)
+    .catch(() => null);
+
 export default function Home() {
   const t = useT();
   const { language } = useLanguage();
@@ -47,15 +53,13 @@ export default function Home() {
 
   // Undefined until the server has said whether someone is signed in
   const [authUser, setAuthUser] = useState<AuthUserSummary | null | undefined>(undefined);
+  const signedIn = authUser === undefined ? undefined : authUser !== null;
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const library = useLibrary(authUser === undefined ? undefined : authUser?.id ?? null);
   const { data: kept, ready: keptReady, change: keep } = library;
 
   useEffect(() => {
-    fetch('/api/v1/auth/me', { cache: 'no-store' })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { user?: AuthUserSummary | null } | null) => setAuthUser(data?.user ?? null))
-      .catch(() => setAuthUser(null));
+    void fetchUser().then(setAuthUser);
   }, []);
 
   // --- The open document ---
@@ -139,10 +143,14 @@ export default function Home() {
   // --- Documents, uploads ---
   const [documents, setDocuments] = useState<DocumentSummaryDto[] | null>(null);
 
+  const listSeqRef = useRef(0);
   const refreshDocuments = useCallback(async () => {
+    const seq = ++listSeqRef.current;
     try {
       const res = await fetch('/api/v1/documents/summary', { cache: 'no-store' });
-      if (res.ok) setDocuments((await res.json()) as DocumentSummaryDto[]);
+      const list = res.ok ? ((await res.json()) as DocumentSummaryDto[]) : null;
+      // A late reply may still hold the private documents of someone who has signed out
+      if (list && seq === listSeqRef.current) setDocuments(list);
     } catch {
       // The lists stay as they were
     }
@@ -150,11 +158,13 @@ export default function Home() {
 
   useEffect(() => {
     void refreshDocuments();
-  }, [route.view, refreshDocuments]);
+  }, [route.view, signedIn, refreshDocuments]);
 
   const viewRef = useRef(route.view);
   viewRef.current = route.view;
+  const leaveAccountRef = useRef<() => void>(() => undefined);
   const uploader = useUploader(
+    authUser === undefined ? undefined : authUser?.id ?? null,
     useCallback(
       (report: BatchIngestionResponse) => {
         void refreshDocuments();
@@ -163,7 +173,13 @@ export default function Home() {
         if (viewRef.current === 'home' && report.results.length === 1 && only.document) goTo(documentHref(only.document.id));
       },
       [refreshDocuments]
-    )
+    ),
+    useCallback(() => {
+      void fetchUser().then((user) => {
+        leaveAccountRef.current();
+        setAuthUser(user);
+      });
+    }, [])
   );
   const { dismiss: dismissReport } = uploader;
 
@@ -393,13 +409,26 @@ export default function Home() {
   };
 
   // --- Other actions ---
-  const handleLogout = async () => {
-    await fetch('/api/v1/auth/logout', { method: 'POST' }).catch(() => undefined);
+  const leaveAccount = () => {
     // The conversation belongs to the account that has just been left
     conversationIdRef.current = null;
     clearConversation();
     setScopeIds([]);
+    // So do the private documents: the open page, the list, and replies still on their way
+    openSeqRef.current++;
+    listSeqRef.current++;
+    setSelectedDocId(null);
+    setDocumentName(null);
+    setPageChunks([]);
+    setDocuments(null);
     setAuthUser(null);
+  };
+  leaveAccountRef.current = leaveAccount;
+
+  const handleLogout = async () => {
+    await fetch('/api/v1/auth/logout', { method: 'POST' }).catch(() => undefined);
+    leaveAccount();
+    dismissReport();
     goTo('');
   };
 
@@ -560,6 +589,7 @@ export default function Home() {
                 scope={scope}
                 onAsk={ask}
                 uploader={uploader}
+                signedIn={signedIn}
                 conversations={kept.conversations}
                 documents={documents}
                 onShowExample={handleShowExample}
@@ -570,6 +600,7 @@ export default function Home() {
                 documents={documents}
                 folders={kept.folders}
                 uploader={uploader}
+                signedIn={signedIn}
                 onPutFolder={(item) => keep({ type: 'putFolder', item })}
                 onRemoveFolder={(id) => keep({ type: 'remove', from: 'folders', id })}
                 onAskInDocuments={askInDocuments}
@@ -581,7 +612,7 @@ export default function Home() {
               <HistoryView
                 data={kept}
                 ready={keptReady}
-                signedIn={Boolean(authUser)}
+                signedIn={signedIn === true}
                 onEditQuote={setQuoteDraft}
                 onRemove={(from, id) => keep({ type: 'remove', from, id })}
               />
@@ -609,6 +640,10 @@ export default function Home() {
           onAuthenticated={(user) => {
             setAuthUser(user);
             setIsAuthOpen(false);
+            // The address may lead to a document that only this user sees
+            if (route.view === 'document' && documentMissing) {
+              void showDocument(route.id, route.page, route.chunkId ? { chunkId: route.chunkId } : null);
+            }
           }}
         />
       )}

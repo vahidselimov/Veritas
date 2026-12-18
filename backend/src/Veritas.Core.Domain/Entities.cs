@@ -115,6 +115,13 @@ namespace Veritas.Core.Domain.Entities
         public string Checksum { get; set; } = string.Empty;
         public string Status { get; set; } = "indexed"; // 'uploading', 'processing', 'indexed', 'failed'
         public string MetadataJson { get; set; } = "{}";
+
+        /// <summary>Who uploaded it. Null means everyone sees it.</summary>
+        [JsonIgnore]
+        public Guid? OwnerId { get; set; }
+
+        public bool IsPrivate => OwnerId != null;
+
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
         public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
     }

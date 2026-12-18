@@ -1,11 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { MAX_BATCH_FILES, ingestBatchInCloud } from '@/lib/cloud-ingestion';
-import { toPublicDocument } from '@/lib/cloud-store';
-import { PARSE_TIMEOUT_MS, timeoutResponse } from '@/lib/core-api';
-
-const CORE_API_URL = process.env.CORE_API_URL || 'http://localhost:5000';
+import { callCoreApi, PARSE_TIMEOUT_MS, sessionUserId, timeoutResponse } from '@/lib/core-api';
 
 export async function POST(req: NextRequest) {
+  // Whoever is signed in owns the upload; without an account everyone sees it
+  const userId = sessionUserId(req);
+  // The page has told the reader who will see the files. After a session ends, a private file must not become a shared one.
+  const meantFor = req.nextUrl.searchParams.get('for');
+  if (meantFor !== null && meantFor !== (userId ?? 'guest')) {
+    return NextResponse.json({ error: 'The session has changed. Nothing was uploaded.', code: 'SESSION_CHANGED' }, { status: 409 });
+  }
   try {
     const formData = await req.formData();
     const rawFiles = formData.getAll('files').filter((f): f is File => f instanceof File);
@@ -43,7 +47,7 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      const res = await fetch(`${CORE_API_URL}/api/v1/documents/upload-batch`, {
+      const res = await callCoreApi('documents/upload-batch', userId, {
         method: 'POST',
         body: fwdFormData,
         signal: AbortSignal.timeout(PARSE_TIMEOUT_MS),
@@ -63,11 +67,7 @@ export async function POST(req: NextRequest) {
     const rebuiltFiles = fileBuffers.map(
       (item) => new File([item.buffer], item.name, { type: item.type })
     );
-    const batchResult = await ingestBatchInCloud(rebuiltFiles);
-    return NextResponse.json({
-      ...batchResult,
-      results: batchResult.results.map((r) => (r.document ? { ...r, document: toPublicDocument(r.document) } : r)),
-    });
+    return NextResponse.json(await ingestBatchInCloud(rebuiltFiles, userId));
   } catch (err: unknown) {
     console.error('[upload-batch] failed:', err);
     return NextResponse.json({ error: 'Batch upload failed.' }, { status: 500 });

@@ -7,6 +7,7 @@ import type {
   DocumentChunkDto,
   DocumentSummaryDto,
   PageMetricDto,
+  UploadedDocumentDto,
 } from '@/types/document';
 
 export interface StoredCloudDocument {
@@ -19,9 +20,14 @@ export interface StoredCloudDocument {
   checksum: string;
   status: string;
   metadataJson: string;
+  /** Who uploaded it. Missing means everyone sees it. */
+  ownerId?: string | null;
   createdAt: string;
   updatedAt: string;
 }
+
+/** Everyone sees a document without an owner, otherwise its owner alone. DocumentAccess.cs has the same rule. */
+const isVisible = (doc: StoredCloudDocument, userId: string | null) => !doc.ownerId || doc.ownerId === userId;
 
 interface CloudStoreState {
   documents: StoredCloudDocument[];
@@ -357,35 +363,35 @@ export function upsertCloudDocument(
   void indexChunks(chunks);
 }
 
-export function getCloudDocuments(): StoredCloudDocument[] {
-  return getStore().documents;
+/** The documents a user sees. A null user is a guest. */
+export function getCloudDocuments(userId: string | null): StoredCloudDocument[] {
+  return getStore().documents.filter((d) => isVisible(d, userId));
 }
 
-/** What clients may see: the stored path would reveal the server's folders and user name. */
-export function toPublicDocument<T extends { filePath: string }>(doc: T): T {
-  return { ...doc, filePath: `uploads/${path.basename(doc.filePath)}` };
+/** What clients may see: the stored path would reveal the server's folders, and the owner's id is nobody's business. */
+export function toPublicDocument({ ownerId, ...doc }: StoredCloudDocument): UploadedDocumentDto {
+  return { ...doc, filePath: `uploads/${path.basename(doc.filePath)}`, isPrivate: Boolean(ownerId) };
 }
 
-export function getCloudDocument(id: string): StoredCloudDocument | null {
-  return getStore().documents.find((d) => d.id === id) || null;
+/** Null when the document does not exist or belongs to someone else: callers must not tell the two apart. */
+export function getCloudDocument(id: string, userId: string | null): StoredCloudDocument | null {
+  return getStore().documents.find((d) => d.id === id && isVisible(d, userId)) || null;
 }
 
-export function getCloudCorpusChunks(): Array<{ chunk: DocumentChunkDto; documentName: string }> {
+/** Passages a user may search. */
+export function getCloudCorpusChunks(userId: string | null): Array<{ chunk: DocumentChunkDto; documentName: string }> {
+  const { chunksByDoc } = getStore();
+  return getCloudDocuments(userId).flatMap((d) =>
+    (chunksByDoc[d.id] ?? []).map((chunk) => ({ chunk, documentName: d.name }))
+  );
+}
+
+/** Every passage, whoever owns it. Only for counting: its content must not leave the server. */
+export const getAllCloudChunks = (): DocumentChunkDto[] => Object.values(getStore().chunksByDoc).flat();
+
+export function deleteCloudDocument(id: string, userId: string | null): boolean {
   const state = getStore();
-  const docNames = new Map<string, string>(state.documents.map((d) => [d.id, d.name]));
-  const items: Array<{ chunk: DocumentChunkDto; documentName: string }> = [];
-  for (const [docId, chunkList] of Object.entries(state.chunksByDoc)) {
-    const docName = docNames.get(docId) ?? 'unknown.pdf';
-    for (const chunk of chunkList) {
-      items.push({ chunk, documentName: docName });
-    }
-  }
-  return items;
-}
-
-export function deleteCloudDocument(id: string): boolean {
-  const state = getStore();
-  const target = state.documents.find((d) => d.id === id);
+  const target = getCloudDocument(id, userId);
   if (!target) return false;
 
   state.documents = state.documents.filter((d) => d.id !== id);
@@ -409,19 +415,21 @@ export function deleteCloudDocument(id: string): boolean {
   return true;
 }
 
+/** Looks among the documents of the same owner only: another person's copy must not show that it exists. */
 export function findCloudDocumentByChecksum(
-  checksum: string
+  checksum: string,
+  ownerId: string | null
 ): { doc: StoredCloudDocument; chunkCount: number } | null {
   const state = getStore();
-  const doc = state.documents.find((d) => d.checksum === checksum);
+  const doc = state.documents.find((d) => d.checksum === checksum && (d.ownerId ?? null) === ownerId);
   if (!doc) return null;
   const chunkCount = (state.chunksByDoc[doc.id] || []).length;
   return { doc, chunkCount };
 }
 
-export function getCloudDocumentSummaries(): DocumentSummaryDto[] {
+export function getCloudDocumentSummaries(userId: string | null): DocumentSummaryDto[] {
   const state = getStore();
-  return state.documents.map((d) => {
+  return getCloudDocuments(userId).map((d) => {
     const chunks = state.chunksByDoc[d.id] || [];
     const colCount = chunks.length > 0 ? Math.max(...chunks.map((c) => c.columnIndex)) + 1 : 1;
     const totalChars = chunks.length > 0 ? Math.max(...chunks.map((c) => c.charEndIndex)) : 0;
@@ -435,6 +443,7 @@ export function getCloudDocumentSummaries(): DocumentSummaryDto[] {
       totalPages: d.totalPages,
       checksum: d.checksum,
       status: d.status,
+      isPrivate: Boolean(d.ownerId),
       chunkCount: chunks.length,
       columnCount: colCount,
       totalCharacters: totalChars,
@@ -443,10 +452,13 @@ export function getCloudDocumentSummaries(): DocumentSummaryDto[] {
   });
 }
 
+/** Null when the user does not see the document. Checked before the cache, which knows no users. */
 export function getCloudCoordinates(
   id: string,
-  pageNumber: number | null
-): CoordinateCacheDto {
+  pageNumber: number | null,
+  userId: string | null
+): CoordinateCacheDto | null {
+  if (!getCloudDocument(id, userId)) return null;
   const state = getStore();
   const key = `${id}:${pageNumber ?? 'all'}`;
   const cached = state.coordCache[key];

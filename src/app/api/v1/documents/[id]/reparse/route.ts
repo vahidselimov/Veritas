@@ -1,39 +1,29 @@
 import fs from 'node:fs';
 import { NextRequest, NextResponse } from 'next/server';
-import {
-  getCloudCoordinates,
-  getCloudDocument,
-  upsertCloudDocument,
-} from '@/lib/cloud-store';
+import { getCloudCoordinates, getCloudDocument, upsertCloudDocument } from '@/lib/cloud-store';
 import { parsePdf } from '@/lib/cloud-ingestion';
-import { PARSE_TIMEOUT_MS, timeoutResponse } from '@/lib/core-api';
+import { callCoreApi, isFinal, NO_STORE, notFound, PARSE_TIMEOUT_MS, sessionUserId, timeoutResponse } from '@/lib/core-api';
 
-const CORE_API_URL = process.env.CORE_API_URL || 'http://localhost:5000';
-
-export async function POST(
-  _req: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  const userId = sessionUserId(req);
 
   try {
-    const res = await fetch(`${CORE_API_URL}/api/v1/documents/${id}/reparse`, {
+    const res = await callCoreApi(`documents/${id}/reparse`, userId, {
       method: 'POST',
       signal: AbortSignal.timeout(PARSE_TIMEOUT_MS),
     });
-
-    if (res.ok) {
-      const data = await res.json();
-      return NextResponse.json(data);
-    }
+    if (res.ok) return NextResponse.json(await res.json(), { headers: NO_STORE });
+    if (isFinal(res)) return notFound();
   } catch (error) {
     const timedOut = timeoutResponse(error);
     if (timedOut) return timedOut;
     // Cloud preview fallback
   }
 
-  const existing = getCloudDocument(id);
-  if (existing && existing.filePath && fs.existsSync(existing.filePath) && existing.name.toLowerCase().endsWith('.pdf')) {
+  const existing = getCloudDocument(id, userId);
+  if (!existing) return notFound();
+  if (existing.filePath && fs.existsSync(existing.filePath) && existing.name.toLowerCase().endsWith('.pdf')) {
     const buffer = fs.readFileSync(existing.filePath);
     const parsed = await parsePdf(buffer, id, existing.name);
     upsertCloudDocument(
@@ -43,8 +33,7 @@ export async function POST(
     );
   }
 
-  const cached = getCloudCoordinates(id, null);
-  return NextResponse.json(cached, {
-    headers: { 'X-Coordinate-Cache': cached.cacheHit ? 'HIT' : 'MISS' },
-  });
+  const cached = getCloudCoordinates(id, null, userId);
+  if (!cached) return notFound();
+  return NextResponse.json(cached, { headers: { ...NO_STORE, 'X-Coordinate-Cache': cached.cacheHit ? 'HIT' : 'MISS' } });
 }

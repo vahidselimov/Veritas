@@ -2,7 +2,7 @@
 
 import React, { useCallback, useState } from 'react';
 import { Upload as UploadIcon, X } from 'lucide-react';
-import { uploadDocumentsBatch } from '@/lib/batch-upload-client';
+import { SessionChangedError, uploadDocumentsBatch } from '@/lib/batch-upload-client';
 import { useT, useTerm } from '@/lib/i18n';
 import { documentHref } from '@/lib/routes';
 import type { BatchIngestionResponse } from '@/types/document';
@@ -11,40 +11,47 @@ import { BTN } from './ui';
 export interface Uploader {
   busy: boolean;
   report: BatchIngestionResponse | null;
-  failed: boolean;
+  /** What to tell the reader when nothing was uploaded. */
+  failure: 'upload.failed' | 'upload.session_changed' | null;
   upload: (files: FileList | File[]) => Promise<void>;
   dismiss: () => void;
 }
 
-export function useUploader(onUploaded: (report: BatchIngestionResponse) => void): Uploader {
+export function useUploader(
+  userId: string | null | undefined,
+  onUploaded: (report: BatchIngestionResponse) => void,
+  onSessionChanged: () => void
+): Uploader {
   const [busy, setBusy] = useState(false);
   const [report, setReport] = useState<BatchIngestionResponse | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failure, setFailure] = useState<Uploader['failure']>(null);
 
   const upload = useCallback(
     async (files: FileList | File[]) => {
       if (files.length === 0) return;
       setBusy(true);
-      setFailed(false);
+      setFailure(null);
       setReport(null);
       try {
-        const result = await uploadDocumentsBatch(files);
+        const result = await uploadDocumentsBatch(files, userId);
         setReport(result);
         onUploaded(result);
-      } catch {
-        setFailed(true);
+      } catch (error) {
+        const changed = error instanceof SessionChangedError;
+        if (changed) onSessionChanged();
+        setFailure(changed ? 'upload.session_changed' : 'upload.failed');
       } finally {
         setBusy(false);
       }
     },
-    [onUploaded]
+    [userId, onUploaded, onSessionChanged]
   );
   const dismiss = useCallback(() => {
     setReport(null);
-    setFailed(false);
+    setFailure(null);
   }, []);
 
-  return { busy, report, failed, upload, dismiss };
+  return { busy, report, failure, upload, dismiss };
 }
 
 export const UploadButton: React.FC<{ uploader: Uploader; className?: string }> = ({ uploader, className = BTN }) => {
@@ -74,19 +81,30 @@ export const UploadButton: React.FC<{ uploader: Uploader; className?: string }> 
   );
 };
 
+/** Says who will see the files, before they are chosen. Silent until it is known whether someone is signed in. */
+export const UploadAudience: React.FC<{ signedIn: boolean | undefined }> = ({ signedIn }) => {
+  const t = useT();
+  if (signedIn === undefined) return null;
+  return (
+    <p data-testid="upload-audience" className="text-[14px] text-textSecondary">
+      {t(signedIn ? 'upload.only_you' : 'upload.everyone')}
+    </p>
+  );
+};
+
 export const UploadReport: React.FC<{ uploader: Uploader }> = ({ uploader }) => {
   const t = useT();
   const term = useTerm();
-  const { report, failed, dismiss } = uploader;
-  if (!report && !failed) return null;
+  const { report, failure, dismiss } = uploader;
+  if (!report && !failure) return null;
 
   return (
     <div role="status" data-testid="upload-report" className="border border-[#333338] bg-panel rounded-[2px] p-4">
       <div className="flex items-start justify-between gap-3">
-        <p className={failed ? 'text-status-fail' : 'font-medium'}>
+        <p className={failure ? 'text-status-fail' : 'font-medium'}>
           {report
             ? t('upload.summary', { n: report.indexedCount, dup: report.duplicateCount, err: report.rejectedCount })
-            : t('upload.failed')}
+            : failure && t(failure)}
         </p>
         <button type="button" onClick={dismiss} aria-label={t('auth.close')} className="p-2 -m-2 text-textSecondary hover:text-textPrimary">
           <X className="w-5 h-5" aria-hidden />

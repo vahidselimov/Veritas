@@ -64,6 +64,8 @@ export interface DocumentSummaryDto {
   totalPages: number;
   checksum: string;
   status: string;
+  /** Only its owner sees it. */
+  isPrivate: boolean;
   chunkCount: number;
   columnCount: number;
   totalCharacters: number;
@@ -79,6 +81,8 @@ export interface UploadedDocumentDto {
   totalPages: number;
   checksum: string;
   status: string;
+  /** Only its owner sees it. */
+  isPrivate: boolean;
   metadataJson?: string;
   createdAt: string;
   updatedAt: string;

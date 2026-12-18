@@ -62,6 +62,7 @@ namespace Veritas.Core.Api.Controllers
                 request.RrfK,
                 request.SourceLimit,
                 request.DocumentIds,
+                HttpContext.UserId(),
                 cancellationToken);
 
             Response.Headers["X-Veritas-RRF-K"] = result.RrfK.ToString();

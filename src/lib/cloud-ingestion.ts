@@ -13,6 +13,7 @@ import {
 import {
   findCloudDocumentByChecksum,
   saveCloudUploadedFile,
+  toPublicDocument,
   upsertCloudDocument,
   type StoredCloudDocument,
 } from '@/lib/cloud-store';
@@ -224,7 +225,8 @@ export async function parsePdf(buffer: Buffer, docId: string, name: string): Pro
 
 export async function ingestSingleFileInCloud(
   file: File,
-  batchSeen: Map<string, { doc: StoredCloudDocument; chunkCount: number }>
+  batchSeen: Map<string, { doc: StoredCloudDocument; chunkCount: number }>,
+  ownerId: string | null
 ): Promise<BatchIngestionItemResult> {
   const safeName = path.basename(file.name || 'unnamed');
   if (file.size === 0) {
@@ -275,11 +277,11 @@ export async function ingestSingleFileInCloud(
       isDuplicate: true,
       chunkCount: seenEntry.chunkCount,
       totalPages: seenEntry.doc.totalPages,
-      document: seenEntry.doc,
+      document: toPublicDocument(seenEntry.doc),
     };
   }
 
-  const existing = findCloudDocumentByChecksum(checksum);
+  const existing = findCloudDocumentByChecksum(checksum, ownerId);
   if (existing) {
     batchSeen.set(checksum, existing);
     return {
@@ -288,7 +290,7 @@ export async function ingestSingleFileInCloud(
       isDuplicate: true,
       chunkCount: existing.chunkCount,
       totalPages: existing.doc.totalPages,
-      document: existing.doc,
+      document: toPublicDocument(existing.doc),
     };
   }
 
@@ -330,6 +332,7 @@ export async function ingestSingleFileInCloud(
     totalPages,
     checksum,
     status: docStatus,
+    ownerId,
     metadataJson: JSON.stringify({
       mode: 'cloud-node-pdfjs-xycut',
       uploadedAt: now,
@@ -351,11 +354,11 @@ export async function ingestSingleFileInCloud(
     isDuplicate: false,
     chunkCount: chunks.length,
     totalPages,
-    document: doc,
+    document: toPublicDocument(doc),
   };
 }
 
-export async function ingestBatchInCloud(files: File[]): Promise<BatchIngestionResponse> {
+export async function ingestBatchInCloud(files: File[], ownerId: string | null): Promise<BatchIngestionResponse> {
   const response: BatchIngestionResponse = {
     totalFiles: files.length,
     indexedCount: 0,
@@ -367,7 +370,7 @@ export async function ingestBatchInCloud(files: File[]): Promise<BatchIngestionR
 
   const batchSeen = new Map<string, { doc: StoredCloudDocument; chunkCount: number }>();
   for (const file of files) {
-    const item = await ingestSingleFileInCloud(file, batchSeen);
+    const item = await ingestSingleFileInCloud(file, batchSeen, ownerId);
     response.results.push(item);
 
     if (item.status === 'indexed') response.indexedCount++;

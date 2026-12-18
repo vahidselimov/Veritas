@@ -33,7 +33,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onClose, onAuthenticated }
       });
       const data = (await res.json()) as { user?: AuthUserSummary; error?: string };
       if (!res.ok || !data.user) {
-        setError(data.error || t('auth.error_generic'));
+        setError(res.status === 429 ? t('auth.too_many') : data.error || t('auth.error_generic'));
         return;
       }
       onAuthenticated(data.user);

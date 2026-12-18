@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getCloudCorpusChunks } from '@/lib/cloud-store';
+import { getAllCloudChunks } from '@/lib/cloud-store';
 import { embeddingSettings, embeddingState, probeEmbeddingModel, semanticVectorsFor } from '@/lib/embeddings';
 import { HASHED_MODEL } from '@/lib/hybrid-search';
 import type { SystemStatusDto } from '@/types/system';
@@ -29,7 +29,7 @@ export async function GET() {
   const model = core?.embeddingModel ?? own;
   const pending = core
     ? (core.pendingEmbeddings ?? 0)
-    : ((await semanticVectorsFor(null, getCloudCorpusChunks().map((c) => c.chunk)))?.pending ?? 0);
+    : ((await semanticVectorsFor(null, getAllCloudChunks()))?.pending ?? 0);
 
   const status: SystemStatusDto = {
     engine: core ? 'dotnet' : 'node',

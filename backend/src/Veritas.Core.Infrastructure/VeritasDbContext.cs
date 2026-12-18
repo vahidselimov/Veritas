@@ -37,6 +37,8 @@ namespace Veritas.Core.Infrastructure.Data
                 entity.Property(e => e.Checksum).HasColumnName("checksum").IsRequired();
                 entity.HasIndex(e => e.Checksum).HasDatabaseName("idx_documents_checksum");
                 entity.Property(e => e.Status).HasColumnName("status").HasDefaultValue("indexed");
+                entity.Property(e => e.OwnerId).HasColumnName("owner_id");
+                entity.HasIndex(e => e.OwnerId).HasDatabaseName("idx_documents_owner");
                 entity.Property(e => e.MetadataJson).HasColumnName("metadata").HasColumnType("jsonb");
                 entity.Property(e => e.CreatedAt).HasColumnName("created_at");
                 entity.Property(e => e.UpdatedAt).HasColumnName("updated_at");

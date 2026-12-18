@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { callCoreApi, NO_STORE, sessionUserId } from '@/lib/core-api';
 import { searchCloudCorpusHybrid } from '@/lib/hybrid-search';
-
-const CORE_API_URL = process.env.CORE_API_URL || 'http://localhost:5000';
 
 /** Same limit in the .NET HybridSearchController. */
 const MAX_QUERY = 1000;
@@ -46,23 +45,19 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const userId = sessionUserId(req);
   try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 5000);
-
-    const res = await fetch(`${CORE_API_URL}/api/v1/hybridsearch`, {
+    const res = await callCoreApi('hybridsearch', userId, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
-      signal: controller.signal,
-      cache: 'no-store',
     });
-    clearTimeout(timeoutId);
 
     if (res.ok) {
       const data = await res.json();
       return NextResponse.json(data, {
         headers: {
+          ...NO_STORE,
           'X-Veritas-RRF-K': res.headers.get('X-Veritas-RRF-K') || '60',
           'X-Veritas-Reranked': res.headers.get('X-Veritas-Reranked') || 'true',
           'X-Veritas-Search-Engine': 'dotnet-pgvector',
@@ -84,10 +79,11 @@ export async function POST(req: NextRequest) {
     enableRerank: body.enableRerank,
     rrfK: body.rrfK,
     sourceLimit: body.sourceLimit,
-  });
+  }, userId);
 
   return NextResponse.json(cloudResult, {
     headers: {
+      ...NO_STORE,
       'X-Veritas-RRF-K': String(cloudResult.rrfK),
       'X-Veritas-Reranked': cloudResult.reranked ? 'true' : 'false',
       'X-Veritas-Search-Engine': 'node-cloud-parity',

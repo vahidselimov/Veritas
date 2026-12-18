@@ -7,7 +7,7 @@ import { newId, type Folder } from '@/lib/library';
 import { documentHref } from '@/lib/routes';
 import type { CoordinateCacheDto, DocumentSummaryDto, PageMetricDto } from '@/types/document';
 import { BTN, BTN_INK, BTN_PAPER, BTN_PRIMARY, FIELD, H1, Modal, PAGE, titleFromName } from './ui';
-import { UploadButton, UploadReport, type Uploader } from './Upload';
+import { UploadAudience, UploadButton, UploadReport, type Uploader } from './Upload';
 import { goTo } from './useRoute';
 
 interface CorpusViewProps {
@@ -15,6 +15,7 @@ interface CorpusViewProps {
   documents: DocumentSummaryDto[] | null;
   folders: Folder[];
   uploader: Uploader;
+  signedIn: boolean | undefined;
   onPutFolder: (folder: Folder) => void;
   onRemoveFolder: (id: string) => void;
   onAskInDocuments: (docIds: string[]) => void;
@@ -26,6 +27,7 @@ export const CorpusView: React.FC<CorpusViewProps> = ({
   documents,
   folders,
   uploader,
+  signedIn,
   onPutFolder,
   onRemoveFolder,
   onAskInDocuments,
@@ -204,7 +206,7 @@ export const CorpusView: React.FC<CorpusViewProps> = ({
             </p>
           )}
         </div>
-        <div className="flex flex-wrap gap-2.5 flex-[0_1_520px] max-w-full">
+        <div className="flex flex-wrap gap-2.5 flex-[0_1_520px] max-w-full lg:justify-end">
           <input
             type="search"
             data-testid="library-search"
@@ -215,6 +217,7 @@ export const CorpusView: React.FC<CorpusViewProps> = ({
             className={`${FIELD} !w-auto flex-[1_1_200px] min-w-0`}
           />
           <UploadButton uploader={uploader} className={`${BTN_PRIMARY} !min-h-[46px] lg:!min-h-[40px]`} />
+          <UploadAudience signedIn={signedIn} />
         </div>
       </div>
 
@@ -338,13 +341,20 @@ export const CorpusView: React.FC<CorpusViewProps> = ({
             <li key={doc.id} data-testid="document-card" className="min-w-0 flex flex-col">
               <a
                 href={documentHref(doc.id)}
-                aria-label={`${t('library.open')}: ${doc.name}`}
+                aria-label={`${t('library.open')}: ${doc.name}${doc.isPrivate ? `, ${t('library.only_you')}` : ''}`}
                 className={`h-[124px] p-3.5 flex flex-col justify-between overflow-hidden bg-paper hover:bg-white text-[#18181B] outline-offset-[3px] ${
                   checked ? 'outline outline-[3px] outline-textSecondary' : ''
                 }`}
               >
                 <span className="font-editorial text-[18px] leading-[1.15] font-medium break-words line-clamp-3">{titleFromName(doc.name)}</span>
-                <span className="text-[13px] text-[#5B5A55]">{t('library.pages', { n: doc.totalPages })}</span>
+                <span className="flex flex-wrap justify-between gap-x-3 text-[13px] text-[#5B5A55]">
+                  <span>{t('library.pages', { n: doc.totalPages })}</span>
+                  {doc.isPrivate && (
+                    <span data-testid="document-private" className="font-medium text-[#18181B]">
+                      {t('library.only_you')}
+                    </span>
+                  )}
+                </span>
               </a>
               <div className="pt-2.5 flex items-start gap-2.5">
                 <input

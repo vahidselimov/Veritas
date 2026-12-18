@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Veritas.Core.Api;
 using Veritas.Core.Api.Services;
 using Veritas.Core.Domain.Interfaces;
 using Veritas.Core.Infrastructure.Data;
@@ -67,6 +68,7 @@ if (app.Environment.IsDevelopment())
 
 app.UseCors("AllowNextJs");
 app.UseAuthorization();
+app.UseRequestUser();
 app.MapControllers();
 
 // Lexical search depends on the search_tsv trigger, so wait for a database that is still starting.

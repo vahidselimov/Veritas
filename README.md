@@ -109,8 +109,8 @@ flowchart LR
 
 ### 4. Enterprise Security & Hardening
 - **Strict Headers:** `Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin`, `X-Powered-By` suppressed.
-- **Request Guard (`src/middleware.ts`):** refuses writes sent by other sites, document ids that could change the upstream path, and bodies over 1 MB (uploads: 250 MB). It allows each client 20 answers, 60 uploads and 240 searches a minute, and 60 answers a minute in total. The counters live in one process.
-- **Optional Password:** set `VERITAS_PASSWORD` and the whole site asks for it (HTTP Basic, any user name). **Set it on every public deployment:** without it, anyone who opens the site can read, upload and delete documents. Use HTTPS, because Basic sends the password with each request.
+- **Request Guard (`src/middleware.ts`):** refuses writes sent by other sites, document ids that could change the upstream path, and bodies over 1 MB (uploads: 250 MB). It allows each client 20 answers, 60 uploads and 240 searches a minute, and 60 answers a minute in total. Signing in and registering share a limit of 20 a minute. The counters live in one process and believe the last `X-Forwarded-For` entry, so without a proxy in front a client can avoid them.
+- **Optional Password:** set `VERITAS_PASSWORD` and the whole site asks for it (HTTP Basic, any user name). **Set it on every public deployment:** without it, anyone who opens the site can read, upload and delete the shared documents. Use HTTPS, because Basic sends the password with each request.
 - **PDF Filter:** finds `/JavaScript`, `/JS`, `/Launch`, `/SubmitForm` and `/ImportData` anywhere in the file, also when written with escapes such as `/J#61vaScript`. It does not look inside compressed object streams. VERITAS never runs PDF actions itself.
 - **SQL Injection Prevention:** 100% parameterized LINQ queries through EF Core 9.
 - **Single-Origin Gateway:** Zero CORS exposure during demonstrations or production rollouts.
@@ -244,7 +244,18 @@ A question then finds passages that say the same in other words or in another la
 - **Folders.** Group documents in the Library and limit a question to a folder or to ticked documents.
 - **Copy with sources.** The copied answer ends with the list of sources it cites.
 
-A visitor's history stays in the browser (`localStorage`). After signing in it moves into the account and is stored by the Next.js server in `VERITAS_DATA_DIR` (default `.veritas-cloud`, the `accounts` volume in the Docker package). Documents are not private: everyone who can open the address sees the same library.
+A visitor's history stays in the browser (`localStorage`). After signing in it moves into the account and is stored by the Next.js server in `VERITAS_DATA_DIR` (default `.veritas-cloud`, the `accounts` volume in the Docker package).
+
+### Private documents
+
+A document uploaded while signed in is visible to that user only: in lists, search, answers, page text and deletion, in both engines. For everyone else it does not exist (404). A document uploaded without an account, or before this feature, stays shared, and everyone can delete it. The Library marks private ones with "Only you".
+
+- Uploads made as a guest stay shared after signing in.
+- The page says before an upload who will see the files. If the session has ended since, nothing is uploaded.
+- Two people who upload the same file each get a copy. A private copy of a shared file is separate too, so a search in all documents can show both.
+- The owner is a column in PostgreSQL and the accounts are files in `VERITAS_DATA_DIR`. Back up both together: without the account nobody can open its documents.
+- Next.js tells the .NET API who is asking in the `X-Veritas-User` header, and the API believes it. Never open the API's port to a network.
+- Whoever runs the server can read every file.
 
 ### Follow-up questions
 
@@ -343,7 +354,7 @@ Target: p95 under 140 ms for one user. `npm run eval:performance` fills a separa
 
 ### End-to-End Tests (Playwright)
 ```bash
-# Run headless E2E verification (92 tests; the OCR test is skipped where the tools are missing)
+# Run headless E2E verification (97 tests; the OCR test is skipped where the tools are missing)
 npm run test:e2e
 
 # Test the Docker package while a development server also uses port 3000
@@ -358,13 +369,13 @@ npx playwright test --ui
 # Verify .NET solution compiles cleanly
 dotnet build backend/Veritas.slnx
 
-# Unit tests for prompt building and citation parsing, box scoring, OCR, request checks, interface languages, accounts and history (57/57)
+# Unit tests for prompt building and citation parsing, box scoring, OCR, request checks, interface languages, accounts, history and private documents (64/64)
 npm run test:unit
 
-# Run .NET 9 xUnit regression suite (46/46 tests)
+# Run .NET 9 xUnit regression suite (56/56 tests)
 npm run test:backend
 
-# Verify Node.js pdfjs-dist & RRF <-> .NET 9 PdfPig & pgvector parity (15/15 fixtures)
+# Verify Node.js pdfjs-dist & RRF <-> .NET 9 PdfPig & pgvector parity, and who sees a private document (16/16 cases)
 npm run test:parity
 
 # Measure Recall@5, MRR and latency, and refresh the Benchmarks screen (needs the .NET API)
@@ -470,6 +481,7 @@ veritas/
   - [x] Day 4: Search by meaning. `EMBEDDING_MODEL` (recommended: `bge-m3` in Ollama) raises Recall@5 on paraphrased questions from 37.5% to 92.5% in the `.NET 9` engine and finds English passages from Azerbaijani and Russian questions. Vectors are made in the background, vectors of different models are never mixed, and the workspace says when a search used words only. `52/52` xUnit + `15/15` dual parity + `41/41` unit + `66/66` Playwright E2E with and without the model and the `.NET 9` engine.
   - [x] Day 5: Configuration screen. It was a mock-up; now its search settings drive the Workspace and stay in the browser, the answer model is a real choice, and the screen shows the state of the embedding model, the engine and the storage (`GET /api/v1/system`, which holds no keys or addresses). `45/45` unit + `75/75` Playwright E2E in the production package.
   - [x] Redesign. A website with a home page, an answer beside its page, a Library with folders, and a History with saved quotes replaces the three panels; the same colours. Session keys are now random and kept on the server, so earlier sign-ins ended. `52/52` xUnit + `57/57` unit + `92/92` Playwright E2E in the production package, and 91 with the `Node.js` engine alone (the OCR test needs the package). Accounts and folders survive a new container.
+  - [x] Private documents. A document uploaded while signed in is visible to its owner only, in both engines; guest and older documents stay shared. The sign-in limit is 20 tries a minute. The first version of the filter made search by meaning nearly three times slower at 50,000 passages (43 to 115 ms), because PostgreSQL left its parallel scan; with the two versions asked in turn the final one takes 58 ms against 54 ms without the filter. `56/56` xUnit + `16/16` dual parity + `64/64` unit + `97/97` Playwright E2E in the production package and with the `Node.js` engine alone.
   - [ ] Release check. Passed from a clean clone: `52/52` xUnit + `15/15` dual parity + `45/45` unit + `76/76` Playwright E2E in the production package, and 75 with the `Node.js` engine alone (the OCR test needs the package). The Workspace no longer says “Source verified” under every answer; it says whether a finished answer cites a source. Open: the live site has no deployment and GitHub Actions has not run yet.
 
 ---

@@ -56,6 +56,9 @@ namespace Veritas.Core.Infrastructure.Services
 
                         ALTER TABLE document_chunks ADD COLUMN IF NOT EXISTS embedding_model text;
 
+                        ALTER TABLE documents ADD COLUMN IF NOT EXISTS owner_id uuid;
+                        CREATE INDEX IF NOT EXISTS idx_documents_owner ON documents (owner_id);
+
                         UPDATE document_chunks
                         SET search_tsv = to_tsvector('english', COALESCE(content, ''))
                         WHERE search_tsv IS NULL;

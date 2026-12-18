@@ -10,7 +10,7 @@
     "start": "next start",
     "lint": "next lint",
     "test:backend": "dotnet test backend/Veritas.slnx --nologo",
-    "test:unit": "tsx --test scripts/tests/grounded-answer.test.ts scripts/tests/bbox-eval.test.ts scripts/tests/i18n.test.ts scripts/tests/claims.test.ts scripts/tests/rates.test.ts scripts/tests/request-guard.test.ts scripts/tests/synthetic-corpus.test.ts scripts/tests/ocr.test.ts scripts/tests/embeddings.test.ts scripts/tests/search-settings.test.ts scripts/tests/library.test.ts scripts/tests/library-store.test.ts",
+    "test:unit": "tsx --test scripts/tests/grounded-answer.test.ts scripts/tests/bbox-eval.test.ts scripts/tests/i18n.test.ts scripts/tests/claims.test.ts scripts/tests/rates.test.ts scripts/tests/request-guard.test.ts scripts/tests/synthetic-corpus.test.ts scripts/tests/ocr.test.ts scripts/tests/embeddings.test.ts scripts/tests/search-settings.test.ts scripts/tests/library.test.ts scripts/tests/library-store.test.ts scripts/tests/document-access.test.ts",
     "test:parity": "tsx scripts/verify-parity.ts",
     "eval:retrieval": "tsx scripts/eval-retrieval.ts",
     "test:e2e": "playwright test",

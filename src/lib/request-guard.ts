@@ -78,6 +78,8 @@ export function limitsFor(method: string, pathname: string): { group: string; cl
   if (method === 'POST' && pathname.startsWith('/api/v1/answer')) return { group: 'answer', client: 20, total: 60 };
   if (method === 'POST' && isUpload(pathname)) return { group: 'upload', client: 60 };
   if (method === 'POST' && pathname.startsWith('/api/v1/hybridsearch')) return { group: 'search', client: 240 };
+  // Guessing a password must take too long to be worth it
+  if (method === 'POST' && /^\/api\/v1\/auth\/(?:login|register)\/?$/.test(pathname)) return { group: 'auth', client: 20 };
   return { group: 'other', client: 1200 };
 }
 

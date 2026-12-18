@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkRequest, createRateLimiter, isAuthorized, type GuardedRequest } from '@/lib/request-guard';
+import { checkRequest, createRateLimiter, isAuthorized, limitsFor, type GuardedRequest } from '@/lib/request-guard';
 import { validateBufferForIngestion } from '@/lib/cloud-ingestion';
 
 const request = (over: Partial<Omit<GuardedRequest, 'headers'>> & { headers?: Record<string, string> } = {}): GuardedRequest => {
@@ -40,6 +40,12 @@ test('limits each client per minute and starts again in the next minute', () => 
   assert.equal(allow('a', 3, 2000), false);
   assert.equal(allow('b', 3, 2000), true);
   assert.equal(allow('a', 3, 61_001), true);
+});
+
+test('signing in and registering share a low limit, signing out does not', () => {
+  for (const route of ['login', 'register', 'login/'])
+    assert.deepEqual(limitsFor('POST', `/api/v1/auth/${route}`), { group: 'auth', client: 20 });
+  for (const route of ['logout', 'me']) assert.equal(limitsFor('POST', `/api/v1/auth/${route}`).group, 'other');
 });
 
 test('asks for the password only when one is set', () => {

@@ -16,6 +16,7 @@ using Microsoft.Extensions.Logging;
 using Pgvector;
 using Veritas.Core.Domain.Entities;
 using Veritas.Core.Domain.Interfaces;
+using Veritas.Core.Infrastructure;
 using Veritas.Core.Infrastructure.Data;
 using Veritas.Core.Infrastructure.Services;
 
@@ -60,10 +61,17 @@ namespace Veritas.Core.Api.Controllers
             _embeddingProvider = embeddingProvider ?? new DeterministicEmbeddingService();
         }
 
+        /// <summary>Null when the document does not exist or belongs to someone else: callers must not tell the two apart.</summary>
+        private Task<Document?> FindVisibleAsync(Guid id) =>
+            _context.Documents.VisibleTo(HttpContext.UserId()).FirstOrDefaultAsync(d => d.Id == id);
+
+        private Task<bool> IsVisibleAsync(Guid id) =>
+            _context.Documents.VisibleTo(HttpContext.UserId()).AnyAsync(d => d.Id == id);
+
         [HttpGet]
         public async Task<ActionResult<IEnumerable<Document>>> GetDocuments()
         {
-            return await _context.Documents.OrderByDescending(d => d.CreatedAt).ToListAsync();
+            return await _context.Documents.VisibleTo(HttpContext.UserId()).OrderByDescending(d => d.CreatedAt).ToListAsync();
         }
 
         [HttpGet("summary")]
@@ -71,6 +79,7 @@ namespace Veritas.Core.Api.Controllers
         {
             var docs = await _context.Documents
                 .AsNoTracking()
+                .VisibleTo(HttpContext.UserId())
                 .OrderByDescending(d => d.CreatedAt)
                 .ToListAsync();
 
@@ -99,6 +108,7 @@ namespace Veritas.Core.Api.Controllers
                     d.TotalPages,
                     d.Checksum,
                     d.Status,
+                    d.IsPrivate,
                     ChunkCount = stat?.ChunkCount ?? 0,
                     ColumnCount = stat != null ? stat.MaxColumn + 1 : 1,
                     TotalCharacters = stat?.TotalChars ?? 0,
@@ -112,7 +122,7 @@ namespace Veritas.Core.Api.Controllers
         [HttpGet("{id}")]
         public async Task<ActionResult<Document>> GetDocument(Guid id)
         {
-            var doc = await _context.Documents.FindAsync(id);
+            var doc = await FindVisibleAsync(id);
             if (doc == null) return NotFound();
             return doc;
         }
@@ -120,7 +130,7 @@ namespace Veritas.Core.Api.Controllers
         [HttpDelete("{id}")]
         public async Task<IActionResult> DeleteDocument(Guid id)
         {
-            var doc = await _context.Documents.FindAsync(id);
+            var doc = await FindVisibleAsync(id);
             if (doc == null) return NotFound();
 
             var resolvedPath = Path.IsPathRooted(doc.FilePath)
@@ -142,27 +152,29 @@ namespace Veritas.Core.Api.Controllers
         [HttpGet("{id}/chunks")]
         public async Task<ActionResult<IEnumerable<DocumentChunk>>> GetDocumentChunks(Guid id, [FromQuery] int? pageNumber)
         {
+            if (!await IsVisibleAsync(id)) return NotFound();
             var cached = await _coordinateCache.GetOrLoadChunksAsync(id, pageNumber, HttpContext.RequestAborted);
             Response.Headers["X-Coordinate-Cache"] = cached.CacheHit ? "HIT" : "MISS";
             Response.Headers["X-Coordinate-Lookup-Ms"] = cached.LookupMs.ToString("F3", CultureInfo.InvariantCulture);
-            Response.Headers["Cache-Control"] = "private, max-age=60";
+            Response.Headers["Cache-Control"] = "private, no-store";
             return Ok(cached.Chunks);
         }
 
         [HttpGet("{id}/coordinates")]
         public async Task<ActionResult<CoordinateCacheResult>> GetDocumentCoordinates(Guid id, [FromQuery] int? pageNumber)
         {
+            if (!await IsVisibleAsync(id)) return NotFound();
             var cached = await _coordinateCache.GetOrLoadChunksAsync(id, pageNumber, HttpContext.RequestAborted);
             Response.Headers["X-Coordinate-Cache"] = cached.CacheHit ? "HIT" : "MISS";
             Response.Headers["X-Coordinate-Lookup-Ms"] = cached.LookupMs.ToString("F3", CultureInfo.InvariantCulture);
-            Response.Headers["Cache-Control"] = "private, max-age=60";
+            Response.Headers["Cache-Control"] = "private, no-store";
             return Ok(cached);
         }
 
         [HttpPost("{id}/reparse")]
         public async Task<ActionResult<CoordinateCacheResult>> ReparseDocument(Guid id)
         {
-            var doc = await _context.Documents.FindAsync(id);
+            var doc = await FindVisibleAsync(id);
             if (doc == null) return NotFound();
 
             var resolvedPath = Path.IsPathRooted(doc.FilePath)
@@ -381,7 +393,8 @@ namespace Veritas.Core.Api.Controllers
 
             string checksum = Convert.ToHexString(SHA256.HashData(fileBytes)).ToLowerInvariant();
 
-            // Deduplicate against both current batch and persisted PostgreSQL documents
+            // Deduplicate against both current batch and persisted PostgreSQL documents of the same owner
+            var ownerId = HttpContext.UserId();
             if (batchSeen.TryGetValue(checksum, out var seenDoc))
             {
                 int seenChunks = await _context.DocumentChunks.CountAsync(c => c.DocumentId == seenDoc.Id, ct);
@@ -396,7 +409,7 @@ namespace Veritas.Core.Api.Controllers
                 };
             }
 
-            var existingDoc = await _context.Documents.FirstOrDefaultAsync(d => d.Checksum == checksum, ct);
+            var existingDoc = await _context.Documents.FirstOrDefaultAsync(d => d.Checksum == checksum && d.OwnerId == ownerId, ct);
             if (existingDoc != null)
             {
                 batchSeen[checksum] = existingDoc;
@@ -464,6 +477,7 @@ namespace Veritas.Core.Api.Controllers
                 TotalPages = totalPages,
                 Checksum = checksum,
                 Status = docStatus,
+                OwnerId = ownerId,
                 MetadataJson = JsonSerializer.Serialize(new
                 {
                     originalFileName = safeName,

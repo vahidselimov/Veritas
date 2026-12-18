@@ -185,6 +185,7 @@ namespace Veritas.Core.Domain.Interfaces
             int rrfK = 60,
             int sourceLimit = 5,
             IReadOnlyCollection<Guid>? documentIds = null,
+            Guid? userId = null,
             CancellationToken cancellationToken = default
         );
     }

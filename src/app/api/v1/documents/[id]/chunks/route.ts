@@ -1,45 +1,33 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getCloudCoordinates } from '@/lib/cloud-store';
+import { callCoreApi, isFinal, NO_STORE, notFound, sessionUserId } from '@/lib/core-api';
 
-const CORE_API_URL = process.env.CORE_API_URL || 'http://localhost:5000';
-
-export async function GET(
-  req: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const pageParam = req.nextUrl.searchParams.get('pageNumber');
-  const pageNumber = pageParam ? Number(pageParam) : null;
+  const userId = sessionUserId(req);
+  const page = req.nextUrl.searchParams.get('pageNumber');
 
   try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 5000);
-
-    const url = new URL(`${CORE_API_URL}/api/v1/documents/${id}/chunks`);
-    if (pageParam) url.searchParams.set('pageNumber', pageParam);
-
-    const res = await fetch(url.toString(), {
-      signal: controller.signal,
-      cache: 'no-store',
-    });
-    clearTimeout(timeoutId);
-
+    const res = await callCoreApi(`documents/${id}/chunks${page ? `?pageNumber=${encodeURIComponent(page)}` : ''}`, userId);
     if (res.ok) {
-      const data = await res.json();
-      return NextResponse.json(data, {
+      return NextResponse.json(await res.json(), {
         headers: {
+          ...NO_STORE,
           'X-Coordinate-Cache': res.headers.get('X-Coordinate-Cache') || 'MISS',
           'X-Coordinate-Lookup-Ms': res.headers.get('X-Coordinate-Lookup-Ms') || '0',
         },
       });
     }
+    if (isFinal(res)) return notFound();
   } catch {
-    // Fallback
+    // Fallback when .NET 9 backend is in standby
   }
 
-  const result = getCloudCoordinates(id, pageNumber);
+  const result = getCloudCoordinates(id, page ? Number(page) : null, userId);
+  if (!result) return notFound();
   return NextResponse.json(result.chunks, {
     headers: {
+      ...NO_STORE,
       'X-Coordinate-Cache': result.cacheHit ? 'HIT' : 'MISS',
       'X-Coordinate-Lookup-Ms': String(result.lookupMs),
     },

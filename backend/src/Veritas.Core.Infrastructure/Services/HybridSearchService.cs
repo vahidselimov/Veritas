@@ -357,6 +357,7 @@ namespace Veritas.Core.Infrastructure.Services
             int rrfK = RrfFusionEngine.DefaultRrfK,
             int sourceLimit = RrfFusionEngine.DefaultSourceLimit,
             IReadOnlyCollection<Guid>? documentIds = null,
+            Guid? userId = null,
             CancellationToken cancellationToken = default)
         {
             var sw = Stopwatch.StartNew();
@@ -413,6 +414,7 @@ namespace Veritas.Core.Infrastructure.Services
                         poolSize,
                         documentFilter,
                         normalizedBlockTypes,
+                        userId,
                         cancellationToken);
                 }
 
@@ -424,6 +426,7 @@ namespace Veritas.Core.Infrastructure.Services
                         poolSize,
                         documentFilter,
                         normalizedBlockTypes,
+                        userId,
                         cancellationToken);
                 }
             }
@@ -492,6 +495,7 @@ namespace Veritas.Core.Infrastructure.Services
             int poolSize,
             Guid[]? documentIds,
             string[]? blockTypes,
+            Guid? userId,
             CancellationToken ct)
         {
             await using var cmd = conn.CreateCommand();
@@ -511,6 +515,7 @@ namespace Veritas.Core.Infrastructure.Services
                     SELECT c.id, (c.embedding <=> CAST(@qvec AS vector(1536))) + 0 AS distance
                     FROM document_chunks c
                     WHERE c.embedding IS NOT NULL AND c.embedding_model = @model
+                      {DocumentAccess.SqlClause(userId)}
                       {docClause}
                       {blockClause}
                     ORDER BY distance ASC
@@ -523,6 +528,7 @@ namespace Veritas.Core.Infrastructure.Services
             AddParam(cmd, "@qvec", BuildVectorLiteral(vector));
             AddParam(cmd, "@model", model);
             AddParam(cmd, "@pool", poolSize);
+            if (userId != null) AddParam(cmd, "@userId", userId.Value);
             if (documentIds != null) AddParam(cmd, "@docIds", documentIds);
             if (blockTypes != null && blockTypes.Length > 0) AddParam(cmd, "@blockTypes", blockTypes);
 
@@ -550,6 +556,7 @@ namespace Veritas.Core.Infrastructure.Services
             int poolSize,
             Guid[]? documentIds,
             string[]? blockTypes,
+            Guid? userId,
             CancellationToken ct)
         {
             string orQuery = BuildOrTsQueryText(rawQuery);
@@ -584,6 +591,7 @@ namespace Veritas.Core.Infrastructure.Services
                     SELECT c.id
                     FROM document_chunks c
                     WHERE c.search_tsv @@ to_tsquery('english', @orQuery)
+                      {DocumentAccess.SqlClause(userId)}
                       {docClause}
                       {blockClause}
                     ORDER BY (c.search_tsv @@ websearch_to_tsquery('english', @rawQuery)) DESC,
@@ -600,6 +608,7 @@ namespace Veritas.Core.Infrastructure.Services
             AddParam(cmd, "@orQuery", orQuery);
             AddParam(cmd, "@rawQuery", rawQuery);
             AddParam(cmd, "@pool", poolSize);
+            if (userId != null) AddParam(cmd, "@userId", userId.Value);
             if (documentIds != null) AddParam(cmd, "@docIds", documentIds);
             if (blockTypes != null && blockTypes.Length > 0) AddParam(cmd, "@blockTypes", blockTypes);
 

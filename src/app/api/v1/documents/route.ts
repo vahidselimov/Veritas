@@ -1,26 +1,15 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { getCloudDocuments, toPublicDocument } from '@/lib/cloud-store';
+import { callCoreApi, NO_STORE, sessionUserId } from '@/lib/core-api';
 
-const CORE_API_URL = process.env.CORE_API_URL || 'http://localhost:5000';
-
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const userId = sessionUserId(req);
   try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 5000);
-
-    const res = await fetch(`${CORE_API_URL}/api/v1/documents`, {
-      signal: controller.signal,
-      cache: 'no-store',
-    });
-    clearTimeout(timeoutId);
-
-    if (res.ok) {
-      const data = await res.json();
-      return NextResponse.json(data);
-    }
+    const res = await callCoreApi('documents', userId);
+    if (res.ok) return NextResponse.json(await res.json(), { headers: NO_STORE });
   } catch {
     // Fallback if .NET API is in standby
   }
 
-  return NextResponse.json(getCloudDocuments().map(toPublicDocument));
+  return NextResponse.json(getCloudDocuments(userId).map(toPublicDocument), { headers: NO_STORE });
 }

@@ -1,11 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ingestSingleFileInCloud } from '@/lib/cloud-ingestion';
-import { toPublicDocument } from '@/lib/cloud-store';
-import { PARSE_TIMEOUT_MS, timeoutResponse } from '@/lib/core-api';
-
-const CORE_API_URL = process.env.CORE_API_URL || 'http://localhost:5000';
+import { callCoreApi, PARSE_TIMEOUT_MS, sessionUserId, timeoutResponse } from '@/lib/core-api';
 
 export async function POST(req: NextRequest) {
+  // Whoever is signed in owns the upload; without an account everyone sees it
+  const userId = sessionUserId(req);
   try {
     const formData = await req.formData();
     const file = formData.get('file') as File | null;
@@ -28,7 +27,7 @@ export async function POST(req: NextRequest) {
         file.name
       );
 
-      const res = await fetch(`${CORE_API_URL}/api/v1/documents/upload`, {
+      const res = await callCoreApi('documents/upload', userId, {
         method: 'POST',
         body: fwdFormData,
         signal: AbortSignal.timeout(PARSE_TIMEOUT_MS),
@@ -52,7 +51,7 @@ export async function POST(req: NextRequest) {
 
     // 2. Cloud Parity Mode: Validate, deduplicate & parse in Node.js
     const rebuiltFile = new File([buffer], file.name, { type: file.type });
-    const result = await ingestSingleFileInCloud(rebuiltFile, new Map());
+    const result = await ingestSingleFileInCloud(rebuiltFile, new Map(), userId);
     if (result.status === 'rejected' || !result.document) {
       return NextResponse.json(
         { error: result.errorMessage || 'Upload validation failed.', code: result.errorCode },
@@ -60,7 +59,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    return NextResponse.json(toPublicDocument(result.document), {
+    return NextResponse.json(result.document, {
       headers: {
         'X-Veritas-Duplicate': result.isDuplicate ? 'true' : 'false',
       },

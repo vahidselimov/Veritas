@@ -600,9 +600,10 @@ export async function searchCloudCorpusHybrid(options: {
   enableRerank?: boolean;
   rrfK?: number;
   sourceLimit?: number;
-}): Promise<HybridSearchResponseDto> {
+}, userId: string | null): Promise<HybridSearchResponseDto> {
   const startMs = performance.now();
-  const corpus = getCloudCorpusChunks();
+  // Filtered first, so neither the ranking nor the word statistics know of other people's passages
+  const corpus = getCloudCorpusChunks(userId);
   const usesVectors = normalizeRrfWeights(options.denseWeight ?? 0.65).denseWeight > 0;
   const semantic = await semanticVectorsFor(
     usesVectors ? (options.query || '').trim() : null,

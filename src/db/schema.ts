@@ -49,12 +49,15 @@ export const documents = pgTable(
     totalPages: integer('total_pages').notNull().default(1),
     checksum: text('checksum').notNull(),
     status: text('status').notNull().default('indexed'), // 'uploading' | 'processing' | 'indexed' | 'ocr_required' | 'failed'
+    /** Who uploaded it. Null means everyone sees it. */
+    ownerId: uuid('owner_id'),
     metadata: jsonb('metadata').notNull().default(sql`'{}'::jsonb`),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => ({
     checksumIdx: index('idx_documents_checksum').on(table.checksum),
+    ownerIdx: index('idx_documents_owner').on(table.ownerId),
   })
 );
 

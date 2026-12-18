@@ -791,6 +791,74 @@ async function main() {
     passedCases++;
   }
 
+  // 16. Private documents: what the .NET API shows an owner, another user and a guest, in every route.
+  // scripts/tests/document-access.test.ts asks the Node.js engine the same.
+  if (dotnetAvailable) {
+    const owner = crypto.randomUUID();
+    const stranger = crypto.randomUUID();
+    const others = [stranger, null];
+    const as = (user: string | null, path: string, init: RequestInit = {}) =>
+      fetch(`${coreApiUrl}/api/v1/${path}`, { ...init, headers: { ...init.headers, ...(user ? { 'X-Veritas-User': user } : {}) } });
+    const upload = async (user: string | null, name: string, content: Buffer) => {
+      const form = new FormData();
+      form.append('files', new Blob([new Uint8Array(content)]), name);
+      const res = await as(user, 'documents/upload-batch', { method: 'POST', body: form });
+      return ((await res.json()) as { results: Array<{ status: string; document: { id: string; isPrivate: boolean } }> }).results[0];
+    };
+    const search = async (user: string | null, query: string, options: object = {}) => {
+      const body = JSON.stringify({ query, topK: 10, ...options });
+      const res = await as(user, 'hybridsearch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+      return ((await res.json()) as HybridSearchResponseDto).candidates.map((c) => c.chunk.documentId);
+    };
+
+    const token = `quokka${Date.now()}`;
+    const pdf = buildPdfBuffer([
+      { contentStream: emitSentenceWords(`The ${token} ledger lists every private payment.`, 60, 700, 10), mediaBox: [0, 0, 595, 842] },
+    ]);
+    // More passages than a search considers, all closer to the question than the shared one
+    const crowd = Array.from({ length: 300 }, (_, i) => `${token} ledger payment note ${i}.`).join('\n\n');
+    const sharedText = `Among many other things this shared page also mentions the ${token} once, next to unrelated words.`;
+    const secret = await upload(owner, `${token}.pdf`, pdf);
+    const crowded = await upload(owner, `${token}-crowd.md`, Buffer.from(crowd));
+    const shared = await upload(null, `${token}-shared.md`, Buffer.from(sharedText));
+    const copy = await upload(stranger, `${token}.pdf`, pdf);
+    const id = secret.document.id;
+    try {
+      assert.deepEqual([secret.status, secret.document.isPrivate, shared.document.isPrivate], ['indexed', true, false]);
+      assert.deepEqual([copy.status, copy.document.id === id], ['indexed', false], 'another owner gets a copy');
+      assert.equal((await upload(owner, 'again.pdf', pdf)).document.id, id, 'the same owner gets a duplicate');
+
+      for (const [user, status] of [[owner, 200], [stranger, 404], [null, 404]] as const) {
+        for (const route of ['', '/chunks', '/coordinates', '/coordinates?pageNumber=1'])
+          assert.equal((await as(user, `documents/${id}${route}`)).status, status, `${route || 'open'} as ${user}`);
+        assert.equal((await as(user, `documents/${id}/reparse`, { method: 'POST' })).status, status, 'reparse');
+        for (const list of ['documents', 'documents/summary']) {
+          const text = await (await as(user, list)).text();
+          assert.equal(text.includes(id), status === 200, list);
+          assert.ok(text.includes(shared.document.id) && !text.includes(owner), `${list} names no owner`);
+        }
+      }
+      for (const denseWeight of [0, 0.65, 1]) {
+        const query = `${token} ledger payment`;
+        assert.ok((await search(owner, query, { denseWeight, documentIds: [id] })).includes(id));
+        for (const user of others) {
+          const found = await search(user, query, { denseWeight });
+          assert.ok(!found.includes(id) && !found.includes(crowded.document.id), `search ${denseWeight}`);
+          assert.ok(found.includes(shared.document.id), `private passages crowd out a shared one at weight ${denseWeight}`);
+          assert.deepEqual(await search(user, query, { denseWeight, documentIds: [id] }), [], 'only a foreign document');
+          assert.deepEqual(await search(user, query, { denseWeight, documentId: id }), []);
+        }
+      }
+      for (const user of others) assert.equal((await as(user, `documents/${id}`, { method: 'DELETE' })).status, 404);
+      assert.equal((await as(owner, `documents/${id}`)).status, 200, 'still there');
+      assert.equal((await as('someone', 'documents')).status, 400, 'a malformed user is refused, not taken for a guest');
+    } finally {
+      for (const [user, doc] of [[owner, secret], [owner, crowded], [null, shared], [stranger, copy]] as const)
+        assert.equal((await as(user, `documents/${doc.document.id}`, { method: 'DELETE' })).status, 200);
+    }
+    passedCases++;
+  }
+
   console.log(
     JSON.stringify({
       status: 'PARITY_PASSED',

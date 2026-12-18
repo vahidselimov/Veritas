@@ -99,6 +99,7 @@ CREATE TABLE documents (
   total_pages INT NOT NULL DEFAULT 1,
   checksum TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'indexed', -- 'uploading', 'processing', 'indexed', 'failed'
+  owner_id UUID, -- yükləyən istifadəçi; NULL = hamı görür
   metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
   created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
@@ -126,6 +127,8 @@ CREATE INDEX idx_chunks_embedding ON document_chunks USING hnsw (embedding vecto
 CREATE INDEX idx_chunks_tsv ON document_chunks USING gin (search_tsv);
 CREATE INDEX idx_chunks_doc_page ON document_chunks (document_id, page_number);
 ```
+
+**Sənədin sahibi:** sənədi yalnız `owner_id` sahibi görür, `NULL` olanı isə hamı. Başqasının sənədi bütün route-larda 404 verir. Qayda hər mühərrikdə bir yerdədir: .NET-də `DocumentAccess.cs`, Node.js-də `cloud-store.ts`. Sənəd oxuyan hər yeni sorğu ondan keçməlidir, .NET API-yə hər müraciət isə `callCoreApi` ilə gedir (`X-Veritas-User`). API portu şəbəkəyə açıla bilməz.
 
 ### 3.2 PDF Koordinat Transformasiyası Qaydası
 - PDF standartı: 72 DPI, başlanğıc nöqtəsi `(0, 0)` **aşağı-sol** küncdür.
